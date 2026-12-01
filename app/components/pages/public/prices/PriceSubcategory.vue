@@ -98,13 +98,31 @@
         </div>
       </div>
     </details>
+
+    <!--
+      Drag & drop позиций внутри подкатегории — только админ и только клиент.
+      Стоит ВНЕ `.works-list`: компонент ничего не рендерит, а лишний узел в
+      сортируемом контейнере сдвинул бы oldIndex/newIndex в onEnd. Грузится
+      лениво, чтобы SortableJS не попадал в публичный чанк страницы.
+    -->
+    <ClientOnly>
+      <LazyPagesPublicPricesPriceSortableBridge
+        v-if="isAdmin"
+        :container="worksListRef"
+        entity="items"
+        :list="() => subcategory.items"
+        :enabled="!searchQuery.trim()"
+        draggable=".work-item"
+        handle=".item-sort-handle"
+        filter=".add-work-button"
+      />
+    </ClientOnly>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { usePriceUIStore, usePriceEditStore } from 'stores/price'
-import { usePriceSortable } from '~/composables/usePriceSortable'
 import type { PriceSubcategory } from 'stores/price/types'
 
 const props = defineProps<{
@@ -140,17 +158,12 @@ const onToggle = (event: Event) => {
   uiStore.setSubcategoryOpen(props.subcategory.id, details.open)
 }
 
+/**
+ * Контейнер для Sortable. Сам drag инициализируется в
+ * `PriceSortableBridge.vue` (ленивый компонент под `v-if="isAdmin"`), поэтому
+ * SortableJS (~60 КБ) не попадает в публичный чанк страницы прайса.
+ */
 const worksListRef = ref<HTMLElement | null>(null)
-
-usePriceSortable({
-  el: worksListRef,
-  entity: 'items',
-  list: () => props.subcategory.items,
-  isEnabled: () => props.isAdmin && !props.searchQuery.trim(),
-  draggable: '.work-item',
-  handle: '.item-sort-handle',
-  filter: '.add-work-button',
-})
 </script>
 
 <style lang="scss" scoped>

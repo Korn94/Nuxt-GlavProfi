@@ -24,27 +24,34 @@
 
       <span
         class="work-item__title"
-        :class="{ 'is-clickable': hasNestedItems }"
-        @click="hasNestedItems && uiStore.toggleSubItems(item.id)"
+        :class="{ 'is-clickable': isToggleable }"
+        @click="isToggleable && uiStore.toggleSubItems(item.id)"
       >
-        <span v-if="editStore.editingItemId !== item.id">
-          <span
-            v-for="(part, index) in splitText(item.name)"
-            :key="index"
-            :class="{ highlight: part.isMatch }"
-          >
-            {{ part.text }}
-          </span>
-        </span>
+        <!--
+          Подсветку рендерим только при активном поиске. При пустом запросе
+          highlightText() возвращает один сегмент, но обёртки (`span` + `span`)
+          всё равно попадали в HTML на каждую из 842 строк.
+          ⚠️ У `.work-item__title` стоит `white-space: pre-wrap`, поэтому
+          интерполяцию пишем БЕЗ переносов строк вокруг: иначе отступы шаблона
+          превратятся в видимые пробелы перед названием.
+        -->
         <input
-          v-else
+          v-if="isEditing"
           v-model="editStore.editingItemData.name"
           class="edit-input"
           style="width: 80%"
         />
+        <template v-else-if="isSearching">
+          <span
+            v-for="(part, index) in splitText(item.name)"
+            :key="index"
+            :class="{ highlight: part.isMatch }"
+          >{{ part.text }}</span>
+        </template>
+        <template v-else>{{ item.name }}</template>
 
         <Icon
-          v-if="hasNestedItems"
+          v-if="isToggleable"
           :name="isSubItemsOpen ? 'mdi:chevron-up' : 'mdi:chevron-down'"
           size="16"
           class="work-item__toggle"
@@ -76,66 +83,74 @@
       </template>
     </dd>
 
-    <!-- Кнопки сохранения -->
-    <div v-if="editStore.editingItemId === item.id" class="edit-buttons">
-      <button @click="editStore.saveEditItem">Сохранить</button>
-      <button @click="editStore.cancelEditItem">Отмена</button>
-    </div>
-
-    <!-- Админ-действия -->
-    <div v-if="isAdmin" class="work-item__actions">
-      <button
-        v-if="!searchQuery.trim()"
-        class="icon-btn item-sort-handle"
-        title="Перетащить"
-      >
-        <Icon name="mdi:drag" size="15" />
-      </button>
-      <button class="icon-btn" title="Редактировать" @click.stop="editStore.startEditItem(item)">
-        <Icon name="bx:edit" size="15" />
-      </button>
-      <button
-        class="icon-btn icon-btn--danger"
-        title="Удалить"
-        @click.stop="editStore.deleteItem(item.id)"
-      >
-        <Icon name="mdi:delete-forever" size="15" />
-      </button>
-    </div>
-
-    <!-- Добавление деталей / доп. работ -->
-    <div v-if="isAdmin" class="work-item__admin-add">
-      <button
-        v-if="editStore.showAddDetailForm !== item.id"
-        class="mini-dashed-btn"
-        @click="editStore.showAddDetail(item.id)"
-      >
-        + деталь
-      </button>
-      <div v-else class="form form--inline">
-        <input v-model="editStore.newDetail.name" placeholder="Название" />
-        <PagesPublicPricesUiSelectOrInput v-model="editStore.newDetail.unit" />
-        <input v-model.number="editStore.newDetail.price" placeholder="Цена" />
-        <button @click="editStore.addDetail">OK</button>
-        <button @click="editStore.cancelAddDetail">✕</button>
+    <!--
+      Три «служебных» блока ниже (кнопки сохранения, действия, добавление
+      деталей) нужны только админу или в режиме правки. Раньше каждый из них
+      был отдельным `v-if` и оставлял в HTML анонимного посетителя свой
+      `<!---->`-анкор — по три лишних узла на каждую из 842 строк.
+    -->
+    <template v-if="isAdmin || isEditing">
+      <!-- Кнопки сохранения -->
+      <div v-if="isEditing" class="edit-buttons">
+        <button @click="editStore.saveEditItem">Сохранить</button>
+        <button @click="editStore.cancelEditItem">Отмена</button>
       </div>
 
-      <button
-        v-if="editStore.showAddDopworkForm !== item.id"
-        class="mini-dashed-btn"
-        @click="editStore.showAddDopwork(item.id)"
-      >
-        + доп. работа
-      </button>
-      <div v-else class="form form--inline">
-        <input v-model="editStore.newDopwork.label" placeholder="Метка" />
-        <input v-model="editStore.newDopwork.dopwork" placeholder="Название" />
-        <PagesPublicPricesUiSelectOrInput v-model="editStore.newDopwork.unit" />
-        <input v-model.number="editStore.newDopwork.price" placeholder="Цена" />
-        <button @click="editStore.addDopwork">OK</button>
-        <button @click="editStore.cancelAddDopwork">✕</button>
+      <!-- Админ-действия -->
+      <div v-if="isAdmin" class="work-item__actions">
+        <button
+          v-if="!searchQuery.trim()"
+          class="icon-btn item-sort-handle"
+          title="Перетащить"
+        >
+          <Icon name="mdi:drag" size="15" />
+        </button>
+        <button class="icon-btn" title="Редактировать" @click.stop="editStore.startEditItem(item)">
+          <Icon name="bx:edit" size="15" />
+        </button>
+        <button
+          class="icon-btn icon-btn--danger"
+          title="Удалить"
+          @click.stop="editStore.deleteItem(item.id)"
+        >
+          <Icon name="mdi:delete-forever" size="15" />
+        </button>
       </div>
-    </div>
+
+      <!-- Добавление деталей / доп. работ -->
+      <div v-if="isAdmin" class="work-item__admin-add">
+        <button
+          v-if="editStore.showAddDetailForm !== item.id"
+          class="mini-dashed-btn"
+          @click="editStore.showAddDetail(item.id)"
+        >
+          + деталь
+        </button>
+        <div v-else class="form form--inline">
+          <input v-model="editStore.newDetail.name" placeholder="Название" />
+          <PagesPublicPricesUiSelectOrInput v-model="editStore.newDetail.unit" />
+          <input v-model.number="editStore.newDetail.price" placeholder="Цена" />
+          <button @click="editStore.addDetail">OK</button>
+          <button @click="editStore.cancelAddDetail">✕</button>
+        </div>
+
+        <button
+          v-if="editStore.showAddDopworkForm !== item.id"
+          class="mini-dashed-btn"
+          @click="editStore.showAddDopwork(item.id)"
+        >
+          + доп. работа
+        </button>
+        <div v-else class="form form--inline">
+          <input v-model="editStore.newDopwork.label" placeholder="Метка" />
+          <input v-model="editStore.newDopwork.dopwork" placeholder="Название" />
+          <PagesPublicPricesUiSelectOrInput v-model="editStore.newDopwork.unit" />
+          <input v-model.number="editStore.newDopwork.price" placeholder="Цена" />
+          <button @click="editStore.addDopwork">OK</button>
+          <button @click="editStore.cancelAddDopwork">✕</button>
+        </div>
+      </div>
+    </template>
 
     <!--
       Вложенные строки (детали / доп. работы).
@@ -171,19 +186,20 @@
               />
             </button>
             <span class="sub-work-item__title">
-              <span v-if="editStore.editingDetailId !== detail.id">
+              <input
+                v-if="editStore.editingDetailId === detail.id"
+                v-model="editStore.editingDetailData.name"
+                class="edit-input"
+                style="width: 80%"
+              />
+              <template v-else-if="isSearching">
                 <span
                   v-for="(part, index) in splitText(detail.name)"
                   :key="index"
                   :class="{ highlight: part.isMatch }"
                 >{{ part.text }}</span>
-              </span>
-              <input
-                v-else
-                v-model="editStore.editingDetailData.name"
-                class="edit-input"
-                style="width: 80%"
-              />
+              </template>
+              <template v-else>{{ detail.name }}</template>
             </span>
           </dt>
 
@@ -241,14 +257,17 @@
               />
             </button>
             <span class="sub-work-item__title">
-              <span v-if="editStore.editingDopworkId !== dopwork.id">
+              <template v-if="editStore.editingDopworkId !== dopwork.id">
                 <strong>{{ dopwork.label }}</strong>
-                <span
-                  v-for="(part, index) in splitText(dopwork.dopwork)"
-                  :key="index"
-                  :class="{ highlight: part.isMatch }"
-                >{{ part.text }}</span>
-              </span>
+                <template v-if="isSearching">
+                  <span
+                    v-for="(part, index) in splitText(dopwork.dopwork)"
+                    :key="index"
+                    :class="{ highlight: part.isMatch }"
+                  >{{ part.text }}</span>
+                </template>
+                <template v-else>{{ dopwork.dopwork }}</template>
+              </template>
               <template v-else>
                 <input v-model="editStore.editingDopworkData.label" class="edit-input" style="width: 35%" />
                 <input v-model="editStore.editingDopworkData.dopwork" class="edit-input" style="width: 45%" />
@@ -312,13 +331,42 @@ const uiStore = usePriceUIStore()
 const dataStore = usePriceDataStore()
 const editStore = usePriceEditStore()
 
-const isSubItemsOpen = computed(() => !!uiStore.openSubItems[props.item.id])
+const isEditing = computed(() => editStore.editingItemId === props.item.id)
+
+/**
+ * Раскрыт ли блок с деталями / доп. работами.
+ *
+ * Кроме явного клика по названию блок держим раскрытым, пока открыта форма
+ * добавления: иначе после `showAddDetail()` форма оказалась бы в свёрнутом
+ * (max-height: 0, opacity: 0) блоке и выглядела бы как «ничего не произошло».
+ */
+const isSubItemsOpen = computed(
+  () =>
+    !!uiStore.openSubItems[props.item.id] ||
+    editStore.showAddDetailForm === props.item.id ||
+    editStore.showAddDopworkForm === props.item.id,
+)
 
 const hasNestedItems = computed(
   () =>
     (props.item.details?.length ?? 0) > 0 ||
     (props.item.dopworks?.length ?? 0) > 0,
 )
+
+/**
+ * Можно ли раскрыть блок вложенных строк кликом по названию.
+ *
+ * ⚠️ Раньше условием был только `hasNestedItems`. В боевой БД таблицы
+ * `price_item_details` и `price_additional_items` пусты (0 строк на всех трёх
+ * разделах), поэтому у админа блок не раскрывался НИКОГДА, а кнопки
+ * «+ деталь» / «+ доп. работа» живут именно в нём — добавить деталь через
+ * интерфейс было невозможно. Теперь админ может раскрыть блок вручную,
+ * даже если вложенных строк ещё нет.
+ */
+const isToggleable = computed(() => hasNestedItems.value || props.isAdmin)
+
+/** Активен ли поиск: подсветку рендерим только под запрос (см. шаблон). */
+const isSearching = computed(() => Boolean(props.searchQuery.trim()))
 
 /**
  * Цена основной позиции.

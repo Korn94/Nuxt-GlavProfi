@@ -50,6 +50,27 @@
       />
     </div>
 
+    <!--
+      Drag & drop подкатегорий. Стоит ВНЕ `.category-block__list`: компонент
+      ничего не рендерит, но лишний узел внутри сортируемого контейнера сдвинул
+      бы oldIndex/newIndex в onEnd и сохранил бы неверный порядок.
+
+      `v-if="isAdmin"` + `:enabled` (а не `v-if="isAdmin && !search"`): при
+      включении поиска проще pause(), как было раньше, — Sortable не destroyed
+      и не пересоздаётся, когда поиск очищают.
+    -->
+    <ClientOnly>
+      <LazyPagesPublicPricesPriceSortableBridge
+        v-if="isAdmin"
+        :container="subcategoryListRef"
+        entity="subcategories"
+        :list="() => category.subcategories"
+        :enabled="!searchQuery.trim()"
+        draggable=".subcategory-block"
+        handle=".subcategory-sort-handle"
+      />
+    </ClientOnly>
+
     <div v-if="isAdmin" class="category-block__admin">
       <button
         v-if="editStore.showAddSubcategoryForm !== category.id"
@@ -72,7 +93,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { usePriceEditStore } from 'stores/price'
-import { usePriceSortable } from '~/composables/usePriceSortable'
 import type { PriceCategory } from 'stores/price/types'
 
 const props = defineProps<{
@@ -82,16 +102,14 @@ const props = defineProps<{
 }>()
 
 const editStore = usePriceEditStore()
-const subcategoryListRef = ref<HTMLElement | null>(null)
 
-usePriceSortable({
-  el: subcategoryListRef,
-  entity: 'subcategories',
-  list: () => props.category.subcategories,
-  isEnabled: () => props.isAdmin && !props.searchQuery.trim(),
-  draggable: '.subcategory-block',
-  handle: '.subcategory-sort-handle',
-})
+/**
+ * Контейнер для Sortable. Драг подкатегорий живёт не здесь, а в
+ * `PriceSortableBridge.vue`: этот компонент ленивый и рендерится только под
+ * админом, поэтому SortableJS (~60 КБ) больше не уезжает в публичный чанк
+ * страницы прайса.
+ */
+const subcategoryListRef = ref<HTMLElement | null>(null)
 </script>
 
 <style lang="scss" scoped>

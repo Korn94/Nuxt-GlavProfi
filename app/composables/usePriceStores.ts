@@ -168,9 +168,12 @@ export function usePriceStores() {
     (newRole, oldRole) => {
       if (newRole && newRole !== oldRole) {
         const isAdminUser = isRoleAdmin(newRole)
-        console.log(
-          `🔄 authStore.user.role обновился: "${oldRole}" → "${newRole}", isAdmin=${isAdminUser}`
-        )
+        // Диагностика — только в dev: на проде это лог на каждый SSR-запрос.
+        if (import.meta.dev) {
+          console.log(
+            `🔄 authStore.user.role обновился: "${oldRole}" → "${newRole}", isAdmin=${isAdminUser}`
+          )
+        }
 
         // Обновляем флаг в dataStore напрямую
         dataStore.setData({
@@ -189,9 +192,11 @@ export function usePriceStores() {
       // Только если authStore ещё не дал роль, и useCurrentUser принёс новую
       if (newRole && !authStore.user?.role) {
         const isAdminUser = isRoleAdmin(newRole)
-        console.log(
-          `🔄 currentUserData.role обновился: "${newRole}", isAdmin=${isAdminUser}`
-        )
+        if (import.meta.dev) {
+          console.log(
+            `🔄 currentUserData.role обновился: "${newRole}", isAdmin=${isAdminUser}`
+          )
+        }
         dataStore.setData({
           priceData: pricePayload.value?.priceData ?? null,
           isAdminUser,
@@ -258,7 +263,10 @@ export function usePriceStores() {
 
   onUnmounted(() => {
     isComponentMounted = false
-    console.log('[usePriceStores] Размонтирование — сброс всех Pinia-сторов')
+    // Только dev: при переходах между разделами прайса это лог на каждый unmount.
+    if (import.meta.dev) {
+      console.log('[usePriceStores] Размонтирование — сброс всех Pinia-сторов')
+    }
     uiStore.resetUIState()
     editStore.clearAllEditStates()
     if (import.meta.client) {

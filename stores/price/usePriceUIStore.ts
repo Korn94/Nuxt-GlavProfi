@@ -192,9 +192,12 @@ export const usePriceUIStore = defineStore('price-ui', () => {
    */
   const toggleAdminView = () => {
     isAdminView.value = !isAdminView.value
-    console.log(
-      `👁️ Режим просмотра: ${isAdminView.value ? 'Админ (редактирование)' : 'Обычный пользователь'}`
-    )
+    // Диагностика только в dev — на проде это лишний лог в консоли посетителя.
+    if (import.meta.dev) {
+      console.log(
+        `👁️ Режим просмотра: ${isAdminView.value ? 'Админ (редактирование)' : 'Обычный пользователь'}`
+      )
+    }
   }
 
   // ========================================
