@@ -28,13 +28,19 @@ definePageMeta({
   middleware: 'price-page-exists',
 })
 
-const { pricePayload, pagesData, currentSlug } = usePriceStores()
+const { pagesData, currentSlug } = usePriceStores()
 
+/**
+ * `updatedAt` страницы отдаём в дочерний компонент: бейдж «Обновлено» считает
+ * максимум по дереву И по самой странице (shared/utils/priceDates.ts), и без
+ * этого поля он расходился бы с `dateModified` в JSON-LD и `lastmod` в sitemap.
+ */
 const categories = computed(() =>
   (pagesData.value ?? []).map(page => ({
     id: page.id,
     name: page.title,
     slug: page.slug,
+    updatedAt: page.updatedAt,
   })),
 )
 
@@ -58,7 +64,8 @@ const breadcrumbItems = computed(() => {
 
 // Передаём computed, а не currentSlug.value: композабл должен сам следить
 // за сменой slug, иначе при переходе между категориями мета остаётся старой.
-usePriceSeo(currentSlug, pricePayload, pagesData)
+// Дерево позиций композабл берёт из Pinia-стора, а не из payload useAsyncData.
+usePriceSeo(currentSlug, pagesData)
 </script>
 
 <style lang="scss" scoped>

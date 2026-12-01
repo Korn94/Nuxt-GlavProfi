@@ -19,7 +19,13 @@ export interface PricePage {
   metaDescription?: string | null
   metaKeywords?: string | null
   order: number
-  createdAt: string | Date
+  /**
+   * ⚠️ `createdAt` / `pageId` в публичном дереве прайса необязательны: они не
+   * используются на `/prices/<slug>` и вырезаются перед сериализацией в payload
+   * (см. app/utils/pricePayload.ts). Кабинет прайса работает на собственных
+   * эндпоинтах `/api/price/<entity>/<id>` и эти типы не использует.
+   */
+  createdAt?: string | Date
   updatedAt: string | Date
 }
 
@@ -28,11 +34,11 @@ export interface PricePage {
  */
 export interface PriceCategory {
   id: number
-  pageId: number
+  pageId?: number
   name: string
   order: number
   subcategories: PriceSubcategory[]
-  createdAt: string | Date
+  createdAt?: string | Date
   updatedAt: string | Date
 }
 
@@ -45,7 +51,7 @@ export interface PriceSubcategory {
   name: string
   order: number
   items: PriceWorkItem[]
-  createdAt: string | Date
+  createdAt?: string | Date
   updatedAt: string | Date
 }
 

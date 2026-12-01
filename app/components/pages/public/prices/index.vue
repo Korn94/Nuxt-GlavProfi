@@ -249,12 +249,21 @@ import type { PriceCategory } from 'stores/price/types'
 import { buildPriceIndex, searchPriceIndex } from '~/utils/priceSearch'
 import { COMPANY } from 'shared/constants/company'
 import {
+  formatPriceUpdatedDate,
+  maxPriceTreeUpdatedAt,
+  toTimestamp,
+} from 'shared/utils/priceDates'
+import {
   CURRENT_YEAR,
   getPricesHeroContent,
 } from '~/components/pages/public/prices/data/pricesContent'
 
 const props = withDefaults(defineProps<{
-  categories: Array<{ id: number; name: string; slug: string }>
+  /**
+   * `updatedAt` — дата последней правки самой страницы прайса (`price_pages`).
+   * Нужна бейджу «Обновлено», см. `lastUpdated` ниже.
+   */
+  categories: Array<{ id: number; name: string; slug: string; updatedAt?: string | Date }>
   activeCategory: string
 }>(), {
   categories: () => [],
@@ -278,57 +287,29 @@ const currentPageId = computed(() => {
 })
 
 /**
- * Дата последнего изменения прайса — максимум `updated_at` по дереву.
+ * Дата последнего изменения прайса — максимум `updated_at` по дереву
+ * (категории → подкатегории → работы → детали / доп. работы) И по самой
+ * странице `price_pages`.
  *
- * `price_pages.updated_at` для бейджа не подходит: правки работ, деталей
- * и подкатегорий его не трогают (см. server/api/price/[entity]/[id].put.ts),
- * поэтому дата страницы оставалась бы датой создания и вводила в заблуждение.
+ * ⚠️ Раньше здесь был собственный обход дерева, причём БЕЗ `price_pages.updated_at`:
+ * бейдж «Обновлено» мог не совпадать с `dateModified` в JSON-LD (usePriceSeo)
+ * и с `lastmod` в sitemap.xml. Пользователь видел одну дату, робот — другую.
+ * Теперь расчёт общий — shared/utils/priceDates.ts.
+ *
+ * Сама страница без дерева для бейджа по-прежнему не годится: правки работ
+ * её `updated_at` не трогают (см. server/api/price/[entity]/[id].put.ts),
+ * поэтому берём максимум из двух источников, а не дату страницы.
  */
-const lastUpdated = computed<Date | null>(() => {
-  let latest = 0
+const lastUpdated = computed<number>(() => {
+  const page = props.categories.find(item => item.slug === props.activeCategory)
 
-  const track = (value?: string | Date | null) => {
-    if (!value) return
-    const time = new Date(value).getTime()
-    if (Number.isFinite(time) && time > latest) latest = time
-  }
-
-  for (const category of dataStore.works) {
-    track(category.updatedAt)
-    for (const subcategory of category.subcategories) {
-      track(subcategory.updatedAt)
-      for (const item of subcategory.items) {
-        track(item.updatedAt)
-        for (const detail of item.details ?? []) track(detail.updatedAt)
-        for (const dopwork of item.dopworks ?? []) track(dopwork.updatedAt)
-      }
-    }
-  }
-
-  return latest ? new Date(latest) : null
+  return Math.max(
+    maxPriceTreeUpdatedAt(dataStore.works),
+    toTimestamp(page?.updatedAt),
+  )
 })
 
-/**
- * Формат «27.11.2026» с фиксированной таймзоной.
- * Без `timeZone` сервер (UTC) и браузер пользователя могли бы отрендерить
- * разные дни — это hydration mismatch и визуальный «прыжок» даты.
- */
-const formatUpdatedDate = (value: Date): string => {
-  try {
-    return new Intl.DateTimeFormat('ru-RU', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      timeZone: 'Europe/Moscow',
-    }).format(value)
-  } catch {
-    return ''
-  }
-}
-
-const lastUpdatedLabel = computed(() =>
-  lastUpdated.value ? formatUpdatedDate(lastUpdated.value) : '',
-)
+const lastUpdatedLabel = computed(() => formatPriceUpdatedDate(lastUpdated.value))
 
 const allWorks = computed(() =>
   dataStore.works.map(category => ({ id: category.id, title: category.name })),

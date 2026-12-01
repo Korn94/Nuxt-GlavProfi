@@ -23,9 +23,11 @@
 
 import { computed, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
 import { useHead, useRuntimeConfig } from 'nuxt/app'
-import type { ApiPriceListResponse, PricePage } from 'stores/price/types'
+import { usePriceDataStore } from 'stores/price'
+import type { PricePage } from 'stores/price/types'
 import { organizationId } from '~/utils/organizationSchema'
 import { isStandalonePricedPosition } from 'shared/utils/priceFormat'
+import { maxPriceTreeUpdatedAt, toTimestamp } from 'shared/utils/priceDates'
 
 /**
  * Год в заголовках и описаниях. Не хардкодим: статичный «2026» через месяц
@@ -72,14 +74,17 @@ function withActualYear(text: string): string {
  * @param currentSlug - Текущий slug категории (Ref/computed или getter —
  *   вычисляется внутри, чтобы title/JSON-LD обновлялись при клиентском
  *   переходе между /prices/<slug> без перезагрузки страницы)
- * @param pricePayload - Ref с загруженными данными прайса (из useAsyncData)
- * @param pagesData - Ref со списком всех страниц прайс-листа (для навигации)
+ * @param pagesData - Ref со списком всех страниц прайс-листа (навигация + мета)
+ *
+ * ⚠️ Дерево позиций приходит НЕ параметром: оно берётся из Pinia-стора
+ * `price-data` (см. `priceCategories` ниже). В payload `useAsyncData` его больше
+ * нет — там остаётся только флаг роли.
  */
 export function usePriceSeo(
   currentSlug: MaybeRefOrGetter<string>,
-  pricePayload: Ref<{ priceData: ApiPriceListResponse | null; isAdminUser: boolean } | null | undefined>,
   pagesData: Ref<PricePage[] | null | undefined>,
 ) {
+  const dataStore = usePriceDataStore()
   const slug = computed(() => String(toValue(currentSlug) ?? '').trim())
 
   /**
@@ -98,7 +103,17 @@ export function usePriceSeo(
     pagesData.value?.find(p => p.slug === slug.value) || null,
   )
 
-  const priceData = computed(() => pricePayload.value?.priceData ?? null)
+  /**
+   * Дерево прайса — из Pinia-стора `price-data`, а не из результата
+   * `useAsyncData`.
+   *
+   * ⚠️ Причина: дерево в payload `useAsyncData` было ВТОРОЙ копией того же
+   * дерева (первая — сериализованное состояние Pinia, плагин @pinia/nuxt,
+   * хук `app:rendered`). На «Отделочных работах» вторая копия стоила ~96 КБ
+   * несжатого JSON в каждом SSR-ответе. Поля те же: стор собирается из того же
+   * ответа /api/price/list/<slug> (см. usePriceStores.ts → transform).
+   */
+  const priceCategories = computed(() => dataStore.works)
 
   // ✅ Заголовки по умолчанию (fallback, если metaTitle не задан в БД).
   // Формулировка совпадает с H1 в prices/data/pricesContent.ts.
@@ -128,11 +143,13 @@ export function usePriceSeo(
     )
   })
 
-  // ✅ Описание: metaDescription из БД → metaDescription из API прайса → словарь → дефолт
+  // ✅ Описание: metaDescription из БД → словарь → дефолт
+  // ⚠️ Раньше вторым приоритетом был `metaDescription` из ответа
+  // /api/price/list/<slug>. Это ровно то же поле `price_pages`, что и в списке
+  // страниц (`currentPage`), поэтому отдельный источник больше не нужен —
+  // дерево прайса из payload useAsyncData убрано.
   const pageDescription = computed(() => {
-    const fromDb =
-      cleanMeta(currentPage.value?.metaDescription) ||
-      cleanMeta(priceData.value?.metaDescription)
+    const fromDb = cleanMeta(currentPage.value?.metaDescription)
 
     if (fromDb) return withActualYear(fromDb)
 
@@ -156,30 +173,17 @@ export function usePriceSeo(
    *
    * `price_pages.updated_at` правки работ НЕ трогает (см.
    * server/api/price/[entity]/[id].put.ts), поэтому брать только его нельзя:
-   * в `dateModified` уехала бы дата создания страницы. Та же логика уже
-   * используется для `lastmod` в sitemap (server/api/__sitemap__/urls.get.ts).
+   * в `dateModified` уехала бы дата создания страницы. Но и отбрасывать его
+   * нельзя — правка `meta_title` меняет именно страницу. Поэтому максимум по
+   * двум источникам, ровно как в бейдже «Обновлено» (prices/index.vue) и в
+   * `lastmod` карты сайта (server/api/__sitemap__/urls.get.ts). Расчёт общий —
+   * shared/utils/priceDates.ts.
    */
   const dateModified = computed<string | undefined>(() => {
-    let latest = 0
-
-    const track = (value?: string | Date | null) => {
-      if (!value) return
-      const time = new Date(value).getTime()
-      if (Number.isFinite(time) && time > latest) latest = time
-    }
-
-    track(currentPage.value?.updatedAt)
-    for (const category of priceData.value?.categories ?? []) {
-      track(category.updatedAt)
-      for (const subcategory of category.subcategories ?? []) {
-        track(subcategory.updatedAt)
-        for (const item of subcategory.items ?? []) {
-          track(item.updatedAt)
-          for (const detail of item.details ?? []) track(detail.updatedAt)
-          for (const dopwork of item.dopworks ?? []) track(dopwork.updatedAt)
-        }
-      }
-    }
+    const latest = Math.max(
+      maxPriceTreeUpdatedAt(priceCategories.value),
+      toTimestamp(currentPage.value?.updatedAt),
+    )
 
     return latest ? new Date(latest).toISOString() : undefined
   })
@@ -218,7 +222,7 @@ export function usePriceSeo(
     let highPrice = 0
     let offerCount = 0
 
-    for (const category of priceData.value?.categories ?? []) {
+    for (const category of priceCategories.value) {
       for (const subcategory of category.subcategories ?? []) {
         for (const item of subcategory.items ?? []) {
           if (!isStandalonePricedPosition(item.price, item.unit)) continue
@@ -237,7 +241,7 @@ export function usePriceSeo(
   })
   const jsonLdSchema = computed(() => {
     const page = currentPage.value
-    const categories = priceData.value?.categories ?? []
+    const categories = priceCategories.value
     const range = priceRange.value
     const url = pageUrl.value
 

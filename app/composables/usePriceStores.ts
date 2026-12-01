@@ -22,6 +22,7 @@ import { usePriceUIStore } from 'stores/price/usePriceUIStore'
 import { usePriceDataStore } from 'stores/price/usePriceDataStore'
 import { usePriceEditStore } from 'stores/price/usePriceEditStore'
 import { useCurrentUser } from '~/composables/useCurrentUser'
+import { stripPricePayload } from '~/utils/pricePayload'
 import type { ApiPriceListResponse, PricePage } from 'stores/price/types'
 
 export function usePriceStores() {
@@ -70,6 +71,13 @@ export function usePriceStores() {
   // ========================================
   const {
     data: pricePayload,
+    // ⚠️ `refresh` из useAsyncData НЕ отдаётся в стор: перезагрузка списка после
+    // мутации вернула бы ДОмутационные данные из SWR-кэша
+    // (defineCachedEventHandler, maxAge: 300, swr: true в
+    // server/api/price/list/[slug].get.ts). Реальный id созданной записи
+    // стор берёт из ответа POST — см. commitCreatedId в usePriceDataStore.ts.
+    // Наружу хэндл оставлен для ручного повтора (например, кнопка «Обновить»
+    // в состоянии ошибки), но в автоматических сценариях его использовать нельзя.
     refresh: refreshData,
     error: priceError,
     pending: pricePending,
@@ -113,11 +121,21 @@ export function usePriceStores() {
     {
       server: true,
       lazy: false,
-      default: () => ({ priceData: null, isAdminUser: false }),
+      default: () => ({ isAdminUser: false }),
       dedupe: 'defer',
       transform: (payload) => {
-        dataStore.setData(payload)
-        return payload
+        // ⚠️ В payload уходит ТОЛЬКО флаг роли. Дерево прайса в нём больше не
+        // дублируется: стор `price-data` и так сериализуется в `__NUXT_DATA__`
+        // плагином @pinia/nuxt (хук `app:rendered`), а вторая копия из
+        // `useAsyncData` стоила ~96 КБ несжатого JSON на «Отделочных работах»
+        // (замер по боевому ответу API). Поля-балласт (createdAt, pageId,
+        // metaKeywords) режутся здесь же — см. app/utils/pricePayload.ts.
+        dataStore.setData({
+          priceData: stripPricePayload(payload.priceData),
+          isAdminUser: payload.isAdminUser,
+        })
+
+        return { isAdminUser: payload.isAdminUser }
       },
     },
   )
@@ -175,11 +193,10 @@ export function usePriceStores() {
           )
         }
 
-        // Обновляем флаг в dataStore напрямую
-        dataStore.setData({
-          priceData: pricePayload.value?.priceData ?? null,
-          isAdminUser,
-        })
+        // Обновляем флаг в dataStore напрямую.
+        // ⚠️ Именно setIsAdmin, а не setData: дерево прайса больше не дублируется
+        // в payload useAsyncData, и setData без priceData очистил бы works.
+        dataStore.setIsAdmin(isAdminUser)
       }
     },
     { immediate: false } // Не запускаем сразу — ждём реального изменения
@@ -197,10 +214,7 @@ export function usePriceStores() {
             `🔄 currentUserData.role обновился: "${newRole}", isAdmin=${isAdminUser}`
           )
         }
-        dataStore.setData({
-          priceData: pricePayload.value?.priceData ?? null,
-          isAdminUser,
-        })
+        dataStore.setIsAdmin(isAdminUser)
       }
     }
   )

@@ -17,6 +17,10 @@
 import { defineEventHandler } from 'h3'
 import { eq } from 'drizzle-orm'
 import { db } from '../../db'
+// ⚠️ `toTime` был локальной копией: та же дата считалась здесь, в JSON-LD
+// (usePriceSeo) и в бейдже «Обновлено» — и значения расходились. Теперь одна
+// реализация на всех: shared/utils/priceDates.ts.
+import { toTimestamp } from 'shared/utils/priceDates'
 import {
   pricePages,
   priceCategories,
@@ -30,16 +34,6 @@ import {
 interface SitemapEntry {
   loc: string
   lastmod?: string
-}
-
-/**
- * Дата из БД → timestamp (мс). Drizzle для mysql-колонок datetime может отдавать
- * и Date, и строку — обрабатываем оба варианта. Невалидное значение → 0.
- */
-const toTime = (value: unknown): number => {
-  if (!value) return 0
-  const date = value instanceof Date ? value : new Date(String(value))
-  return Number.isNaN(date.getTime()) ? 0 : date.getTime()
 }
 
 /** timestamp (мс) → строка ISO (W3C); 0 → undefined (модуль не выведет <lastmod>). */
@@ -93,7 +87,7 @@ const handler = defineEventHandler(async (): Promise<SitemapEntry[]> => {
 
     const lastModified = new Map<number, number>()
     const bump = (pageId: number, updatedAt: unknown) => {
-      const time = toTime(updatedAt)
+      const time = toTimestamp(updatedAt)
       if (time > (lastModified.get(pageId) ?? 0)) lastModified.set(pageId, time)
     }
 
@@ -106,14 +100,14 @@ const handler = defineEventHandler(async (): Promise<SitemapEntry[]> => {
       .filter(page => Boolean(page.slug))
       .map(page => ({
         loc: `/prices/${page.slug}`,
-        lastmod: toIsoDate(lastModified.get(page.pageId) ?? toTime(page.updatedAt)),
+        lastmod: toIsoDate(lastModified.get(page.pageId) ?? toTimestamp(page.updatedAt)),
       }))
 
     const projectEntries: SitemapEntry[] = cases
       .filter(item => Boolean(item.slug))
       .map(item => ({
         loc: `/projects/${item.slug}`,
-        lastmod: toIsoDate(toTime(item.updatedAt)),
+        lastmod: toIsoDate(toTimestamp(item.updatedAt)),
       }))
 
     console.log(

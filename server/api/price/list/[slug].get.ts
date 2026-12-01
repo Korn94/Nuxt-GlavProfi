@@ -3,7 +3,7 @@ import { defineApi } from '../../../utils/defineApi'
 import { buildPriceTree } from '../../../utils/priceTree'
 import { db } from '../../../db'
 import { eq, inArray } from 'drizzle-orm'
-import { getRouterParam, createError } from 'h3'
+import { getRouterParam, getRequestHeader, createError } from 'h3'
 import {
   pricePages,
   priceCategories,
@@ -113,4 +113,23 @@ export default defineCachedEventHandler(handler, {
   swr: true,
   maxAge: 300,
   staleMaxAge: 3600,
+  /**
+   * ⚠️ Админ (и менеджер) всегда получает данные из БД, аноним — из кэша.
+   *
+   * Зачем: кэш группы `price-list` нигде не инвалидируется на мутациях
+   * (`POST/PUT/DELETE /api/price/<entity>`), поэтому после добавления или правки
+   * позиции администратор не видел своих изменений ещё до 5 минут — и при
+   * перезагрузке страницы тоже, потому что SSR-запрос уходит на этот же
+   * эндпоинт. С `swr: true` ситуация хуже, чем «подождать maxAge»: первый
+   * запрос после истечения срока всё равно отдаёт старое тело, а кэш обновляет
+   * в фоне, то есть нужно ещё одно обращение.
+   *
+   * Проверяем именно наличие заголовка `Authorization`, а не валидность токена:
+   * эндпоинт публичный (read-only), а «лишний» запрос в БД для анонима с
+   * поддельным токеном ничем не опаснее обычного промаха кэша.
+   *
+   * Клиент уже отправляет этот заголовок: app/composables/usePriceStores.ts
+   * (`headers.Authorization = Bearer ...`) — правок на клиенте не требуется.
+   */
+  shouldBypassCache: event => Boolean(getRequestHeader(event, 'authorization')),
 })

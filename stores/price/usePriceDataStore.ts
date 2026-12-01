@@ -5,6 +5,9 @@
  * Отвечает за:
  * - Хранение реактивного дерева прайса (полученного из useAsyncData на странице)
  * - CRUD операции с оптимистичными обновлениями (мгновенная реакция UI + откат при ошибке)
+ * - Согласование созданных записей с сервером: реальный `id` из ответа POST вместо
+ *   временного отрицательного (см. `commitCreatedId` — там же, почему список
+ *   не перезапрашивается)
  * - Drag & Drop (изменение порядка элементов)
  * - Копирование названий в буфер обмена
  * - Интеграцию с UI-стором (автооткрытие аккордеонов при добавлении элементов)
@@ -48,8 +51,6 @@ export const usePriceDataStore = defineStore('price-data', () => {
   const isLoading = ref(false)
   /** Сообщение об ошибке загрузки */
   const errorMessage = ref('')
-  /** Функция перезагрузки данных (передаётся со страницы, сохраняет связь с useAsyncData) */
-  let _refreshFn: (() => Promise<void>) | null = null
 
   // ========================================
   // 🛠️ ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
@@ -123,11 +124,7 @@ export const usePriceDataStore = defineStore('price-data', () => {
    * Принимает данные из useAsyncData со страницы [category].vue.
    * Заполняет `works` и `isAdmin` до первого рендеринга (и на сервере, и на клиенте).
    */
-  const setData = (payload: PricePayload | null | undefined, refreshFn?: () => Promise<void>) => {
-    if (refreshFn) {
-      _refreshFn = refreshFn
-    }
-
+  const setData = (payload: PricePayload | null | undefined) => {
     if (payload?.priceData) {
       works.value = transformPriceData(payload.priceData)
       isAdmin.value = payload.isAdminUser
@@ -136,6 +133,20 @@ export const usePriceDataStore = defineStore('price-data', () => {
       works.value = []
       isAdmin.value = false
     }
+  }
+
+  /**
+   * Обновляет ТОЛЬКО флаг роли (без перезаписи дерева).
+   *
+   * ⚠️ Именно отдельный метод, а не `setData`: `setData` без `priceData`
+   * очищает дерево (`works.value = []`). Раньше роль догружали через `setData`,
+   * передавая дерево обратно из `pricePayload` — но само дерево в payload
+   * `useAsyncData` больше не ездит (оно живёт в состоянии Pinia, см.
+   * app/composables/usePriceStores.ts), поэтому повторная передача затёрла бы
+   * прайс пустотой.
+   */
+  const setIsAdmin = (value: boolean) => {
+    isAdmin.value = Boolean(value)
   }
 
   /**
@@ -171,12 +182,15 @@ export const usePriceDataStore = defineStore('price-data', () => {
    * 2. Мгновенно применяет изменения в UI
    * 3. Делает API-запрос
    * 4. При ошибке — откатывает к snapshot
+   *
+   * `onSuccess` получает ответ API: создающим методам он нужен, чтобы заменить
+   * временный `id` на реальный (см. `commitCreatedId`).
    */
   async function optimisticUpdate(
     actionName: string,
     applyOptimistic: () => void,
     apiCall: () => Promise<any>,
-    onSuccess?: () => void,
+    onSuccess?: (result: any) => void,
   ) {
     const snapshot = deepClone(works.value)
     applyOptimistic()
@@ -184,13 +198,44 @@ export const usePriceDataStore = defineStore('price-data', () => {
     try {
       const result = await apiCall()
       console.log(`✅ ${actionName}: успешно`)
-      if (onSuccess) onSuccess()
+      if (onSuccess) onSuccess(result)
       return result
     } catch (err: any) {
       console.error(`❌ ${actionName}: откат`, err)
       works.value = snapshot
       throw err
     }
+  }
+
+  // ========================================
+  // 🆔 СОГЛАСОВАНИЕ СОЗДАННЫХ ЗАПИСЕЙ
+  // ========================================
+
+  /**
+   * Подставляет реальный `id` из ответа POST в оптимистично созданный узел.
+   *
+   * ⚠️ Почему НЕ перезагрузка списка (`refresh` из `useAsyncData`), которая
+   * раньше здесь планировалась:
+   * `/api/price/list/<slug>` отдаётся `defineCachedEventHandler` с
+   * `maxAge: 300` и `swr: true` (server/api/price/list/[slug].get.ts), а
+   * инвалидации этого кэша на мутациях нет. Запрос сразу после создания вернул
+   * бы ДОмутационный список — только что добавленная позиция исчезла бы с
+   * экрана (и могла не появиться ещё до 5 минут: при `swr` первый запрос после
+   * истечения `maxAge` всё равно отдаёт старое тело, а обновляет кэш в фоне).
+   * Поэтому источник истины для `id` — ответ POST (`{ id }`), а список не
+   * перезапрашиваем.
+   *
+   * ⚠️ Без этой подстановки `id` оставался отрицательным (`tempIdCounter`), и
+   * любая следующая операция над новой записью уходила в 404:
+   * PUT/DELETE `/api/price/items/-1` → «Запись не найдена» → откат
+   * оптимистичного изменения. То есть добавить позицию, а затем сразу её
+   * отредактировать или удалить было нельзя.
+   */
+  function commitCreatedId<T extends { id: number }>(
+    node: T | null | undefined,
+    created: ApiCreateResponse | null | undefined,
+  ): void {
+    if (node && created?.id) node.id = created.id
   }
 
   // ========================================
@@ -366,8 +411,9 @@ export const usePriceDataStore = defineStore('price-data', () => {
           body: { pageId, name },
           headers: getApiHeaders(),
         }),
-      () => {
-        _refreshFn?.()
+      (created) => {
+        // Реальный id вместо tempId: иначе PUT/DELETE уйдут на /api/price/categories/-1
+        commitCreatedId(findCategory(tempId), created)
       },
     )
   }
@@ -397,8 +443,8 @@ export const usePriceDataStore = defineStore('price-data', () => {
           body: { categoryId, name },
           headers: getApiHeaders(),
         }),
-      () => {
-        _refreshFn?.()
+      (created) => {
+        commitCreatedId(findSubcategory(tempId), created)
       },
     )
   }
@@ -439,10 +485,10 @@ export const usePriceDataStore = defineStore('price-data', () => {
           },
           headers: getApiHeaders(),
         }),
-      () => {
+      (created) => {
+        commitCreatedId(findItem(tempId), created)
         // ✅ Автооткрытие подкатегории через прямой вызов UI-стора
         usePriceUIStore().openSubcategory(subcategoryId)
-        _refreshFn?.()
       },
     )
   }
@@ -481,10 +527,10 @@ export const usePriceDataStore = defineStore('price-data', () => {
           },
           headers: getApiHeaders(),
         }),
-      () => {
+      (created) => {
+        commitCreatedId(findDetail(tempId)?.detail, created)
         // ✅ Автооткрытие вложенных элементов работы
         usePriceUIStore().openSubItemsFor(itemId)
-        _refreshFn?.()
       },
     )
   }
@@ -525,10 +571,10 @@ export const usePriceDataStore = defineStore('price-data', () => {
           },
           headers: getApiHeaders(),
         }),
-      () => {
+      (created) => {
+        commitCreatedId(findDopwork(tempId)?.dopwork, created)
         // ✅ Автооткрытие вложенных элементов работы
         usePriceUIStore().openSubItemsFor(itemId)
-        _refreshFn?.()
       },
     )
   }
@@ -759,14 +805,6 @@ export const usePriceDataStore = defineStore('price-data', () => {
   }
 
   // ========================================
-  // 🔄 ПЕРЕЗАГРУЗКА ДАННЫХ
-  // ========================================
-
-  const refresh = async () => {
-    await _refreshFn?.()
-  }
-
-  // ========================================
   // 🎁 ПУБЛИЧНЫЙ API
   // ========================================
 
@@ -779,6 +817,7 @@ export const usePriceDataStore = defineStore('price-data', () => {
 
     // Инициализация со страницы
     setData,
+    setIsAdmin,
     setError,
     setLoading,
 
@@ -806,6 +845,5 @@ export const usePriceDataStore = defineStore('price-data', () => {
     // Служебные
     reorderItems,
     copyToClipboard,
-    refresh,
   }
 })

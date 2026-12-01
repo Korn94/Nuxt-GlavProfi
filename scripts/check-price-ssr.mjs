@@ -26,6 +26,16 @@
  *  8. Нет невалидной вложенности: внутри `.price-list` любой `<dl>` обязан быть
  *     строкой позиции (`work-item`) или детали (`sub-work-item`).
  *  9. Несуществующий раздел отдаёт 404, а не 200 (soft-404 → дубли в индексе).
+ * 10. Дата актуализации одна на всех: `Service.dateModified` в JSON-LD равен
+ *     максимуму `updated_at` по данным API И `<lastmod>` того же URL в
+ *     /sitemap.xml. До правки эту дату считали три независимые реализации
+ *     (бейдж «Обновлено», JSON-LD, sitemap) и значения расходились — проверка
+ *     ловит повторное расхождение.
+ *
+ * ⚠️ Оговорка про кэши (проверка 10): sitemap кэшируется на час
+ * (`sitemap.cacheMaxAgeSeconds` в nuxt.config.ts), а его источник URL — на
+ * 10 минут (server/api/__sitemap__/urls.get.ts). Сразу после правки цены
+ * проверка `lastmod` может быть красной до истечения TTL — это не регресс кода.
  *
  * Информационно (не влияет на код выхода): gzip-размер HTML, размер payload
  * гидратации и среднее число элементов на строку — метрики для контроля веса.
@@ -226,7 +236,72 @@ function readApiAggregate(payload) {
   return offerCount === 0 ? null : { lowPrice, highPrice, offerCount }
 }
 
-async function checkSlug(slug) {
+/**
+ * Ожидаемая дата последнего изменения прайса по данным API: максимум по самому
+ * `updated_at` страницы и по всему дереву (категории → подкатегории → работы →
+ * детали / доп. работы). Правило то же, что в `shared/utils/priceDates.ts`
+ * (`maxPriceTreeUpdatedAt` + `toTimestamp(page.updatedAt)`).
+ */
+function readApiLatestUpdatedAt(payload) {
+  let latest = 0
+
+  const track = (value) => {
+    if (!value) return
+    const time = new Date(String(value)).getTime()
+    if (Number.isFinite(time) && time > latest) latest = time
+  }
+
+  track(payload?.updatedAt)
+  for (const category of payload?.categories ?? []) {
+    track(category.updatedAt)
+    for (const subcategory of category.subcategories ?? []) {
+      track(subcategory.updatedAt)
+      for (const item of subcategory.items ?? []) {
+        track(item.updatedAt)
+        for (const detail of item.details ?? []) track(detail.updatedAt)
+        for (const dopwork of item.dopworks ?? []) track(dopwork.updatedAt)
+      }
+    }
+  }
+
+  return latest
+}
+
+/** Дата → ISO-строка для сравнения; невалидное значение → null. */
+function isoOf(value) {
+  if (!value) return null
+  const date = new Date(String(value))
+  return Number.isNaN(date.getTime()) ? null : date.toISOString()
+}
+
+/**
+ * `<url><loc/><lastmod/></url>` из /sitemap.xml → Map(путь → ISO-дата).
+ * `loc` даётся вместе с доменом (site.url), поэтому ключ — путь (`pathOf`).
+ */
+async function readSitemapLastmod() {
+  const map = new Map()
+
+  try {
+    const { status, body: xml } = await fetchText(`${baseUrl}/sitemap.xml`)
+    if (status !== 200) return { map, error: `HTTP ${status}` }
+
+    const re = /<url>([\s\S]*?)<\/url>/g
+    let match
+    while ((match = re.exec(xml)) !== null) {
+      const block = match[1]
+      const loc = /<loc>\s*([\s\S]*?)\s*<\/loc>/i.exec(block)?.[1]
+      if (!loc) continue
+      const lastmod = /<lastmod>\s*([\s\S]*?)\s*<\/lastmod>/i.exec(block)?.[1]
+      map.set(pathOf(loc), lastmod ? isoOf(lastmod) : null)
+    }
+
+    return { map, error: null }
+  } catch (error) {
+    return { map, error: error.message }
+  }
+}
+
+async function checkSlug(slug, sitemap) {
   const problems = []
   const pageUrl = `${baseUrl}/prices/${slug}`
 
@@ -240,6 +315,7 @@ async function checkSlug(slug) {
   let apiItems = null
   let apiSubcategories = null
   let apiAggregate = null
+  let apiLatestUpdatedAt = null
   try {
     const { status: apiStatus, body } = await fetchText(`${baseUrl}/api/price/list/${slug}`)
     if (apiStatus === 200) {
@@ -248,6 +324,7 @@ async function checkSlug(slug) {
       apiItems = counts.items
       apiSubcategories = counts.subcategories
       apiAggregate = readApiAggregate(payload)
+      apiLatestUpdatedAt = readApiLatestUpdatedAt(payload)
     } else {
       problems.push(`API /api/price/list/${slug} вернул HTTP ${apiStatus}`)
     }
@@ -393,6 +470,38 @@ async function checkSlug(slug) {
     }
   }
 
+  // ── Дата актуализации: JSON-LD ↔ API ↔ sitemap ──
+  // Три источника обязаны совпадать: `dateModified` в разметке, максимум
+  // `updated_at` в БД и `<lastmod>` карты сайта. Раньше бейдж на странице,
+  // JSON-LD и sitemap считали эту дату независимо — значения расходились.
+  const services = parsed.flatMap(node => findNodesByType(node, 'Service'))
+  const dateModified = isoOf(services[0]?.dateModified)
+
+  if (!dateModified) {
+    problems.push('в JSON-LD нет Service.dateModified — робот не увидит дату актуализации прайса')
+  } else if (apiLatestUpdatedAt) {
+    const expected = new Date(apiLatestUpdatedAt).toISOString()
+    if (dateModified !== expected) {
+      problems.push(
+        `Service.dateModified = ${dateModified}, а максимум updated_at по данным API = ${expected}`,
+      )
+    }
+  }
+
+  const sitemapKey = pathOf(pageUrl)
+  if (sitemap.error) {
+    problems.push(`не удалось прочитать /sitemap.xml: ${sitemap.error}`)
+  } else if (!sitemap.map.has(sitemapKey)) {
+    problems.push(`в /sitemap.xml нет записи для ${sitemapKey}`)
+  } else {
+    const lastmod = sitemap.map.get(sitemapKey)
+    if (!lastmod) {
+      problems.push(`в /sitemap.xml у ${sitemapKey} нет <lastmod> — дата актуализации не передана`)
+    } else if (dateModified && lastmod !== dateModified) {
+      problems.push(`sitemap lastmod ${lastmod} ≠ JSON-LD dateModified ${dateModified}`)
+    }
+  }
+
   return {
     slug,
     problems,
@@ -409,6 +518,7 @@ async function checkSlug(slug) {
       htmlGzipKb: gzipKb(html),
       payloadKb: payloadKb(html),
       nodesPerRow,
+      dateModified,
     },
   }
 }
@@ -435,8 +545,11 @@ async function checkMissingSlug() {
   }
 }
 
+// sitemap читаем один раз на прогон: страниц три, а карта сайта одна.
+const sitemap = await readSitemapLastmod()
+
 const [results, missing] = await Promise.all([
-  Promise.all(SLUGS.map(checkSlug)),
+  Promise.all(SLUGS.map(slug => checkSlug(slug, sitemap))),
   checkMissingSlug(),
 ])
 let failed = 0
@@ -450,7 +563,8 @@ for (const { slug, problems, stats } of results) {
       ` · строк ${stats.rows}/${stats.apiItems ?? '?'}` +
       ` · <details> ${stats.details}/${stats.apiSubcategories ?? '?'}` +
       ` · элементов/строка ${stats.nodesPerRow}` +
-      ` · JSON-LD ${stats.jsonLdKb} КБ (${stats.jsonLdBlocks} бл.)`,
+      ` · JSON-LD ${stats.jsonLdKb} КБ (${stats.jsonLdBlocks} бл.)` +
+      ` · дата ${stats.dateModified ?? '—'}`,
     )
 
     const offer = stats.aggregateOffer
