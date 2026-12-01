@@ -277,19 +277,27 @@ export const useSocketStore = defineStore('socket', () => {
   // ACTIONS — Подписки на доски
   // ============================================
 
+  // ⚠️ Загрузка сервиса асинхронная: ошибку чанка гасим в console (иначе —
+  // unhandled rejection, например при 404 на устаревший хэш после деплоя).
   function subscribeToBoard(boardId: number) {
     console.log(`[SocketStore] 🔔 Подписка на доску ${boardId}`)
-    void loadSocketService().then(socketService => socketService.subscribeToBoard(boardId))
+    void loadSocketService()
+      .then(socketService => socketService.subscribeToBoard(boardId))
+      .catch(error => console.error('[SocketStore] ❌ Не удалось подписаться на доску:', error))
   }
 
   function unsubscribeFromBoard(boardId: number) {
     console.log(`[SocketStore] 📴 Отписка от доски ${boardId}`)
-    void loadSocketService().then(socketService => socketService.unsubscribeFromBoard(boardId))
+    void loadSocketService()
+      .then(socketService => socketService.unsubscribeFromBoard(boardId))
+      .catch(error => console.error('[SocketStore] ❌ Не удалось отписаться от доски:', error))
   }
 
   function unsubscribeFromAll() {
     console.log('[SocketStore] 📴 Отписка от всех досок')
-    void loadSocketService().then(socketService => socketService.unsubscribeFromAll())
+    void loadSocketService()
+      .then(socketService => socketService.unsubscribeFromAll())
+      .catch(error => console.error('[SocketStore] ❌ Не удалось отписаться от всех досок:', error))
   }
 
   // ============================================
@@ -312,20 +320,24 @@ export const useSocketStore = defineStore('socket', () => {
   /**
    * Гарантирует, что подписки стора навешены.
    *
-   * ⚠️ Сервис сокета теперь грузится асинхронно, поэтому `connect()` обязан
-   * выполняться ПОСЛЕ подписки — иначе первое `connect` / `session:initialized`
-   * стор не увидит. Плагин ждёт этот промис: `await socketStore.ensureEventHandlers()`.
+   * ⚠️ Сервис сокета грузится асинхронно, поэтому `connect()` обязан выполняться
+   * ПОСЛЕ подписки — иначе первое `connect` / `session:initialized` стор не увидит.
+   *
+   * ⚡ Вызывается ЛЕНИВО, из точек входа, которые реально поднимают сокет:
+   * см. `app/plugins/socket.client.ts` (токен в куке при загрузке, перелогин,
+   * восстановление связи) и `stores/auth → connectSocket()` (вход без
+   * перезагрузки). Обе ждут этот промис перед `connect()`.
+   *
+   * ⛔ Автозапуск при создании стора убран намеренно: стор создаётся плагином
+   * на КАЖДОЙ странице (включая анонимные), и автоинициализация тянула
+   * `import('services/socket.service')` (socket.io-client + buffer, ~24.8 КБ gzip)
+   * сразу после гидратации даже тем, кому сокет не нужен вовсе.
    */
   let handlersPromise: Promise<void> | null = null
 
   function ensureEventHandlers(): Promise<void> {
     if (!handlersPromise) handlersPromise = setupEventHandlers()
     return handlersPromise
-  }
-
-  // ✅ Вызываем сразу при создании store — один раз, и только на клиенте (см. комментарий в setupEventHandlers)
-  if (process.client) {
-    void ensureEventHandlers()
   }
 
   // ============================================

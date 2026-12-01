@@ -418,6 +418,15 @@ export const useAuthStore = defineStore('auth', {
     async connectSocket(token: string) {
       if (!process.client) return
       try {
+        // ⚡ Порядок критичен: подписки стора навешиваются ДО `connect()`, иначе
+        // первое событие `connect` / `session:initialized` стор не увидит —
+        // `isConnected` остался бы false, cookie `session_id` не появилась бы,
+        // и трекер активности (app/composables/useActivityTracker.ts) не стартовал.
+        // Стор сокета импортируем динамически: `stores/socket` статически
+        // импортирует `stores/auth`, статический импорт здесь дал бы цикл.
+        const { useSocketStore } = await import('stores/socket')
+        await useSocketStore().ensureEventHandlers()
+
         const { socketService } = await import('services/socket.service')
         socketService.init()
         socketService.connect(token)
