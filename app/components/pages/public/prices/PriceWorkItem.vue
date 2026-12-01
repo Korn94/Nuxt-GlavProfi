@@ -1,7 +1,16 @@
 <template>
-  <dl class="work-item" itemscope itemtype="https://schema.org/Service">
+  <!--
+    ⚠️ Microdata (`itemscope`/`itemprop`/`itemtype`) здесь больше НЕ используется.
+    Раньше каждый ряд был отдельным `Service` с вложенным `Offer`, а позиции
+    деталей и доп. работ вообще не привязывались ни к одному свойству и висели
+    «сиротами». Одновременно те же сущности описывались в JSON-LD страницы —
+    получалось два источника правды об одних и тех же ценах.
+    Теперь единственный машиночитаемый источник — JSON-LD (usePriceSeo),
+    а здесь остаётся обычная семантика списка `<dl>`.
+  -->
+  <dl class="work-item">
     <!-- Название работы -->
-    <dt class="work-item__title-wrap" itemprop="name">
+    <dt class="work-item__title-wrap">
       <button
         class="copy-btn"
         :title="item.isCopied ? 'Скопировано' : 'Скопировать'"
@@ -44,13 +53,13 @@
     </dt>
 
     <!-- Цена -->
-    <dd class="work-item__meta" itemprop="offers" itemscope itemtype="https://schema.org/Offer">
+    <dd class="work-item__meta">
       <span v-if="editStore.editingItemId !== item.id" class="price-badge">
-        <span class="price-badge__value" itemprop="price" :content="String(item.price)">
-          {{ Math.round(Number(item.price)) }} ₽
-        </span>
-        <meta itemprop="priceCurrency" content="RUB" />
-        <span class="price-badge__unit">{{ item.unit }}</span>
+        <span v-if="price.amount" class="price-badge__value">{{ price.amount }}</span>
+        <span
+          class="price-badge__unit"
+          :class="{ 'price-badge__unit--note': !price.amount }"
+        >{{ price.unit }}</span>
       </span>
 
       <template v-else>
@@ -128,17 +137,25 @@
       </div>
     </div>
 
-    <!-- Вложенные -->
-    <dd class="work-item__nested" :class="{ 'is-open': isSubItemsOpen }">
+    <!--
+      Вложенные строки (детали / доп. работы).
+      `v-if` по hasNestedItems: в боевой БД таблицы price_item_details и
+      price_additional_items сейчас пустые (0 строк на всех трёх разделах),
+      а блок рендерился у каждой из 370 позиций — это 370 пустых <dd> в HTML.
+      Админу блок всё равно нужен: в нём живут кнопки «+ деталь» / «+ доп. работа».
+    -->
+    <dd
+      v-if="hasNestedItems || isAdmin"
+      class="work-item__nested"
+      :class="{ 'is-open': isSubItemsOpen }"
+    >
       <dl v-if="item.details && item.details.length > 0" class="sub-items">
         <dl
           v-for="detail in item.details"
           :key="detail.id"
           class="sub-work-item"
-          itemscope
-          itemtype="https://schema.org/Service"
         >
-          <dt class="sub-work-item__title-wrap" itemprop="name">
+          <dt class="sub-work-item__title-wrap">
             <button
               class="copy-btn copy-btn--sm"
               @click="dataStore.copyToClipboard(detail)"
@@ -165,13 +182,18 @@
             </span>
           </dt>
 
-          <dd class="sub-work-item__meta" itemprop="offers" itemscope itemtype="https://schema.org/Offer">
-            <span v-if="editStore.editingDetailId !== detail.id" class="price-badge price-badge--sm">
-              <span class="price-badge__value" itemprop="price" :content="String(detail.price)">
-                {{ Math.round(Number(detail.price)) }} ₽
+          <dd class="sub-work-item__meta">
+            <span
+              v-if="editStore.editingDetailId !== detail.id"
+              class="price-badge price-badge--sm"
+            >
+              <span v-if="partsOf(detail.price, detail.unit, item.unit).amount" class="price-badge__value">
+                {{ partsOf(detail.price, detail.unit, item.unit).amount }}
               </span>
-              <meta itemprop="priceCurrency" content="RUB" />
-              <span class="price-badge__unit">{{ detail.unit || item.unit }}</span>
+              <span
+                class="price-badge__unit"
+                :class="{ 'price-badge__unit--note': !partsOf(detail.price, detail.unit, item.unit).amount }"
+              >{{ partsOf(detail.price, detail.unit, item.unit).unit }}</span>
             </span>
 
             <template v-else>
@@ -205,10 +227,8 @@
           v-for="dopwork in item.dopworks"
           :key="dopwork.id"
           class="sub-work-item"
-          itemscope
-          itemtype="https://schema.org/Service"
         >
-          <dt class="sub-work-item__title-wrap" itemprop="name">
+          <dt class="sub-work-item__title-wrap">
             <button class="copy-btn copy-btn--sm" @click="dataStore.copyToClipboard(dopwork)">
               <Icon
                 :name="dopwork.isCopied ? 'solar:copy-bold-duotone' : 'solar:copy-linear'"
@@ -231,13 +251,18 @@
             </span>
           </dt>
 
-          <dd class="sub-work-item__meta" itemprop="offers" itemscope itemtype="https://schema.org/Offer">
-            <span v-if="editStore.editingDopworkId !== dopwork.id" class="price-badge price-badge--sm">
-              <span class="price-badge__value" itemprop="price" :content="String(dopwork.price)">
-                {{ Math.round(Number(dopwork.price)) }} ₽
+          <dd class="sub-work-item__meta">
+            <span
+              v-if="editStore.editingDopworkId !== dopwork.id"
+              class="price-badge price-badge--sm"
+            >
+              <span v-if="partsOf(dopwork.price, dopwork.unit, item.unit).amount" class="price-badge__value">
+                {{ partsOf(dopwork.price, dopwork.unit, item.unit).amount }}
               </span>
-              <meta itemprop="priceCurrency" content="RUB" />
-              <span class="price-badge__unit">{{ dopwork.unit || item.unit }}</span>
+              <span
+                class="price-badge__unit"
+                :class="{ 'price-badge__unit--note': !partsOf(dopwork.price, dopwork.unit, item.unit).amount }"
+              >{{ partsOf(dopwork.price, dopwork.unit, item.unit).unit }}</span>
             </span>
 
             <template v-else>
@@ -270,6 +295,7 @@ import { computed } from 'vue'
 import { usePriceUIStore, usePriceDataStore, usePriceEditStore } from 'stores/price'
 import type { PriceWorkItem } from 'stores/price/types'
 import { highlightText } from '~/utils/priceSearch'
+import { formatPriceParts, type PriceParts } from 'shared/utils/priceFormat'
 
 const props = defineProps<{
   item: PriceWorkItem
@@ -288,6 +314,29 @@ const hasNestedItems = computed(
     (props.item.details?.length ?? 0) > 0 ||
     (props.item.dopworks?.length ?? 0) > 0,
 )
+
+/**
+ * Цена основной позиции.
+ *
+ * ⚠️ Раньше здесь было `Math.round(Number(item.price)) + ' ₽' + item.unit`,
+ * из-за чего на странице появлялись «0 ₽ входит в стоимость», «30000 ₽ от» и
+ * «180 ₽ м² +» — при том что markdown-версия той же страницы показывала
+ * «включено в стоимость», «от 30 000 ₽» и «180 ₽/м² +». Теперь формат один
+ * на HTML, `.md` и `llms.txt` (shared/utils/priceFormat.ts).
+ */
+const price = computed<PriceParts>(() =>
+  formatPriceParts(props.item.price, props.item.unit),
+)
+
+/**
+ * Цена вложенной строки. Единица у детали/доп. работы может быть не заполнена —
+ * тогда берём единицу родительской позиции.
+ */
+const partsOf = (
+  value: string | number,
+  unit: string | null | undefined,
+  fallbackUnit: string | null | undefined,
+): PriceParts => formatPriceParts(value, unit || fallbackUnit || '')
 
 const splitText = (text: string) => highlightText(text, props.searchQuery)
 </script>
@@ -426,6 +475,16 @@ span {
   &__unit {
     color: $text-gray;
     font-size: 0.78rem;
+
+    /* Подпись вместо цены: «бесплатно», «включено в стоимость».
+       Раньше такие позиции рисовались как «0 ₽ <подпись>» — серым мелким
+       шрифтом это читалось бы как единица измерения, поэтому подпись
+       показываем обычным цветом и размером. */
+    &--note {
+      color: $text-dark;
+      font-size: 0.82rem;
+      font-weight: 500;
+    }
 
     @media (max-width: 768px) {
       font-size: 0.72rem;

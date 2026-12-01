@@ -4,6 +4,9 @@
  *
  * Отвечает за:
  * - Состояние аккордеонов (открытые/закрытые подкатегории и вложенные элементы)
+ *   ⚠️ Подкатегории рендерятся нативным `<details>`: состояние в сторе — это
+ *   единственный источник правды для `:open`, а `toggle` браузера лишь
+ *   сообщает о новом значении (см. setSubcategoryOpen).
  * - Поиск по работам
  * - Фильтрацию по активным работам (для админа)
  * - 🆕 Переключатель режима "админ / обычный пользователь"
@@ -89,7 +92,12 @@ export const usePriceUIStore = defineStore('price-ui', () => {
 
   /**
    * Переключает состояние аккордеона подкатегории.
-   * При активном поиске всегда открывает (чтобы показать результаты).
+   *
+   * @deprecated С переходом на нативный `<details>` не используется: браузер сам
+   * открывает блок и присылает событие `toggle`, поэтому нужен
+   * `setSubcategoryOpen(id, open)`. Этот метод оставлен ради совместимости;
+   * для `<details>` он опасен — двойное переключение (браузер + стор)
+   * рассинхронизирует `:open` и реальное состояние.
    */
   const toggleSubcategory = (id: number) => {
     if (isSearching.value) {
@@ -99,6 +107,46 @@ export const usePriceUIStore = defineStore('price-ui', () => {
       openSubcategories.value[id] = !openSubcategories.value[id]
     }
   }
+
+  /**
+   * 🆕 Явная установка состояния подкатегории.
+   *
+   * Нужна для нативного `<details>`: браузер сам открывает/закрывает блок и
+   * сообщает об этом событием `toggle`, а стор должен просто запомнить факт.
+   * Использовать `toggleSubcategory()` здесь нельзя — двойное переключение
+   * (браузер + стор) рассинхронизировало бы `:open` и реальное состояние.
+   */
+  const setSubcategoryOpen = (id: number, open: boolean) => {
+    if (open) {
+      openSubcategories.value[id] = true
+    } else {
+      delete openSubcategories.value[id]
+    }
+  }
+
+  /**
+   * 🆕 «Развернуть всё»: раскрывает переданный список подкатегорий.
+   * Заменяет объект целиком — иначе после поиска в состоянии оставались бы
+   * id, которых на странице уже нет.
+   */
+  const openAllSubcategories = (ids: number[]) => {
+    const next: Record<number, boolean> = {}
+    for (const id of ids) next[id] = true
+    openSubcategories.value = next
+  }
+
+  /** 🆕 «Свернуть всё»: закрывает все подкатегории. */
+  const closeAllSubcategories = () => {
+    openSubcategories.value = {}
+  }
+
+  /**
+   * 🆕 Все ли переданные подкатегории раскрыты.
+   * Обычная функция, а не computed стора: список id приходит из страницы
+   * (зависит от поиска/админ-фильтра), и хранить его в сторе незачем.
+   */
+  const areAllSubcategoriesOpen = (ids: number[]): boolean =>
+    ids.length > 0 && ids.every(id => Boolean(openSubcategories.value[id]))
 
   /**
    * Переключает состояние вложенных элементов работы (детали + доп. работы).
@@ -180,6 +228,10 @@ export const usePriceUIStore = defineStore('price-ui', () => {
     isSearching,
     // Actions
     toggleSubcategory,
+    setSubcategoryOpen,
+    openAllSubcategories,
+    closeAllSubcategories,
+    areAllSubcategoriesOpen,
     toggleSubItems,
     openSubcategory,
     openSubItemsFor,

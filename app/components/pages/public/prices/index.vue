@@ -72,31 +72,49 @@
       </header>
 
       <!-- ═══════════ ОГЛАВЛЕНИЕ ═══════════ -->
-      <nav
-        v-if="filteredWorks.length"
-        class="toc"
-        itemscope
-        itemtype="https://schema.org/ItemList"
-      >
-        <meta itemprop="numberOfItems" :content="String(filteredWorks.length)" />
+      <!--
+        ⚠️ Microdata (`itemscope`/`itemprop="itemListElement"`) из этого блока убрана.
+        Разметка была валидной, но дублировала то, что теперь описывает JSON-LD
+        страницы (usePriceSeo → ItemList категорий с якорями). Два источника правды
+        об одном и том же списке поисковики сводят непредсказуемо, поэтому
+        машиночитаемое описание осталось одно.
+      -->
+      <nav v-if="filteredWorks.length" class="toc" aria-label="Содержание прайса">
         <div class="toc__header">
           <Icon name="mdi:format-list-bulleted" size="18" />
           <span>{{ hero.tocTitle }}</span>
+
+          <!--
+            «Развернуть всё»: до этого весь прайс раскрывался только вручную —
+            67 подкатегорий в «Отделочных работах» означали 67 кликов.
+            Во время поиска кнопку не показываем: результаты принудительно
+            раскрыты, и «Свернуть всё» вступило бы в конфликт с этим правилом.
+          -->
+          <div v-if="!uiStore.searchQuery.trim()" class="toc__actions">
+            <button
+              type="button"
+              class="toc__toggle"
+              :aria-expanded="allSubcategoriesOpen"
+              @click="toggleAllSubcategories"
+            >
+              <Icon
+                :name="allSubcategoriesOpen ? 'mdi:unfold-less-horizontal' : 'mdi:unfold-more-horizontal'"
+                size="16"
+              />
+              <span>{{ allSubcategoriesOpen ? 'Свернуть всё' : 'Развернуть всё' }}</span>
+            </button>
+          </div>
         </div>
         <ul class="toc__list">
           <li
             v-for="(category, index) in filteredWorks"
             :key="'toc-' + category.id"
             class="toc__item"
-            itemprop="itemListElement"
-            itemscope
-            itemtype="https://schema.org/ListItem"
           >
-            <a :href="'#category-' + category.id" class="toc__link" itemprop="item">
+            <a :href="'#category-' + category.id" class="toc__link">
               <span class="toc__num">{{ String(index + 1).padStart(2, '0') }}</span>
-              <span itemprop="name">{{ category.name }}</span>
+              <span>{{ category.name }}</span>
             </a>
-            <meta itemprop="position" :content="String(index + 1)" />
           </li>
         </ul>
       </nav>
@@ -225,7 +243,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted, watch } from 'vue'
 import { usePriceUIStore, usePriceDataStore, usePriceEditStore } from 'stores/price'
 import type { PriceCategory } from 'stores/price/types'
 import { buildPriceIndex, searchPriceIndex } from '~/utils/priceSearch'
@@ -343,17 +361,13 @@ const filteredWorks = computed<PriceCategory[]>(() => {
 
   const matchedItemIds = new Set(searchPriceIndex(searchIndex.value, query))
 
-  const openSubcategoriesTemp: Record<number, boolean> = {}
-  const result = filtered
+  return filtered
     .map(category => {
       const filteredSubcategories = category.subcategories
         .map(subcategory => {
           const filteredItems = subcategory.items.filter(item =>
             matchedItemIds.has(item.id),
           )
-          if (filteredItems.length > 0) {
-            openSubcategoriesTemp[subcategory.id] = true
-          }
           return { ...subcategory, items: filteredItems }
         })
         .filter(subcategory => subcategory.items.length > 0)
@@ -364,10 +378,83 @@ const filteredWorks = computed<PriceCategory[]>(() => {
       return null
     })
     .filter((c): c is PriceCategory => c !== null)
-
-  uiStore.openSubcategories = { ...openSubcategoriesTemp }
-  return result
 })
+
+/**
+ * ⚠️ Раскрытие подкатегорий под результат поиска — в `watch`, а не в computed.
+ *
+ * Раньше `uiStore.openSubcategories = {...}` присваивался прямо внутри
+ * `filteredWorks` — то есть вычисляемое свойство мутировало реактивный стор.
+ * Это лишние пересчёты и предупреждения Vue, а результат зависел от того,
+ * сколько раз computed успел вычислиться.
+ *
+ * Поведение сохранено: при непустом запросе набор раскрытых подкатегорий
+ * заменяется целиком (так результаты поиска всегда видны), при очистке
+ * запроса состояние не трогаем.
+ */
+watch(
+  () => uiStore.searchQuery,
+  (query) => {
+    if (!query.trim()) return
+
+    const next: Record<number, boolean> = {}
+    for (const category of filteredWorks.value) {
+      for (const subcategory of category.subcategories) {
+        if (subcategory.items.length > 0) next[subcategory.id] = true
+      }
+    }
+    uiStore.openSubcategories = next
+  },
+)
+
+/** id всех подкатегорий, которые сейчас реально показаны (с учётом поиска). */
+const allSubcategoryIds = computed(() =>
+  filteredWorks.value.flatMap(category =>
+    category.subcategories.map(subcategory => subcategory.id),
+  ),
+)
+
+/** Все подкатегории раскрыты? От этого зависит подпись кнопки в оглавлении. */
+const allSubcategoriesOpen = computed(() =>
+  uiStore.areAllSubcategoriesOpen(allSubcategoryIds.value),
+)
+
+const toggleAllSubcategories = () => {
+  if (allSubcategoriesOpen.value) {
+    uiStore.closeAllSubcategories()
+  } else {
+    uiStore.openAllSubcategories(allSubcategoryIds.value)
+  }
+}
+
+/**
+ * Открытие подкатегории по якорю `#subcategory-<id>`.
+ *
+ * Зачем: подкатегории получили собственные id (`PriceSubcategory.vue`), на них
+ * теперь можно ссылаться извне — из статей, из `/vidy-rabot/*`, из поиска.
+ * Браузер прокручивает к `<details>` до гидратации (заголовок `<summary>` виден
+ * и в свёрнутом виде), поэтому к моменту `onMounted` остаётся только раскрыть
+ * блок — прокрутку не трогаем, чтобы не дёргать страницу.
+ *
+ * Один слушатель на всю страницу: вешать `hashchange` в каждой из 67 подкатегорий
+ * было бы расточительно.
+ */
+const openSubcategoryFromHash = () => {
+  const match = /^#subcategory-(\d+)$/.exec(window.location.hash)
+  if (!match?.[1]) return
+  uiStore.openSubcategory(Number(match[1]))
+}
+
+if (import.meta.client) {
+  onMounted(() => {
+    openSubcategoryFromHash()
+    window.addEventListener('hashchange', openSubcategoryFromHash)
+  })
+
+  onUnmounted(() => {
+    window.removeEventListener('hashchange', openSubcategoryFromHash)
+  })
+}
 
 /** Сколько позиций реально видно с учётом поиска и админ-фильтра */
 const filteredItemsCount = computed(() =>
@@ -766,6 +853,48 @@ const emptyTitle = computed(() =>
 
     svg {
       color: $blue;
+    }
+  }
+
+  /* Кнопка «Развернуть всё / Свернуть всё» — прижата к правому краю заголовка */
+  &__actions {
+    margin-left: auto;
+  }
+
+  &__toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border: 1px solid rgba(0, 195, 245, 0.35);
+    border-radius: 50px;
+    background: #fff;
+    color: $text-gray;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: none;
+    cursor: pointer;
+    transition: all 0.2s ease;
+
+    svg {
+      color: currentColor;
+    }
+
+    &:hover {
+      color: $blue;
+      border-color: $blue;
+      background: rgba(0, 195, 245, 0.06);
+    }
+
+    &:focus-visible {
+      outline: 2px solid $blue;
+      outline-offset: 2px;
+    }
+
+    @media (max-width: 600px) {
+      padding: 4px 8px;
+      font-size: 0.68rem;
     }
   }
 

@@ -26,18 +26,22 @@ import {
   type PriceTreeCategory,
   type PriceTreeItem
 } from './priceTree'
+/**
+ * ⚠️ Форматирование цен живёт в `shared/utils/priceFormat.ts`.
+ *
+ * Раньше здесь была своя копия formatPrice(), а страница `/prices/<slug>`
+ * рисовала цену напрямую (`Math.round(price) + unit`) — и одна и та же позиция
+ * выглядела по-разному в HTML и в markdown. Теперь источник один: и HTML,
+ * и `/llms.txt`, и `/prices/<slug>.md` считают через общие функции.
+ *
+ * ⚠️ Именно import, а НЕ `export { … } from 'shared/utils/priceFormat'`:
+ * `shared/utils/*` попадает в авто-импорты Nuxt, и реэкспорт тех же имён из
+ * `server/utils` давал предупреждение «Duplicated imports "formatPrice"…».
+ */
+import { formatMoney, formatPrice } from 'shared/utils/priceFormat'
 
 export const PRICE_START = '<!-- PRICE:START -->'
 export const PRICE_END = '<!-- PRICE:END -->'
-
-/**
- * Единицы измерения из price_items.unit. Нужны, чтобы отличить настоящую
- * единицу («м²», «шт») от текстовой подписи («бесплатно», «входит в стоимость»).
- */
-const MEASURE_UNITS = new Set([
-  'м²', 'м2', 'м.п.', 'м.п', 'п.м.', 'п.м', 'шт', 'комплект', 'узел', 'контур',
-  'система', 'линия', 'точка', 'зона', 'объект', 'щит', 'выезд', 'стояк', 'шкаф'
-])
 
 export interface PriceSnapshot {
   pages: PriceTreePage[]
@@ -110,43 +114,6 @@ export function formatMoscowDateTime(value: Date | string | null | undefined): s
 }
 
 /** 1200 → «1 200» (обычные пробелы, без неразрывных — так читаемее в plain text). */
-export function formatMoney(value: number): string {
-  return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
-}
-
-/**
- * Цена + единица из БД → строка для markdown.
- *
- * Примеры реальных данных:
- *   4500 + «м²»                    → «4 500 ₽/м²»
- *   8000 + «от / шт»               → «от 8 000 ₽/шт»
- *   200  + «м² +»                  → «200 ₽/м² +» (легенда: «+» = доплата к базовой)
- *   0    + «бесплатно»             → «бесплатно»
- *   0    + «входит в стоимость…»   → «входит в стоимость…»
- *   0    + «м²»                    → «включено в стоимость»
- */
-export function formatPrice(price: string | number, unit: string): string {
-  const numeric = Number(price)
-  const rawUnit = String(unit ?? '').replace(/\s+/g, ' ').trim()
-
-  if (!Number.isFinite(numeric) || numeric <= 0) {
-    if (!rawUnit) return 'по запросу'
-    const isDescriptive = !MEASURE_UNITS.has(rawUnit.toLowerCase()) && !rawUnit.includes('/')
-    return isDescriptive ? rawUnit : 'включено в стоимость'
-  }
-
-  let normalizedUnit = rawUnit
-  let fromPrefix = ''
-
-  if (/^от\b/i.test(normalizedUnit)) {
-    fromPrefix = 'от '
-    normalizedUnit = normalizedUnit.replace(/^от\s*/i, '')
-  }
-  normalizedUnit = normalizedUnit.replace(/^\/\s*/, '')
-
-  const suffix = normalizedUnit ? `/${normalizedUnit}` : ''
-  return `${fromPrefix}${formatMoney(numeric)} ₽${suffix}`
-}
 
 /** Русская плюрализация: plural(70, ['позиция', 'позиции', 'позиций']) → «позиций». */
 function plural(count: number, forms: [string, string, string]): string {

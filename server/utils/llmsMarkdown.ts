@@ -24,7 +24,8 @@ import { COMPANY } from 'shared/constants/company'
 import { createLlmsMarkdownMatcher } from 'shared/constants/llmsMarkdown'
 import { db } from '../db'
 import { portfolioCases, portfoCaseWorks } from '../db/schema'
-import { formatMoney, formatPrice, itemsLabel, loadPriceData, type PriceSnapshot } from './llmsPrice'
+import { itemsLabel, loadPriceData, type PriceSnapshot } from './llmsPrice'
+import { formatMoney, formatPrice } from 'shared/utils/priceFormat'
 import {
   PREMISES_CATALOG,
   getPremisesPriceFrom,

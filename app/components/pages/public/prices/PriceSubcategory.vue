@@ -1,58 +1,65 @@
 <template>
   <div class="subcategory-block">
-    <header
-      class="subcategory-block__header"
-      :class="{ 'is-open': isOpen }"
-      @click="uiStore.toggleSubcategory(subcategory.id)"
+    <!--
+      🔎 Нативный <details> вместо прежнего `v-show`:
+      • заголовок (<summary>) виден всегда — и человеку, и роботу, даже когда блок
+        свёрнут, поэтому названия всех 67 подкатегорий остаются видимым текстом;
+      • позиции лежат в DOM при любом состоянии, а не прячутся через
+        `style="display:none"` (Яндекс считает такой текст скрытым и понижает вес);
+      • работает без JavaScript, с клавиатуры и скринридером.
+      Состояние хранится в UI-сторе: `:open` — единственный источник правды,
+      событие `toggle` только сообщает новое значение.
+    -->
+    <details
+      :id="`subcategory-${subcategory.id}`"
+      class="subcategory-block__details"
+      :open="isOpen"
+      @toggle="onToggle"
     >
-      <Icon
-        name="mdi:chevron-right"
-        size="20"
-        class="subcategory-block__chevron"
-        :class="{ 'is-open': isOpen }"
-      />
-      <h3 class="subcategory-block__title">{{ subcategory.name }}</h3>
+      <summary class="subcategory-block__header" :class="{ 'is-open': isOpen }">
+        <Icon
+          name="mdi:chevron-right"
+          size="20"
+          class="subcategory-block__chevron"
+          :class="{ 'is-open': isOpen }"
+        />
+        <h3 class="subcategory-block__title">{{ subcategory.name }}</h3>
 
-      <div v-if="isAdmin" class="subcategory-block__actions" @click.stop>
-        <button
-          v-if="!searchQuery.trim()"
-          class="icon-btn subcategory-sort-handle"
-          title="Перетащить"
-        >
-          <Icon name="mdi:drag" size="16" />
-        </button>
-        <button
-          class="icon-btn"
-          title="Редактировать"
-          @click.stop="editStore.startEditSubcategory(subcategory)"
-        >
-          <Icon name="bx:edit" size="15" />
-        </button>
-        <button
-          class="icon-btn icon-btn--danger"
-          title="Удалить"
-          @click.stop="editStore.deleteSubcategory(subcategory.id)"
-        >
-          <Icon name="mdi:delete-forever" size="15" />
-        </button>
+        <div v-if="isAdmin" class="subcategory-block__actions" @click.stop>
+          <button
+            v-if="!searchQuery.trim()"
+            class="icon-btn subcategory-sort-handle"
+            title="Перетащить"
+          >
+            <Icon name="mdi:drag" size="16" />
+          </button>
+          <button
+            class="icon-btn"
+            title="Редактировать"
+            @click.stop="editStore.startEditSubcategory(subcategory)"
+          >
+            <Icon name="bx:edit" size="15" />
+          </button>
+          <button
+            class="icon-btn icon-btn--danger"
+            title="Удалить"
+            @click.stop="editStore.deleteSubcategory(subcategory.id)"
+          >
+            <Icon name="mdi:delete-forever" size="15" />
+          </button>
+        </div>
+      </summary>
+
+      <div v-if="editStore.editingSubcategoryId === subcategory.id" class="form">
+        <input
+          v-model="editStore.editingSubcategoryData.name"
+          placeholder="Название подкатегории"
+        />
+        <button @click="editStore.saveEditSubcategory">Сохранить</button>
+        <button @click="editStore.cancelEditSubcategory">Отмена</button>
       </div>
-    </header>
 
-    <div v-if="editStore.editingSubcategoryId === subcategory.id" class="form">
-      <input
-        v-model="editStore.editingSubcategoryData.name"
-        placeholder="Название подкатегории"
-      />
-      <button @click="editStore.saveEditSubcategory">Сохранить</button>
-      <button @click="editStore.cancelEditSubcategory">Отмена</button>
-    </div>
-
-    <Transition name="accordion">
-      <dl
-        v-show="isOpen"
-        ref="worksListRef"
-        class="works-list"
-      >
+      <dl ref="worksListRef" class="works-list">
         <PagesPublicPricesPriceWorkItem
           v-for="item in subcategory.items"
           :key="item.id"
@@ -85,7 +92,7 @@
           </div>
         </div>
       </dl>
-    </Transition>
+    </details>
   </div>
 </template>
 
@@ -105,6 +112,28 @@ const uiStore = usePriceUIStore()
 const editStore = usePriceEditStore()
 
 const isOpen = computed(() => !!uiStore.openSubcategories[props.subcategory.id])
+
+/**
+ * Браузер сам переключил `<details>` — запоминаем это в сторе.
+ *
+ * Два особых случая:
+ * 1. Активный поиск: закрывать блоки нельзя, иначе результаты «исчезнут».
+ *    Возвращаем `open` напрямую у элемента — это надёжнее, чем ждать, пока
+ *    Vue переставит атрибут: при неизменном значении `:open` патч не сработает.
+ * 2. Клик по кнопкам админа внутри `<summary>`: они гасят всплытие, поэтому
+ *    до `toggle` не доходит и состояние не меняется.
+ */
+const onToggle = (event: Event) => {
+  const details = event.currentTarget as HTMLDetailsElement | null
+  if (!details) return
+
+  if (props.searchQuery.trim() && !details.open) {
+    details.open = true
+    return
+  }
+
+  uiStore.setSubcategoryOpen(props.subcategory.id, details.open)
+}
 
 const worksListRef = ref<HTMLElement | null>(null)
 
@@ -137,6 +166,14 @@ usePriceSortable({
     border-color: rgba(0, 195, 245, 0.4);
   }
 
+  /**
+   * Нативный <details>. `scroll-margin-top` — чтобы якорь `#subcategory-<id>`
+   * не уезжал под фиксированную шапку и липкую навигацию (как у `.category-block`).
+   */
+  &__details {
+    scroll-margin-top: 9em;
+  }
+
   &__header {
     display: flex;
     align-items: center;
@@ -146,6 +183,13 @@ usePriceSortable({
     background: linear-gradient(180deg, #fbfcfd 0%, #f5f7fa 100%);
     user-select: none;
     transition: background 0.2s ease;
+
+    /* Убираем штатный треугольник <summary> — у нас свой шеврон */
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
 
     &:hover {
       background: linear-gradient(180deg, #f5f9fc 0%, #eef5fa 100%);
@@ -224,27 +268,12 @@ usePriceSortable({
   margin: 0;
   padding: 6px 8px;
   background: #fff;
-  overflow: hidden;
+  /* `overflow: hidden` убран: он был нужен только для max-height-анимации
+     аккордеона, а теперь ещё и обрезал бы «призрак» перетаскиваемой строки. */
 }
 
-.accordion-enter-active,
-.accordion-leave-active {
-  transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 0.25s ease;
-  overflow: hidden;
-}
-
-.accordion-enter-from,
-.accordion-leave-to {
-  max-height: 0;
-  opacity: 0;
-}
-
-.accordion-enter-to,
-.accordion-leave-from {
-  max-height: 8000px;
-  opacity: 1;
-}
+/* Анимация max-height удалена вместе с `v-show`: раскрытием управляет браузер
+   (нативный <details>), а не Vue Transition. */
 
 .form {
   display: flex;

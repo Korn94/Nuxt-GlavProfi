@@ -6,6 +6,12 @@
  * - Генерацию мета-тегов (title, description, og:image)
  * - Формирование JSON-LD микроразметки (Schema.org) для поисковиков
  *
+ * 🕸️ JSON-LD: единый `@graph` (Service → BreadcrumbList → ItemList категорий)
+ * по тому же паттерну, что usePageSeo / useWorkTypeSeo. По-позиционных `Offer`
+ * здесь сознательно нет: 370 узлов на страницу с `price: 0` и `unitText`
+ * вида «м² +» невалидны, а сводку цен даёт `AggregateOffer` с `lowPrice`/
+ * `highPrice`/`offerCount`. Подробности — в комментарии у jsonLdSchema.
+ *
  * ВАЖНО: Не делает HTTP-запросов самостоятельно.
  * Принимает уже загруженные данные со страницы (pagesData и pricePayload),
  * что предотвращает дублирование запросов и проблемы с SSR.
@@ -17,6 +23,7 @@ import { computed, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
 import { useHead, useRuntimeConfig } from 'nuxt/app'
 import type { ApiPriceListResponse, PricePage } from 'stores/price/types'
 import { organizationId } from '~/utils/organizationSchema'
+import { isStandalonePricedPosition, measureUnitOf } from 'shared/utils/priceFormat'
 
 /**
  * Год в заголовках и описаниях. Не хардкодим: статичный «2026» через месяц
@@ -136,99 +143,204 @@ export function usePriceSeo(
   // ========================================
   // 🕸️ ГЕНЕРАЦИЯ JSON-LD (Schema.org)
   // ========================================
-  const jsonLdSchema = computed(() => {
-    const page = currentPage.value
-    const price = priceData.value
+  /** Базовый адрес без завершающего слэша — из него строятся все @id. */
+  const siteBase = String(siteUrl || '').replace(/\/+$/, '')
+  /** Канонический URL текущего раздела прайса. */
+  const pageUrl = computed(() => `${siteBase}/prices/${slug.value}`)
 
-    const baseSchema = {
-      '@context': 'https://schema.org',
-      '@type': 'Service',
-      'serviceType': 'Ремонтные работы',
-      name: pageTitle.value,
-      description: pageDescription.value,
-      // 🔗 Ссылка на единственный узел организации из app.vue (GeneralContractor)
-      provider: { '@id': organizationId(siteUrl) },
-      areaServed: { '@type': 'City', name: 'Рязань' },
+  /**
+   * Дата последнего изменения прайса — максимум `updated_at` по странице,
+   * категориям, подкатегориям, работам, деталям и доп. работам.
+   *
+   * `price_pages.updated_at` правки работ НЕ трогает (см.
+   * server/api/price/[entity]/[id].put.ts), поэтому брать только его нельзя:
+   * в `dateModified` уехала бы дата создания страницы. Та же логика уже
+   * используется для `lastmod` в sitemap (server/api/__sitemap__/urls.get.ts).
+   */
+  const dateModified = computed<string | undefined>(() => {
+    let latest = 0
+
+    const track = (value?: string | Date | null) => {
+      if (!value) return
+      const time = new Date(value).getTime()
+      if (Number.isFinite(time) && time > latest) latest = time
     }
 
-    if (!price?.categories?.length) {
-      return JSON.stringify(baseSchema)
-    }
-
-    const services: any[] = []
-
-    for (const category of price.categories) {
-      for (const subcategory of category.subcategories || []) {
-        for (const item of subcategory.items || []) {
-          // Основная работа
-          services.push({
-            '@type': 'Offer',
-            itemOffered: {
-              '@type': 'Service',
-              name: item.name,
-              description: `Единица измерения: ${item.unit}`,
-            },
-            priceSpecification: {
-              '@type': 'UnitPriceSpecification',
-              price: parseFloat(String(item.price)) || 0,
-              priceCurrency: 'RUB',
-              unitText: item.unit,
-            },
-            availability: 'https://schema.org/InStock',
-          })
-
-          // Детали работ
-          for (const detail of item.details || []) {
-            services.push({
-              '@type': 'Offer',
-              itemOffered: {
-                '@type': 'Service',
-                name: detail.name,
-                description: `Единица измерения: ${detail.unit}`,
-              },
-              priceSpecification: {
-                '@type': 'UnitPriceSpecification',
-                price: parseFloat(String(detail.price)) || 0,
-                priceCurrency: 'RUB',
-                unitText: detail.unit,
-              },
-              availability: 'https://schema.org/InStock',
-            })
-          }
-
-          // Доп. работы (плоский массив). Объединяем label + dopwork в одно название
-          for (const dopwork of item.dopworks || []) {
-            const fullName = [dopwork.label, dopwork.dopwork].filter(Boolean).join(' ')
-
-            services.push({
-              '@type': 'Offer',
-              itemOffered: {
-                '@type': 'Service',
-                name: fullName || dopwork.dopwork,
-                description: `Единица измерения: ${dopwork.unit}`,
-              },
-              priceSpecification: {
-                '@type': 'UnitPriceSpecification',
-                price: parseFloat(String(dopwork.price)) || 0,
-                priceCurrency: 'RUB',
-                unitText: dopwork.unit,
-              },
-              availability: 'https://schema.org/InStock',
-            })
-          }
+    track(currentPage.value?.updatedAt)
+    for (const category of priceData.value?.categories ?? []) {
+      track(category.updatedAt)
+      for (const subcategory of category.subcategories ?? []) {
+        track(subcategory.updatedAt)
+        for (const item of subcategory.items ?? []) {
+          track(item.updatedAt)
+          for (const detail of item.details ?? []) track(detail.updatedAt)
+          for (const dopwork of item.dopworks ?? []) track(dopwork.updatedAt)
         }
       }
     }
 
-    return JSON.stringify({
-      ...baseSchema,
-      hasOfferCatalog: {
-        '@type': 'OfferCatalog',
-        name: `Прайс-лист на ${page?.title || 'ремонт'}`,
-        itemListElement: services,
-      },
-    })
+    return latest ? new Date(latest).toISOString() : undefined
   })
+
+  interface PriceRangeSummary {
+    lowPrice: number
+    highPrice: number
+    offerCount: number
+    unit: string
+  }
+
+  /**
+   * Машинная сводка цен раздела для Schema.org → `AggregateOffer`.
+   *
+   * ⚠️ Это НЕ источник ценового сниппета. Для услуг ни Google, ни Яндекс не
+   * строят price-сниппет из `AggregateOffer` — сводка нужна, чтобы робот получил
+   * порядок цен и количество позиций одной машиночитаемой записью, не разбирая
+   * 370 строк таблицы.
+   *
+   * Диапазон считается по САМОЙ МАССОВОЙ единице измерения раздела
+   * (м² для отделочных, шт для сантехники и электрики): складывать 300 ₽/м²
+   * и 5 000 ₽/шт в один lowPrice/highPrice нельзя — единицы несопоставимы.
+   * Позиции-доплаты («м² +») и цены без единицы («от») в диапазон не попадают,
+   * но входят в `offerCount`.
+   */
+  const priceRange = computed<PriceRangeSummary | null>(() => {
+    const valuesByUnit = new Map<string, number[]>()
+    let offerCount = 0
+
+    for (const category of priceData.value?.categories ?? []) {
+      for (const subcategory of category.subcategories ?? []) {
+        for (const item of subcategory.items ?? []) {
+          const value = Number(item.price)
+          if (!Number.isFinite(value) || value <= 0) continue
+
+          offerCount += 1
+          if (!isStandalonePricedPosition(item.price, item.unit)) continue
+
+          const unit = measureUnitOf(item.unit)
+          if (!unit) continue
+
+          const collected = valuesByUnit.get(unit)
+          if (collected) collected.push(value)
+          else valuesByUnit.set(unit, [value])
+        }
+      }
+    }
+
+    // Явный перебор вместо [...entries()].sort()[0]: при noUncheckedIndexedAccess
+    // результат индексации имеет тип `... | undefined`.
+    let dominantUnit: string | null = null
+    let dominantValues: number[] = []
+
+    for (const [unit, values] of valuesByUnit) {
+      if (values.length > dominantValues.length) {
+        dominantUnit = unit
+        dominantValues = values
+      }
+    }
+
+    if (!dominantUnit || dominantValues.length === 0) return null
+
+    return {
+      lowPrice: Math.min(...dominantValues),
+      highPrice: Math.max(...dominantValues),
+      offerCount,
+      unit: dominantUnit,
+    }
+  })
+  const jsonLdSchema = computed(() => {
+    const page = currentPage.value
+    const categories = priceData.value?.categories ?? []
+    const range = priceRange.value
+    const url = pageUrl.value
+
+    /**
+     * Граф вместо одиночного узла — тот же паттерн, что в usePageSeo и
+     * useWorkTypeSeo. `@id` узлов строятся от URL страницы, а организация
+     * описывается ровно один раз — в app.vue (`#organization`).
+     *
+     * ⚠️ Здесь НЕТ по-позиционных `Offer`. Раньше на страницу уезжало
+     * ~370 узлов `Offer` (108 КБ разметки), часть с `price: 0` и `unitText`
+     * вида «м² +» / «от / шт» — такие узлы невалидны и отбрасываются
+     * валидаторами. Полный перечень работ остаётся видимым текстом страницы
+     * и в /llms-full.txt; в разметке — сводка по разделу и список категорий.
+     */
+    const graph: Record<string, unknown>[] = [
+      {
+        '@type': 'Service',
+        '@id': `${url}#service`,
+        name: pageTitle.value,
+        description: pageDescription.value,
+        serviceType: page?.title ?? 'Ремонтные работы',
+        url,
+        ...(dateModified.value ? { dateModified: dateModified.value } : {}),
+        provider: { '@id': organizationId(siteUrl) },
+        areaServed: { '@type': 'City', name: 'Рязань' },
+        ...(range
+          ? {
+              offers: {
+                '@type': 'AggregateOffer',
+                '@id': `${url}#offer`,
+                priceCurrency: 'RUB',
+                lowPrice: range.lowPrice,
+                highPrice: range.highPrice,
+                offerCount: range.offerCount,
+                priceSpecification: {
+                  '@type': 'UnitPriceSpecification',
+                  priceCurrency: 'RUB',
+                  unitText: range.unit,
+                },
+              },
+            }
+          : {}),
+      },
+      {
+        // Повторяет видимые хлебные крошки страницы (Breadcrumbs.vue)
+        '@type': 'BreadcrumbList',
+        '@id': `${url}#breadcrumb`,
+        itemListElement: [
+          {
+            '@type': 'ListItem',
+            position: 1,
+            name: 'Главная',
+            item: `${siteBase}/`,
+          },
+          {
+            '@type': 'ListItem',
+            position: 2,
+            name: 'Цены',
+            item: `${siteBase}/prices/otdelochnye-raboty`,
+          },
+          {
+            '@type': 'ListItem',
+            position: 3,
+            name: page?.title ?? 'Прайс-лист',
+            item: url,
+          },
+        ],
+      },
+    ]
+
+    // Категории раздела — с якорями, на которые ведёт оглавление страницы.
+    if (categories.length > 0) {
+      graph.push({
+        '@type': 'ItemList',
+        '@id': `${url}#categories`,
+        name: `Разделы прайс-листа: ${page?.title ?? ''}`.trim(),
+        numberOfItems: categories.length,
+        itemListElement: categories.map((category, index) => ({
+          '@type': 'ListItem',
+          position: index + 1,
+          name: category.name,
+          url: `${url}#category-${category.id}`,
+        })),
+      })
+    }
+
+    return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph })
+  })
+
+
+
 
   // ========================================
   // 🏷️ ПРИМЕНЕНИЕ МЕТА-ТЕГОВ

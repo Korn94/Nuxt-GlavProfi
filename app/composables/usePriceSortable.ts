@@ -12,6 +12,14 @@
  *
  * Драг доступен ТОЛЬКО в режиме админа (enabled) и отключается при активном
  * поиске — потому что при поиске списки — это копии, и мутировать стор нельзя.
+ *
+ * ⚠️ Импорт `vue-draggable-plus` остаётся статическим намеренно.
+ * `useDraggable()` регистрирует `onMounted`/`onUnmounted` и `watch` внутри
+ * setup-контекста: если вызвать его после `await import(...)`, компонент уже
+ * потерян, `onMounted` не сработает (Vue предупредит «no active component
+ * instance»), и drag молча перестанет инициализироваться. Поэтому библиотека
+ * остаётся в бандле, а экономия достигается тем, что для не-админов
+ * Sortable-инстансы вообще не создаются (см. ensureStarted).
  */
 import { ref, watch, onBeforeUnmount, type Ref } from 'vue'
 import { useDraggable, type UseDraggableReturn } from 'vue-draggable-plus'
@@ -50,11 +58,18 @@ export function usePriceSortable(options: UsePriceSortableOptions) {
   let sortableRef: UseDraggableReturn | null = null
 
   // Запускаем сортабл, как только появился контейнер в DOM.
+  //
+  // ⚠️ Создаём Sortable ТОЛЬКО когда перетаскивание действительно разрешено
+  // (админ без активного поиска). Раньше `start()` вызывался при появлении
+  // любого контейнера, и на публичной странице (67 подкатегорий в
+  // «Отделочных работах») рождалось 67 «спящих» инстансов SortableJS для
+  // анонимных посетителей — `pause()` снимает только реакцию на drag, но
+  // слушатели и объекты остаются в памяти.
   const ensureStarted = () => {
     if (!sortableRef) return
-    if (options.el.value) {
-      sortableRef.start(options.el.value)
-    }
+    if (!options.el.value) return
+    if (!options.isEnabled()) return
+    sortableRef.start(options.el.value)
   }
 
   // Пересчитываем disabled сортабла по текущему enabled().
@@ -128,9 +143,14 @@ export function usePriceSortable(options: UsePriceSortableOptions) {
   )
 
   // Реактивно включаем/выключаем drag при смене enabled (поиск / режим админа).
+  // Старт может произойти позже появления контейнера: например, пользователь
+  // вошёл как админ уже после монтирования списка — тогда создаём Sortable здесь.
   watch(
     () => options.isEnabled(),
-    () => applyEnabled(),
+    (enabled) => {
+      if (enabled) ensureStarted()
+      applyEnabled()
+    },
     { immediate: true },
   )
 
