@@ -149,7 +149,12 @@
       class="work-item__nested"
       :class="{ 'is-open': isSubItemsOpen }"
     >
-      <dl v-if="item.details && item.details.length > 0" class="sub-items">
+      <!--
+        Контейнеры — <div>, а не <dl>: внутри лежат <dl class="sub-work-item">
+        и заголовок <p class="dop-work-title">, а <dl> не может содержать
+        ни вложенный <dl>, ни <p> (валидаторы HTML это отмечали).
+      -->
+      <div v-if="item.details && item.details.length > 0" class="sub-items">
         <dl
           v-for="detail in item.details"
           :key="detail.id"
@@ -216,9 +221,9 @@
             </button>
           </div>
         </dl>
-      </dl>
+      </div>
 
-      <dl v-if="item.dopworks && item.dopworks.length > 0" class="sub-items sub-items--dop">
+      <div v-if="item.dopworks && item.dopworks.length > 0" class="sub-items sub-items--dop">
         <p class="dop-work-title">
           <Icon name="mdi:plus-circle-outline" size="14" />
           <span>Доп. работы</span>
@@ -285,7 +290,7 @@
             </button>
           </div>
         </dl>
-      </dl>
+      </div>
     </dd>
   </dl>
 </template>

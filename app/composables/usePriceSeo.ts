@@ -9,8 +9,10 @@
  * 🕸️ JSON-LD: единый `@graph` (Service → BreadcrumbList → ItemList категорий)
  * по тому же паттерну, что usePageSeo / useWorkTypeSeo. По-позиционных `Offer`
  * здесь сознательно нет: 370 узлов на страницу с `price: 0` и `unitText`
- * вида «м² +» невалидны, а сводку цен даёт `AggregateOffer` с `lowPrice`/
- * `highPrice`/`offerCount`. Подробности — в комментарии у jsonLdSchema.
+ * вида «м² +» невалидны. Сводку цен даёт `AggregateOffer`: lowPrice/highPrice/
+ * offerCount считаются по ОДНОМУ набору позиций и без единиц измерения
+ * (единицы в прайсе смешанные — «м²», «шт», «узел», «от»). Подробности —
+ * в комментарии у priceRange и jsonLdSchema.
  *
  * ВАЖНО: Не делает HTTP-запросов самостоятельно.
  * Принимает уже загруженные данные со страницы (pagesData и pricePayload),
@@ -23,7 +25,7 @@ import { computed, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
 import { useHead, useRuntimeConfig } from 'nuxt/app'
 import type { ApiPriceListResponse, PricePage } from 'stores/price/types'
 import { organizationId } from '~/utils/organizationSchema'
-import { isStandalonePricedPosition, measureUnitOf } from 'shared/utils/priceFormat'
+import { isStandalonePricedPosition } from 'shared/utils/priceFormat'
 
 /**
  * Год в заголовках и описаниях. Не хардкодим: статичный «2026» через месяц
@@ -186,7 +188,6 @@ export function usePriceSeo(
     lowPrice: number
     highPrice: number
     offerCount: number
-    unit: string
   }
 
   /**
@@ -197,55 +198,42 @@ export function usePriceSeo(
    * порядок цен и количество позиций одной машиночитаемой записью, не разбирая
    * 370 строк таблицы.
    *
-   * Диапазон считается по САМОЙ МАССОВОЙ единице измерения раздела
-   * (м² для отделочных, шт для сантехники и электрики): складывать 300 ₽/м²
-   * и 5 000 ₽/шт в один lowPrice/highPrice нельзя — единицы несопоставимы.
-   * Позиции-доплаты («м² +») и цены без единицы («от») в диапазон не попадают,
-   * но входят в `offerCount`.
+   * Набор ОДИН для lowPrice, highPrice и offerCount: самостоятельные позиции
+   * раздела — цена > 0 и единица без «+» (доплата к базовой цене самостоятельной
+   * ценой не является). Раньше lowPrice/highPrice считались по самой массовой
+   * единице («м²»), а offerCount — по всем ненулевым позициям: в одной сводке
+   * оказывались цифры про разные наборы (у «Отделочных» high выходил 4 500,
+   * хотя в разделе есть позиция на 30 000).
+   *
+   * Единицы в прайсе смешанные (м², шт, узел, «от»), поэтому unitText и
+   * priceSpecification в AggregateOffer НЕ публикуются: один unitText на
+   * смешанный диапазон — это неверная информация.
+   *
+   * Боевые значения (сверено с /api/price/list/*):
+   *   otdelochnye-raboty — 328 позиций, 50–30 000 ₽
+   *   plumbing — 235, 120–90 000 ₽ · electricity — 233, 50–25 000 ₽
    */
   const priceRange = computed<PriceRangeSummary | null>(() => {
-    const valuesByUnit = new Map<string, number[]>()
+    let lowPrice = Number.POSITIVE_INFINITY
+    let highPrice = 0
     let offerCount = 0
 
     for (const category of priceData.value?.categories ?? []) {
       for (const subcategory of category.subcategories ?? []) {
         for (const item of subcategory.items ?? []) {
-          const value = Number(item.price)
-          if (!Number.isFinite(value) || value <= 0) continue
-
-          offerCount += 1
           if (!isStandalonePricedPosition(item.price, item.unit)) continue
 
-          const unit = measureUnitOf(item.unit)
-          if (!unit) continue
-
-          const collected = valuesByUnit.get(unit)
-          if (collected) collected.push(value)
-          else valuesByUnit.set(unit, [value])
+          const value = Number(item.price)
+          offerCount += 1
+          if (value < lowPrice) lowPrice = value
+          if (value > highPrice) highPrice = value
         }
       }
     }
 
-    // Явный перебор вместо [...entries()].sort()[0]: при noUncheckedIndexedAccess
-    // результат индексации имеет тип `... | undefined`.
-    let dominantUnit: string | null = null
-    let dominantValues: number[] = []
+    if (offerCount === 0 || !Number.isFinite(lowPrice)) return null
 
-    for (const [unit, values] of valuesByUnit) {
-      if (values.length > dominantValues.length) {
-        dominantUnit = unit
-        dominantValues = values
-      }
-    }
-
-    if (!dominantUnit || dominantValues.length === 0) return null
-
-    return {
-      lowPrice: Math.min(...dominantValues),
-      highPrice: Math.max(...dominantValues),
-      offerCount,
-      unit: dominantUnit,
-    }
+    return { lowPrice, highPrice, offerCount }
   })
   const jsonLdSchema = computed(() => {
     const page = currentPage.value
@@ -284,17 +272,19 @@ export function usePriceSeo(
                 lowPrice: range.lowPrice,
                 highPrice: range.highPrice,
                 offerCount: range.offerCount,
-                priceSpecification: {
-                  '@type': 'UnitPriceSpecification',
-                  priceCurrency: 'RUB',
-                  unitText: range.unit,
-                },
+                // ⚠️ unitText / priceSpecification намеренно отсутствуют:
+                // в наборе смешаны «м²», «шт», «узел», «от», и один unitText
+                // на такой диапазон — недостоверные данные для валидаторов.
               },
             }
           : {}),
       },
       {
-        // Повторяет видимые хлебные крошки страницы (Breadcrumbs.vue)
+        // Повторяет видимые хлебные крошки страницы (Breadcrumbs.vue).
+        // ⚠️ Два уровня, без промежуточного «Цены»: он вёл на /prices/<основной
+        // раздел>, то есть на тот же URL, на котором рендерился (self-URL в
+        // BreadcrumbList — типичная ошибка валидаторов и пустая трата ссылочного
+        // веса). Переходы между разделами даёт блок навигации на самой странице.
         '@type': 'BreadcrumbList',
         '@id': `${url}#breadcrumb`,
         itemListElement: [
@@ -307,12 +297,6 @@ export function usePriceSeo(
           {
             '@type': 'ListItem',
             position: 2,
-            name: 'Цены',
-            item: `${siteBase}/prices/otdelochnye-raboty`,
-          },
-          {
-            '@type': 'ListItem',
-            position: 3,
             name: page?.title ?? 'Прайс-лист',
             item: url,
           },

@@ -59,7 +59,12 @@
         <button @click="editStore.cancelEditSubcategory">Отмена</button>
       </div>
 
-      <dl ref="worksListRef" class="works-list">
+      <!--
+        Контейнер — <div>, а не <dl>: внутри лежат строки <dl class="work-item">,
+        и вложенный <dl> в <dl> невалиден по HTML-спеке (валидаторы ругались).
+        Семантика пары «название → цена» не потерялась: она у каждой строки.
+      -->
+      <div ref="worksListRef" class="works-list">
         <PagesPublicPricesPriceWorkItem
           v-for="item in subcategory.items"
           :key="item.id"
@@ -91,7 +96,7 @@
             </div>
           </div>
         </div>
-      </dl>
+      </div>
     </details>
   </div>
 </template>

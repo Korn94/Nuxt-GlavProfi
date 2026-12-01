@@ -189,7 +189,15 @@ export function formatPrice(price: string | number, unit: string | null | undefi
 
 /**
  * Годится ли позиция для машинной сводки цен (Schema.org AggregateOffer):
- * цена положительная, единица измеримая и это не доплата к базовой.
+ * цена положительная и это НЕ доплата «+» к базовой цене.
+ *
+ * Измеримая единица здесь больше не требуется. Раньше диапазон строился только
+ * по самой массовой единице («м²» для отделочных), из-за чего highPrice терял
+ * дорогие позиции с единицей «узел»/«от» (4 500 вместо 30 000), а offerCount
+ * при этом считался по всем ненулевым позициям — одна сводка описывала два
+ * разных набора. Теперь набор один, а единицы в разметку не публикуются
+ * (`unitText`/`priceSpecification` в AggregateOffer не выводятся — единицы
+ * смешанные).
  */
 export function isStandalonePricedPosition(
   price: string | number,
@@ -197,6 +205,5 @@ export function isStandalonePricedPosition(
 ): boolean {
   const numeric = Number(price)
   if (!Number.isFinite(numeric) || numeric <= 0) return false
-  if (isSurchargeUnit(unit)) return false
-  return isMeasuredUnit(unit)
+  return !isSurchargeUnit(unit)
 }
