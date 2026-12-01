@@ -26,14 +26,22 @@ import { useHead, useRuntimeConfig } from 'nuxt/app'
 import { usePriceDataStore } from 'stores/price'
 import type { PricePage } from 'stores/price/types'
 import { organizationId } from '~/utils/organizationSchema'
+import { getPricesHeroContent } from '~/components/pages/public/prices/data/pricesContent'
 import { isStandalonePricedPosition } from 'shared/utils/priceFormat'
 import { maxPriceTreeUpdatedAt, toTimestamp } from 'shared/utils/priceDates'
 
 /**
  * Год в заголовках и описаниях. Не хардкодим: статичный «2026» через месяц
  * превращается в ложную информацию, которую видят и пользователи, и роботы.
+ *
+ * ⚠️ Считается НА КАЖДЫЙ ВЫЗОВ, а не один раз при импорте модуля: SSR-процесс
+ * живёт недели, и константа, вычисленная при старте, 1 января продолжала бы
+ * отдавать прошлый год — в title, description и JSON-LD, расходясь с клиентом
+ * при гидратации.
  */
-const CURRENT_YEAR = new Date().getFullYear()
+function currentYear(): number {
+  return new Date().getFullYear()
+}
 
 /**
  * Очистка мета-значений.
@@ -62,9 +70,10 @@ function cleanMeta(value?: string | null): string | undefined {
  * «гарантия 3 года» и прочие исторические даты.
  */
 function withActualYear(text: string): string {
+  const year = currentYear()
   return text.replace(
-    new RegExp(`\\b${CURRENT_YEAR - 1}\\b`, 'g'),
-    String(CURRENT_YEAR),
+    new RegExp(`\\b${year - 1}\\b`, 'g'),
+    String(year),
   )
 }
 
@@ -115,20 +124,24 @@ export function usePriceSeo(
    */
   const priceCategories = computed(() => dataStore.works)
 
+  // ⚡ Год для title/description считаем здесь, в setup (per-request на SSR),
+  // а не константой модуля — см. `currentYear()` выше.
+  const year = currentYear()
+
   // ✅ Заголовки по умолчанию (fallback, если metaTitle не задан в БД).
   // Формулировка совпадает с H1 в prices/data/pricesContent.ts.
   const categoryTitles: Record<string, string> = {
-    'otdelochnye-raboty': `Прайс-лист на отделочные работы в Рязани — цены ${CURRENT_YEAR}`,
-    'plumbing': `Прайс-лист на сантехнические работы в Рязани — цены ${CURRENT_YEAR}`,
-    'electricity': `Прайс-лист на электромонтажные работы в Рязани — цены ${CURRENT_YEAR}`,
+    'otdelochnye-raboty': `Прайс-лист на отделочные работы в Рязани — цены ${year}`,
+    'plumbing': `Прайс-лист на сантехнические работы в Рязани — цены ${year}`,
+    'electricity': `Прайс-лист на электромонтажные работы в Рязани — цены ${year}`,
   }
 
   // ✅ Описания по умолчанию (fallback, если metaDescription не задан в БД).
   // До 160–170 символов: длиннее Яндекс и Google обрезают в сниппете.
   const categoryDescriptions: Record<string, string> = {
-    'otdelochnye-raboty': `Прайс-лист на отделочные работы в Рязани и области — ${CURRENT_YEAR}. Цены за работу без материалов: штукатурка, шпаклёвка, покраска, плитка, ГКЛ. Смета в договоре.`,
-    'plumbing': `Прайс-лист на сантехнические работы в Рязани — ${CURRENT_YEAR}. Цены за работу: установка унитазов, ванн, смесителей, разводка труб. Материалы отдельно, смета в договоре.`,
-    'electricity': `Прайс-лист на электромонтажные работы в Рязани — ${CURRENT_YEAR}. Цены за работу: розетки, выключатели, щиты, кабельные линии, освещение. Материалы отдельно, смета в договоре.`,
+    'otdelochnye-raboty': `Прайс-лист на отделочные работы в Рязани и области — ${year}. Цены за работу без материалов: штукатурка, шпаклёвка, покраска, плитка, ГКЛ. Смета в договоре.`,
+    'plumbing': `Прайс-лист на сантехнические работы в Рязани — ${year}. Цены за работу: установка унитазов, ванн, смесителей, разводка труб. Материалы отдельно, смета в договоре.`,
+    'electricity': `Прайс-лист на электромонтажные работы в Рязани — ${year}. Цены за работу: розетки, выключатели, щиты, кабельные линии, освещение. Материалы отдельно, смета в договоре.`,
   }
 
   // ✅ Приоритет: metaTitle из БД → словарь → дефолт
@@ -139,7 +152,7 @@ export function usePriceSeo(
 
     return (
       categoryTitles[slug.value] ||
-      `Прайс-лист на ремонтные работы в Рязани — цены ${CURRENT_YEAR}`
+      `Прайс-лист на ремонтные работы в Рязани — цены ${year}`
     )
   })
 
@@ -155,8 +168,22 @@ export function usePriceSeo(
 
     return (
       categoryDescriptions[slug.value] ||
-      `Актуальные цены ${CURRENT_YEAR} на ремонтные работы в Рязани и области. Цены за работу без материалов, смета фиксируется в договоре.`
+      `Актуальные цены ${year} на ремонтные работы в Рязани и области. Цены за работу без материалов, смета фиксируется в договоре.`
     )
+  })
+
+  /**
+   * Название услуги для `Service.name`.
+   *
+   * ⚠️ Раньше здесь стоял `pageTitle` («Цены на отделочные работы 2026 в
+   * Рязани») — то есть SEO-заголовок страницы, а не услуга. Название берём из
+   * видимого H1 (`pricesContent` → `h1.accent`: «отделочные работы»), приводя
+   * первую букву к заглавной; новых формулировок не появляется.
+   */
+  const serviceName = computed(() => {
+    const accent = getPricesHeroContent(slug.value).h1.accent.trim()
+    if (!accent) return currentPage.value?.title ?? 'Ремонтные работы'
+    return accent.charAt(0).toUpperCase() + accent.slice(1)
   })
 
   // ========================================
@@ -260,7 +287,8 @@ export function usePriceSeo(
       {
         '@type': 'Service',
         '@id': `${url}#service`,
-        name: pageTitle.value,
+        // ⚠️ `name` — название услуги, а не SEO-заголовок страницы (см. serviceName).
+        name: serviceName.value,
         description: pageDescription.value,
         serviceType: page?.title ?? 'Ремонтные работы',
         url,
@@ -344,7 +372,9 @@ export function usePriceSeo(
       { property: 'og:title', content: pageTitle.value },
       { property: 'og:description', content: pageDescription.value },
       // 1200×630: `og-image.jpg` — квадратный мастер (1200×1200), под OG он не подходит.
-      { property: 'og:image', content: 'https://glavprofi.ru/og-default.jpg' },
+      // ⚠️ Домен берём из `siteBase` (runtimeConfig), а не хардкодом: иначе на
+      // стенде og:image уезжает на прод-хост.
+      { property: 'og:image', content: `${siteBase}/og-default.jpg` },
       // ⚠️ meta keywords убран: тег не учитывается ни Google, ни Яндексом.
     ],
     script: [

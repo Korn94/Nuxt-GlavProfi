@@ -272,7 +272,7 @@
                   class="messenger-link"
                   aria-label="MAX"
                 >
-                  <img src="https://maxicons.ru/icons/Max_logo_black.svg" alt="MAX" class="messenger-link__icon" />
+                  <img src="/icons/max-logo-black.svg" alt="MAX" class="messenger-link__icon" />
                   <span>MAX</span>
                 </a>
                 <a

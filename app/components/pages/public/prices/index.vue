@@ -21,7 +21,7 @@
               </span>
               <span v-else>
                 {{ hero.badge.fallbackPrefix }}
-                <strong>{{ CURRENT_YEAR }}</strong>
+                <strong>{{ currentYear }}</strong>
                 {{ hero.badge.fallbackSuffix }}
               </span>
             </div>
@@ -254,7 +254,7 @@ import {
   toTimestamp,
 } from 'shared/utils/priceDates'
 import {
-  CURRENT_YEAR,
+  getCurrentYear,
   getPricesHeroContent,
 } from '~/components/pages/public/prices/data/pricesContent'
 
@@ -276,6 +276,14 @@ const editStore = usePriceEditStore()
 
 /** Тексты hero-блока (H1, подзаголовок, чипы, микрокопирайт) — по slug. */
 const hero = computed(() => getPricesHeroContent(props.activeCategory))
+
+/**
+ * Год для бейджа «Актуально на … год».
+ *
+ * ⚠️ Считаем в setup (per-request на SSR), а не константой модуля:
+ * см. `getCurrentYear()` в pricesContent.ts.
+ */
+const currentYear = getCurrentYear()
 
 const isAdminMode = computed<boolean>(
   () => dataStore.isAdmin && uiStore.isAdminView,

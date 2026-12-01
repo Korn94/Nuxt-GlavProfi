@@ -2,33 +2,41 @@
  <template>
   <nav class="breadcrumbs" aria-label="Хлебные крошки">
     <div class="breadcrumbs__container">
-      <ol class="breadcrumbs__list" itemscope itemtype="https://schema.org/BreadcrumbList">
+      <!--
+        ⚠️ `microdata` — переключатель микроразметки BreadcrumbList.
+        Страницы прайса (/prices/<slug>) передают `false`: они уже отдают
+        BreadcrumbList в JSON-LD (app/composables/usePriceSeo.ts), а два
+        источника правды об одних и тех же крошках поисковики сводят
+        непредсказуемо. Остальные страницы остаются на микроразметке.
+      -->
+      <ol
+        class="breadcrumbs__list"
+        v-bind="listAttrs"
+      >
         <li
           v-for="(crumb, index) in items"
           :key="crumb.to || crumb.label"
           class="breadcrumbs__item"
           :class="{ 'breadcrumbs__item--current': index === items.length - 1 }"
-          itemprop="itemListElement"
-          itemscope
-          itemtype="https://schema.org/ListItem"
+          v-bind="itemAttrs"
         >
           <NuxtLink
             v-if="crumb.to && index !== items.length - 1"
             :to="crumb.to"
             class="breadcrumbs__link"
-            itemprop="item"
+            v-bind="microdata ? { itemprop: 'item' } : {}"
           >
-            <span itemprop="name">{{ crumb.label }}</span>
+            <span v-bind="microdata ? { itemprop: 'name' } : {}">{{ crumb.label }}</span>
           </NuxtLink>
           <span
             v-else
             class="breadcrumbs__current"
-            itemprop="name"
+            v-bind="microdata ? { itemprop: 'name' } : {}"
             aria-current="page"
           >
             {{ crumb.label }}
           </span>
-          <meta itemprop="position" :content="String(index + 1)" />
+          <meta v-if="microdata" itemprop="position" :content="String(index + 1)" />
         </li>
       </ol>
     </div>
@@ -36,16 +44,43 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { BreadcrumbItem } from './types'
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   items?: BreadcrumbItem[]
+  /**
+   * Выводить ли микроразметку schema.org (BreadcrumbList).
+   * `false` — когда та же структура описана в JSON-LD страницы.
+   */
+  microdata?: boolean
 }>(), {
   // Компонент — переиспользуемый UI-блок: без явного items он просто
   // не рисует крошки, вместо предупреждения Vue
   // «Invalid prop: type check failed for prop "items"».
   items: () => [],
+  microdata: true,
 })
+
+/**
+ * Атрибуты микроразметки списка и элемента.
+ *
+ * ⚠️ `Record<string, unknown>` — вынужденно: `itemscope` в типах Vue описан как
+ * `Booleanish` (boolean | 'true' | 'false'), а по HTML-спеке boolean-атрибут
+ * должен иметь ПУСТОЕ значение (`itemscope=""`). Через строгий тип Vue это
+ * выражение не проходит (TS2345), а `itemscope="true"` — уже невалидный HTML.
+ */
+const listAttrs = computed<Record<string, unknown>>(() =>
+  props.microdata
+    ? { itemscope: '', itemtype: 'https://schema.org/BreadcrumbList' }
+    : {},
+)
+
+const itemAttrs = computed<Record<string, unknown>>(() =>
+  props.microdata
+    ? { itemprop: 'itemListElement', itemscope: '', itemtype: 'https://schema.org/ListItem' }
+    : {},
+)
 </script>
 
 <style lang="scss" scoped>

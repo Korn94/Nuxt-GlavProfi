@@ -4,12 +4,20 @@
     <div class="footer-container">
       <!-- Левая часть: информация о компании -->
       <div class="footer-info">
-        <h2 class="footer-title">Рязань <span class="white">·</span> Москва</h2>
+        <!--
+          ⚠️ Подписи колонок подвала — `div`, а не `h2`/`h3`: это не разделы
+          документа. Раньше «Рязань · Москва» попадал в уровень H2 рядом с 10
+          категориями прайса и ломал оглавление страницы. Текст, порядок и вид
+          не меняются: всё оформление задаёт класс `.footer-title`, а
+          `font-family`/`line-height`, которые приходили от глобальных правил
+          `h2/h3` (app/assets/styles/index.scss), перенесены в этот класс.
+        -->
+        <div class="footer-title">Рязань <span class="white">·</span> Москва</div>
         <p class="footer-text">
           Отделка и ремонт помещений любой сложности<br>
           От косметического ремонта до полной реконструкции
         </p>
-        <h3 class="footer-title">Головной офис в Рязани</h3>
+        <div class="footer-title">Головной офис в Рязани</div>
         <ul class="footer-details">
           <li>
             <button class="footer-detail-btn" @click="copyToClipboardLocal('622907683792', 'ИНН скопирован')" title="Нажмите, чтобы скопировать ИНН">
@@ -41,7 +49,7 @@
 
       <!-- Центральная часть: навигация -->
       <div class="footer-links">
-        <h3 class="footer-title">Полезные ссылки</h3>
+        <div class="footer-title">Полезные ссылки</div>
         <ul class="footer-nav">
           <li>
             <NuxtLink to="/about">О компании</NuxtLink>
@@ -65,7 +73,12 @@
             <NuxtLink to="/terms-of-service">Условия использования</NuxtLink>
           </li>
           <li>
-            <NuxtLink to="/login">Войти</NuxtLink>
+            <!--
+              ⚠️ `:prefetch="false"`: клиентский prefetch маршрута /login тянул
+              в простое чанки кабинета (login.css, cabinet.css и т.д.) на каждой
+              публичной странице. Ссылка нужна, предзагрузка кабинета — нет.
+            -->
+            <NuxtLink to="/login" :prefetch="false">Войти</NuxtLink>
           </li>
           <!-- <li>
             <NuxtLink to="/telegram">Вход через ТГ</NuxtLink>
@@ -75,7 +88,7 @@
 
       <!-- Правая часть: социальные сети и форма связи -->
       <div class="footer-social">
-        <h3 class="footer-title">Обратный звонок</h3>
+        <div class="footer-title">Обратный звонок</div>
         <!-- Форма связи -->
         <form ref="formEl" class="footer-contact-form" @submit.prevent="openConsentModal" @focusin="onFooterFormFocusIn" @input="microForm.onInput">
           <input type="tel" v-model="phoneNumber" v-phone-format placeholder="Обратный звонок" required
@@ -89,7 +102,10 @@
         <div class="social-icons">
           <a href="https://max.ru/u/f9LHodD0cOLfbBSpAeCwHBcJ83SJtKVj9mVKY7K8OLd6OwYB0gH6g3XE_Cs" target="_blank"
             rel="noopener noreferrer" aria-label="Наш Max">
-            <img src="https://maxicons.ru/icons/Max_logo.svg" alt="MAX" width="22" height="22" class="ico" />
+            <!-- ⚡ Локальный файл (public/icons) вместо hotlink на maxicons.ru:
+                 внешний домен без preconnect — лишний DNS/TLS и риск, что
+                 чужой сайт отдаст 404/заблокирует хотлинк. -->
+            <img src="/icons/max-logo.svg" alt="MAX" width="22" height="22" class="ico" />
           </a>
           <a href="tg://resolve?domain=glavprofii" target="_blank" rel="noopener noreferrer" aria-label="Наш Telegram">
             <Icon name="mdi:telegram" class="ico" size="28px" />
@@ -283,6 +299,12 @@ $subtext-color: #bdc3c7;
     font-weight: bold;
     margin-bottom: 15px;
     color: $primary-color;
+    // ⚠️ Эти два свойства раньше приходили от глобальных `h2/h3`
+    // (app/assets/styles/index.scss: font-family Rubik, line-height 1.25).
+    // Теги заменили на `div` ради оглавления страницы, поэтому свойства
+    // перенесены сюда — иначе подписи колонок переехали бы на Arial из `.footer`.
+    font-family: 'Rubik', sans-serif;
+    line-height: 1.25;
 
     @media (max-width: 768px) {
       font-size: 1rem;

@@ -46,7 +46,7 @@
               >
                 <img
                   class="cta-card__messenger-logo"
-                  src="https://maxicons.ru/icons/Max_logo.svg"
+                  src="/icons/max-logo.svg"
                   alt=""
                   aria-hidden="true"
                   width="20"

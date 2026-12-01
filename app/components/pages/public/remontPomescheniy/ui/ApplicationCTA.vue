@@ -105,7 +105,7 @@
                     class="alternative-card__item"
                   >
                     <div class="alternative-card__icon alternative-card__icon--max">
-                      <img src="https://maxicons.ru/icons/MAX.svg" alt="Иконка MAX" width="42" height="42">
+                      <img src="/icons/max-logo-color.svg" alt="Иконка MAX" width="42" height="42">
                     </div>
                     <div class="alternative-card__info">
                       <span class="alternative-card__label">MAX</span>

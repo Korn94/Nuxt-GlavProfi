@@ -18,7 +18,38 @@ import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { useSocketStore } from '../../stores/socket'
 import { useCookie } from 'nuxt/app'
 import { useRoute } from 'vue-router'
-import { socketService } from 'services/socket.service'
+
+/**
+ * ⚡ Ленивая загрузка сервиса сокета.
+ *
+ * ⚠️ Раньше здесь стоял статический `import { socketService } from
+ * 'services/socket.service'`. Этот композабл монтируется в app.vue, то есть
+ * входит в entry-чанк, — и socket.io-client (~17 КБ gzip) попадал в
+ * `<link rel="modulepreload">` на КАЖДОЙ публичной странице, хотя события
+ * активности отправляются только при живом сокете (то есть у авторизованных).
+ * Теперь модуль подтягивается при первой реальной отправке.
+ */
+type SocketService = (typeof import('services/socket.service'))['socketService']
+
+let socketServicePromise: Promise<SocketService> | null = null
+
+function getSocketService(): Promise<SocketService> {
+  if (!socketServicePromise) {
+    socketServicePromise = import('services/socket.service').then(module => module.socketService)
+  }
+  return socketServicePromise
+}
+
+/**
+ * Fire-and-forget отправка события в сокет.
+ * Вызывается только после проверки `socketStore.isConnected`, поэтому ошибка
+ * загрузки модуля здесь — аномалия, а не штатный сценарий.
+ */
+function emitSocketEvent(event: string, payload: Record<string, unknown>) {
+  void getSocketService()
+    .then(socketService => socketService.emitNoAck(event, payload))
+    .catch(error => console.error(`[ActivityTracker] ❌ Не удалось отправить «${event}»:`, error))
+}
 
 // ============================================
 // MODULE-LEVEL STATE (singleton на приложение)
@@ -109,7 +140,7 @@ export function useActivityTracker() {
 
     // ✅ P2: fire-and-forget — сервер не отвечает ack на событие 'activity'
     // ✅ P7: IP не передаём — сервер берёт его из сокета (server/socket/utils.ts → getSocketIp)
-    socketService.emitNoAck('activity', {
+    emitSocketEvent('activity', {
       sessionId: sessionIdCookie.value,
       status
     })
@@ -137,7 +168,7 @@ export function useActivityTracker() {
     console.log('[ActivityTracker] 🧭 Навигация:', currentPath)
 
     // ✅ P2: fire-and-forget — сервер не отвечает ack на событие 'tab:navigate'
-    socketService.emitNoAck('tab:navigate', {
+    emitSocketEvent('tab:navigate', {
       sessionId: sessionIdCookie.value,
       currentPath
     })
@@ -162,7 +193,7 @@ export function useActivityTracker() {
       
       if (process.client && socketStore.isConnected && sessionIdCookie.value) {
         // ✅ P2: fire-and-forget — сервер не отвечает ack на событие 'activity:resume'
-        socketService.emitNoAck('activity:resume', {
+        emitSocketEvent('activity:resume', {
           sessionId: sessionIdCookie.value
         })
       }
@@ -189,7 +220,7 @@ export function useActivityTracker() {
       
       if (sessionIdCookie.value) {
         // ✅ P2: fire-and-forget — сервер не отвечает ack на событие 'activity:afk'
-        socketService.emitNoAck('activity:afk', {
+        emitSocketEvent('activity:afk', {
           sessionId: sessionIdCookie.value
         })
       }
@@ -312,7 +343,7 @@ export function useActivityTracker() {
     // ✅ Отправляем событие выхода
     if (socketStore.isConnected && sessionIdCookie.value) {
       // ✅ P2: fire-and-forget — сервер не отвечает ack на событие 'activity'
-      socketService.emitNoAck('activity', {
+      emitSocketEvent('activity', {
         sessionId: sessionIdCookie.value,
         status: 'offline'
       })

@@ -24,7 +24,7 @@
           <!-- Социальные сети -->
           <div class="social-icons">
             <NuxtLink href="https://max.ru/u/f9LHodD0cOLfbBSpAeCwHBcJ83SJtKVj9mVKY7K8OLd6OwYB0gH6g3XE_Cs" target="_blank">
-             <img src="https://maxicons.ru/icons/Max_logo_black.svg" alt="Иконка MAX" width="24" height="24">
+             <img src="/icons/max-logo-black.svg" alt="Иконка MAX" width="24" height="24">
             </NuxtLink>
             <NuxtLink href="tg://resolve?domain=glavprofii" target="_blank">
               <Icon name="mdi:telegram" class="ico" size="28px" />

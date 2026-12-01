@@ -1,5 +1,10 @@
 <template>
-  <PagesPublicRemontPomescheniyUiBreadcrumbs :items="breadcrumbItems" />
+  <!--
+    ⚠️ `:microdata="false"`: крошки этой страницы описаны в JSON-LD
+    (usePriceSeo → BreadcrumbList). Микроразметка здесь была бы вторым
+    описанием того же списка.
+  -->
+  <PagesPublicRemontPomescheniyUiBreadcrumbs :items="breadcrumbItems" :microdata="false" />
   <div class="wrap">
     <PagesPublicPrices
       :categories="categories"

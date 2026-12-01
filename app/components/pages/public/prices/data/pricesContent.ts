@@ -8,12 +8,23 @@
  * подменялся на «ремонтные работы», а title оставался прежним.
  * Теперь тексты страницы прайса по slug — в одном месте.
  *
- * ⚠️ Год в заголовках не хардкодим: он берётся из `CURRENT_YEAR`,
+ * ⚠️ Год в заголовках не хардкодим: он берётся из `getCurrentYear()`,
  * иначе в январе следующего года страница начинает врать про «2026».
  */
 
-/** Год для заголовков и подписей. Считается один раз при загрузке модуля. */
-export const CURRENT_YEAR = new Date().getFullYear()
+/**
+ * Год для заголовков и подписей.
+ *
+ * ⚠️ Именно ФУНКЦИЯ, а не константа модуля. Раньше здесь было
+ * `export const CURRENT_YEAR = new Date().getFullYear()` — значение
+ * вычислялось один раз при импорте, то есть на SSR в момент старта процесса.
+ * Процесс живёт недели, поэтому 1 января H1, бейдж «Актуально на … год» и
+ * словари title/description продолжали отдавать прошлый год, а браузер
+ * считал уже новый (расхождение при гидратации).
+ */
+export function getCurrentYear(): number {
+  return new Date().getFullYear()
+}
 
 export interface PricesHeroChip {
   icon: string
@@ -88,86 +99,112 @@ const COMMON_TEXTS = {
     'Попробуйте изменить запрос — или напишите нам: подскажем, как называется нужная работа, и посчитаем по вашему объёму.',
 } as const
 
-
 // ========================================
 // 📄 ТЕКСТЫ ПО SLUG
 // ========================================
 
 /** Тексты для slug, которого нет в словаре (новую страницу завели в CRM) */
-const DEFAULT_CONTENT: PricesHeroContent = {
-  h1: {
-    lead: 'Прайс-лист на',
-    accent: 'ремонтные работы',
-    tail: `в Рязани — цены ${CURRENT_YEAR}`,
-  },
-  subtitle:
-    'Цены за работу без материалов.\nСмета фиксируется в договоре до начала работ. Рязань и область.',
-  badge: BADGE,
-  chips: TRUST_CHIPS,
-  ...COMMON_TEXTS,
-  searchLabel: 'Поиск по прайсу',
-  searchPlaceholder: 'Найти работу в прайсе…',
-  searchStatus: (count) => `Найдено: ${count}`,
-  emptyTitle: (query) => `По запросу «${query}» ничего не найдено`,
-}
-
-const CONTENT_BY_SLUG: Record<string, PricesHeroContent> = {
-  // Отделочные работы
-  'otdelochnye-raboty': {
+function buildDefaultContent(year: number): PricesHeroContent {
+  return {
     h1: {
       lead: 'Прайс-лист на',
-      accent: 'отделочные работы',
-      tail: `в Рязани — цены ${CURRENT_YEAR}`,
+      accent: 'ремонтные работы',
+      tail: `в Рязани — цены ${year}`,
     },
     subtitle:
       'Цены за работу без материалов.\nСмета фиксируется в договоре до начала работ. Рязань и область.',
     badge: BADGE,
     chips: TRUST_CHIPS,
     ...COMMON_TEXTS,
-    searchLabel: 'Поиск по отделочным работам',
-    searchPlaceholder: 'Найти работу: шпаклёвка, плитка, ГКЛ…',
-    searchStatus: (count) => `Найдено ${count} ${pluralPositions(count)}`,
+    searchLabel: 'Поиск по прайсу',
+    searchPlaceholder: 'Найти работу в прайсе…',
+    searchStatus: (count) => `Найдено: ${count}`,
     emptyTitle: (query) => `По запросу «${query}» ничего не найдено`,
-  },
-
-  // Сантехнические работы
-  plumbing: {
-    h1: {
-      lead: 'Прайс-лист на',
-      accent: 'сантехнические работы',
-      tail: `в Рязани — цены ${CURRENT_YEAR}`,
-    },
-    subtitle:
-      'Цены за работу с единицей измерения.\nМатериалы считаем отдельно по вашей спецификации. Рязань и область.',
-    badge: BADGE,
-    chips: TRUST_CHIPS,
-    ...COMMON_TEXTS,
-    searchLabel: 'Поиск по сантехническим работам',
-    searchPlaceholder: 'Найти работу: унитаз, смеситель, разводка…',
-    searchStatus: (count) => `Найдено ${count} ${pluralPositions(count)}`,
-    emptyTitle: (query) => `По запросу «${query}» ничего не найдено`,
-  },
-
-  // Электромонтажные работы
-  electricity: {
-    h1: {
-      lead: 'Прайс-лист на',
-      accent: 'электромонтажные работы',
-      tail: `в Рязани — цены ${CURRENT_YEAR}`,
-    },
-    subtitle:
-      'Цены за работу.\nМатериалы отдельно. Работы по ПУЭ, смета фиксируется в договоре. Рязань и область.',
-    badge: BADGE,
-    chips: TRUST_CHIPS,
-    ...COMMON_TEXTS,
-    searchLabel: 'Поиск по электромонтажным работам',
-    searchPlaceholder: 'Найти работу: розетка, щит, кабель…',
-    searchStatus: (count) => `Найдено ${count} ${pluralPositions(count)}`,
-    emptyTitle: (query) => `По запросу «${query}» ничего не найдено`,
-  },
+  }
 }
+
+function buildContentBySlug(year: number): Record<string, PricesHeroContent> {
+  return {
+    // Отделочные работы
+    'otdelochnye-raboty': {
+      h1: {
+        lead: 'Прайс-лист на',
+        accent: 'отделочные работы',
+        tail: `в Рязани — цены ${year}`,
+      },
+      subtitle:
+        'Цены за работу без материалов.\nСмета фиксируется в договоре до начала работ. Рязань и область.',
+      badge: BADGE,
+      chips: TRUST_CHIPS,
+      ...COMMON_TEXTS,
+      searchLabel: 'Поиск по отделочным работам',
+      searchPlaceholder: 'Найти работу: шпаклёвка, плитка, ГКЛ…',
+      searchStatus: (count) => `Найдено ${count} ${pluralPositions(count)}`,
+      emptyTitle: (query) => `По запросу «${query}» ничего не найдено`,
+    },
+
+    // Сантехнические работы
+    plumbing: {
+      h1: {
+        lead: 'Прайс-лист на',
+        accent: 'сантехнические работы',
+        tail: `в Рязани — цены ${year}`,
+      },
+      subtitle:
+        'Цены за работу с единицей измерения.\nМатериалы считаем отдельно по вашей спецификации. Рязань и область.',
+      badge: BADGE,
+      chips: TRUST_CHIPS,
+      ...COMMON_TEXTS,
+      searchLabel: 'Поиск по сантехническим работам',
+      searchPlaceholder: 'Найти работу: унитаз, смеситель, разводка…',
+      searchStatus: (count) => `Найдено ${count} ${pluralPositions(count)}`,
+      emptyTitle: (query) => `По запросу «${query}» ничего не найдено`,
+    },
+
+    // Электромонтажные работы
+    electricity: {
+      h1: {
+        lead: 'Прайс-лист на',
+        accent: 'электромонтажные работы',
+        tail: `в Рязани — цены ${year}`,
+      },
+      subtitle:
+        'Цены за работу.\nМатериалы отдельно. Работы по ПУЭ, смета фиксируется в договоре. Рязань и область.',
+      badge: BADGE,
+      chips: TRUST_CHIPS,
+      ...COMMON_TEXTS,
+      searchLabel: 'Поиск по электромонтажным работам',
+      searchPlaceholder: 'Найти работу: розетка, щит, кабель…',
+      searchStatus: (count) => `Найдено ${count} ${pluralPositions(count)}`,
+      emptyTitle: (query) => `По запросу «${query}» ничего не найдено`,
+    },
+  }
+}
+
+/**
+ * Кэш собранных текстов.
+ *
+ * Пересобираем только при смене года: `hero` в компоненте — computed, и
+ * стабильная ссылка на объект избавляет от лишних перерисовок.
+ */
+let contentCache: {
+  year: number
+  bySlug: Record<string, PricesHeroContent>
+  fallback: PricesHeroContent
+} | null = null
 
 /** Тексты hero-блока для конкретной страницы прайса (с fallback). */
 export function getPricesHeroContent(slug: string): PricesHeroContent {
-  return CONTENT_BY_SLUG[slug] ?? DEFAULT_CONTENT
+  const year = getCurrentYear()
+
+  if (!contentCache || contentCache.year !== year) {
+    contentCache = {
+      year,
+      bySlug: buildContentBySlug(year),
+      fallback: buildDefaultContent(year),
+    }
+  }
+
+  return contentCache.bySlug[slug] ?? contentCache.fallback
 }
+

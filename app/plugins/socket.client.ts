@@ -4,6 +4,11 @@
  *
  * Архитектура:
  * - Инициализация сервиса ТОЛЬКО на клиенте
+ * - ⚡ Сервис грузится ЛЕНИВО (`await import()`), и только если в куке есть токен:
+ *   раньше статический импорт `services/socket.service` тянул socket.io-client
+ *   (~17 КБ gzip) в стартовый граф КАЖДОЙ публичной страницы, включая анонимных
+ *   посетителей, которым сокет не нужен вовсе (см. замер: чанк с socket.io
+ *   попадал в <link rel="modulepreload> на /prices/otdelochnye-raboty).
  * - Автоматическое подключение при загрузке страницы (если токен уже есть)
  * - Подключение при логине вызывается из auth store
  * - Автоматическое отключение при выходе
@@ -13,17 +18,54 @@
 import { defineNuxtPlugin, useCookie } from 'nuxt/app'
 import { computed, watch, nextTick } from 'vue'
 import { useSocketStore } from 'stores/socket'
-import { socketService } from 'services/socket.service'
+
+/** Тип самого сервиса — из модуля, который грузим динамически. */
+type SocketService = (typeof import('services/socket.service'))['socketService']
 
 export default defineNuxtPlugin(() => {
   // ⛔ Работаем только на клиенте
   if (!process.client) {
-    console.log('[SocketPlugin] ⚠️ Запуск на сервере, пропускаем инициализацию')
     return
   }
 
-  console.log('[SocketPlugin] 🚀 Инициализация плагина...')
   const socketStore = useSocketStore()
+
+  // ============================================
+  // ✅ 0. Ленивая загрузка сервиса (один раз на вкладку)
+  // ============================================
+  /**
+   * `service` — уже загруженный синглтон сервиса (`null`, пока модуль не нужен).
+   * `handlersBound` — обработчики событий вешаются ОДИН раз, сразу после
+   * загрузки модуля и ДО `connect()`, иначе первые `connect`/`disconnect`
+   * не долетят до стора.
+   */
+  let service: SocketService | null = null
+  let handlersBound = false
+
+  const loadService = async (): Promise<SocketService> => {
+    if (!service) {
+      const module = await import('services/socket.service')
+      service = module.socketService
+    }
+
+    // Локальная константа: сужает тип до `SocketService` для замыканий ниже
+    const loaded = service
+
+    if (!handlersBound) {
+      handlersBound = true
+      loaded.on('connect', () => {
+        socketStore.isConnected = true
+        socketStore.error = null
+        console.log('[SocketPlugin] 🟢 Сокет подключён')
+      })
+      loaded.on('disconnect', (reason: string) => {
+        socketStore.isConnected = false
+        console.log(`[SocketPlugin] 🔴 Сокет отключён: ${reason}`)
+      })
+    }
+
+    return loaded
+  }
 
   // ============================================
   // ✅ 1. Безопасное извлечение JWT из куки
@@ -44,13 +86,7 @@ export default defineNuxtPlugin(() => {
   })
 
   // ============================================
-  // ✅ 2. Инициализация сервиса (отложена до появления токена)
-  // ============================================
-  // Не инициализируем сокет сразу - это будет сделано при подключении с токеном
-  console.log('[SocketPlugin] ✅ SocketService готов к инициализации')
-
-  // ============================================
-  // ✅ 3. Подключение при загрузке страницы (если токен уже был)
+  // ✅ 2. Подключение при загрузке страницы (если токен уже был)
   // ============================================
   // Проверяем наличие токена сразу при инициализации плагина
   // Это нужно для случаев перезагрузки страницы, когда пользователь уже авторизован
@@ -58,23 +94,28 @@ export default defineNuxtPlugin(() => {
     await nextTick()
     const token = jwtToken.value
 
-    if (token) {
-      console.log('[SocketPlugin] 🔑 Токен найден при загрузке, подключаем сокет...')
-      try {
-        // Инициализируем с токеном и подключаемся
-        socketService.init(token)
-        socketService.connect(token)
-      } catch (err) {
-        console.error('[SocketPlugin] ❌ Ошибка подключения:', err)
-        socketStore.error = 'Не удалось подключиться к серверу'
-      }
-    } else {
-      console.log('[SocketPlugin] ℹ️ Токен не найден, ожидаем вход пользователя')
+    if (!token) {
+      // ⚡ Анонимный посетитель: модуль сокета не грузим вообще
+      return
+    }
+
+    console.log('[SocketPlugin] 🔑 Токен найден при загрузке, подключаем сокет...')
+    try {
+      const socketService = await loadService()
+      // ⚠️ Подписки стора должны быть навешены ДО connect(): сервис грузится
+      // асинхронно, и без ожидания первое событие `connect` стор бы пропустил.
+      await socketStore.ensureEventHandlers()
+      // Инициализируем с токеном и подключаемся
+      socketService.init(token)
+      socketService.connect(token)
+    } catch (err) {
+      console.error('[SocketPlugin] ❌ Ошибка подключения:', err)
+      socketStore.error = 'Не удалось подключиться к серверу'
     }
   })()
 
   // ============================================
-  // ✅ 4. Реактивное управление подключением
+  // ✅ 3. Реактивное управление подключением
   // ============================================
   // Следим за изменениями токена для обработки выхода или перелогина
   watch(
@@ -82,8 +123,11 @@ export default defineNuxtPlugin(() => {
     async (token, oldToken) => {
       // 📍 Токен исчез (выход)
       if (!token && oldToken) {
-        console.log('[SocketPlugin] 🔓 Токен отсутствует, отключаем сокет...')
-        socketService.disconnect()
+        // ⚡ `service === null` — сокет в этой вкладке ни разу не поднимался
+        if (service) {
+          console.log('[SocketPlugin] 🔓 Токен отсутствует, отключаем сокет...')
+          service.disconnect()
+        }
         // Сбрасываем состояние стора, чтобы UI сразу отреагировал
         socketStore.isConnected = false
         socketStore.userId = null
@@ -92,9 +136,11 @@ export default defineNuxtPlugin(() => {
       else if (token && oldToken && token !== oldToken) {
         console.log('[SocketPlugin] 🔄 Токен обновился, переподключаем сокет...')
         try {
+          const socketService = await loadService()
           socketService.disconnect()
           // Небольшая задержка перед переподключением
           await new Promise(resolve => setTimeout(resolve, 100))
+          await socketStore.ensureEventHandlers()
           socketService.connect(token)
         } catch (err) {
           console.error('[SocketPlugin] ❌ Ошибка переподключения:', err)
@@ -106,19 +152,11 @@ export default defineNuxtPlugin(() => {
   )
 
   // ============================================
-  // ✅ 5. Синхронизация состояния с событиями сокета
+  // ✅ 4. Обработчики 'connect' / 'disconnect'
   // ============================================
-  socketService.on('connect', () => {
-    socketStore.isConnected = true
-    socketStore.error = null
-    console.log('[SocketPlugin] 🟢 Сокет подключён')
-  })
-
-  socketService.on('disconnect', (reason: string) => {
-    socketStore.isConnected = false
-    console.log(`[SocketPlugin] 🔴 Сокет отключён: ${reason}`)
-  })
-
+  // ⚠️ Регистрируются в `loadService()` — ПОСЛЕ загрузки модуля и ДО `connect()`,
+  // иначе первое подключение не долетело бы до стора.
+  //
   // ✅ P7: обработчик 'connect_error' здесь больше не регистрируется.
   // Владельцы ответственности:
   // - состояние (isConnected/error/reconnectAttempts) — stores/socket/index.ts;
@@ -127,7 +165,7 @@ export default defineNuxtPlugin(() => {
   // Раньше это было продублировано в трёх слоях (service/store/plugin).
 
   // ============================================
-  // ✅ 6. Восстановление связи (сеть / возврат во вкладку)
+  // ✅ 5. Восстановление связи (сеть / возврат во вкладку)
   // ============================================
   // ✅ P6: socket.io-client прекращает попытки после reconnectionAttempts,
   // а при отклонении CONNECT middleware автореконнекта нет вообще.
@@ -137,11 +175,11 @@ export default defineNuxtPlugin(() => {
     if (socketStore.isConnected || !jwtToken.value) return
 
     console.log(`[SocketPlugin] 🔄 ${reason} — инициируем подключение сокета...`)
-    try {
-      socketService.connect()
-    } catch (err) {
-      console.error('[SocketPlugin] ❌ Ошибка восстановления соединения:', err)
-    }
+    Promise.all([loadService(), socketStore.ensureEventHandlers()])
+      .then(([socketService]) => socketService.connect())
+      .catch(err => {
+        console.error('[SocketPlugin] ❌ Ошибка восстановления соединения:', err)
+      })
   }
 
   const handleOnline = () => resumeConnection('Сеть восстановлена')
@@ -157,14 +195,16 @@ export default defineNuxtPlugin(() => {
   }
 
   // ============================================
-  // ✅ 7. Корректная очистка при закрытии/уходе со страницы
+  // ✅ 6. Корректная очистка при закрытии/уходе со страницы
   // ============================================
   // ✅ P7: 'pagehide' добавлен, т.к. на мобильном Safari/iOS 'beforeunload'
   // не срабатывает (вкладка уходит в bfcache) и сессия оставалась «онлайн».
   // disconnect() идемпотентен: повторный вызов после beforeunload просто выходит.
   const handlePageExit = (eventName: string) => {
+    // ⚡ `service === null` — на этой вкладке сокет не поднимался, отключать нечего
+    if (!service) return
     console.log(`[SocketPlugin] 🧹 ${eventName}: отключаем сокет...`)
-    socketService.disconnect()
+    service.disconnect()
   }
 
   const handleBeforeUnload = () => handlePageExit('beforeunload')
@@ -174,6 +214,4 @@ export default defineNuxtPlugin(() => {
     window.addEventListener('beforeunload', handleBeforeUnload)
     window.addEventListener('pagehide', handlePageHide)
   }
-
-  console.log('[SocketPlugin] ✅ Плагин успешно запущен')
 })

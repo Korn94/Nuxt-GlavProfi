@@ -14,6 +14,7 @@
       <button
         class="copy-btn"
         :title="item.isCopied ? 'Скопировано' : 'Скопировать'"
+        :aria-label="item.isCopied ? 'Скопировано' : `Скопировать: ${item.name}`"
         @click="dataStore.copyToClipboard(item)"
       >
         <Icon
@@ -178,6 +179,8 @@
           <dt class="sub-work-item__title-wrap">
             <button
               class="copy-btn copy-btn--sm"
+              :title="detail.isCopied ? 'Скопировано' : 'Скопировать'"
+              :aria-label="detail.isCopied ? 'Скопировано' : `Скопировать: ${detail.name}`"
               @click="dataStore.copyToClipboard(detail)"
             >
               <Icon
@@ -250,7 +253,12 @@
           class="sub-work-item"
         >
           <dt class="sub-work-item__title-wrap">
-            <button class="copy-btn copy-btn--sm" @click="dataStore.copyToClipboard(dopwork)">
+            <button
+              class="copy-btn copy-btn--sm"
+              :title="dopwork.isCopied ? 'Скопировано' : 'Скопировать'"
+              :aria-label="dopwork.isCopied ? 'Скопировано' : `Скопировать: ${dopwork.dopwork}`"
+              @click="dataStore.copyToClipboard(dopwork)"
+            >
               <Icon
                 :name="dopwork.isCopied ? 'solar:copy-bold-duotone' : 'solar:copy-linear'"
                 size="13"

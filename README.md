@@ -732,6 +732,13 @@ TELEGRAM_WEBHOOK_URL=https://yourdomain.com/api/telegram
   .output/public`. ⚠️ В `location /` из-за этого стоит `try_files $uri $uri/index.html
   $uri.html @fallback` (без `$uri/`: `index.html` в `.output/public` нет, и проверка каталога
   увела бы `/` в index-модуль → 403/500).
+- nginx, правки из разбора страницы прайса (`.devops/nginx/last nginx.txt`, применяется вручную):
+  `text/markdown` добавлен в `gzip_types` — `.md`-версии отдавались БЕЗ сжатия (45.4 КБ вместо
+  ~10 КБ, проверено: `Content-Type: text/markdown` без `Content-Encoding`); `location ^~ /_nuxt/`
+  переведён на `try_files $uri =404` — с `@fallback` промах по чанку уходил в Node.js и возвращал
+  `Content-Type: application/json` вместо JS; добавлены отдельные локации для шрифтов
+  (`expires 1y`, имена без хэшей) и `svg` (`gzip on`, тип `image/svg+xml` уже был в `gzip_types`);
+  на `/_nuxt/` остался один заголовок `Cache-Control` вместо двух (`expires` + `add_header`).
 
 **JS/CSS**
 - `@telegram-apps/sdk` (~22.5 КБ gzip) вынесен из entry в отдельный async-чанк. Плагин теперь
@@ -748,16 +755,27 @@ TELEGRAM_WEBHOOK_URL=https://yourdomain.com/api/telegram
   `window.__telegramReady` и шлёт событие `telegram:ready`; `app/pages/telegram/index.vue`
   ждёт его (`waitForTelegramReady`, максимум 1.5 с) вместо прежней фиксированной паузы 100 мс —
   иначе на медленной сети страница успевала уйти в фолбэк разбора хеша.
-- `buffer` (7.9 КБ gzip) переведён на динамический импорт, но из первой загрузки он **не ушёл**:
-  его статически импортирует чанк `socket.io-client`, и он качается вместе с сокетом.
-  Экономия — только в размере entry-чанка.
-- `socket.io-client` (16.5 КБ gzip) + `buffer` (7.9 КБ gzip) остаются в первой загрузке
-  **осознанно**: сокет поднимает сессию и трекинг активности (`activity` / AFK / `tab:navigate`)
-  для авторизованных на всех маршрутах, включая публичные (см. «WebSocket и Real-time»).
-  Анонимных посетителей это не касается — они трекаются по HTTP (`POST /api/visitors/ping`),
-  сокет им недоступен (сервер отклоняет подключение без JWT).
+- `socket.io-client` (16.5 КБ gzip) + `buffer` (7.9 КБ gzip) **выведены из критического пути**.
+  Статическая цепочка `app.vue → useActivityTracker → stores/socket → socket.service` разорвана:
+  стор, трекер активности и плагин грузят сервис через `import()` (`loadSocketService` /
+  `getSocketService`), а сам сокет поднимается только при наличии cookie `auth_token`.
+  Проверено по сборке: чанк с socket.io больше не в `<link rel="modulepreload">`, а в
+  `<link rel="prefetch">` (`modulepreload` 40 → 38), и у анонимного посетителя он не исполняется.
+  ⚠️ `prefetch` остаётся: его ставит `vue-bundle-renderer` на все async-чанки entry (тот же
+  нюанс, что у Telegram SDK выше) — убрать можно только отказавшись от `import()`.
+  ⚠️ Порядок подписки: сервис грузится асинхронно, поэтому обработчики стора навешиваются
+  ДО `connect()` — плагин ждёт `socketStore.ensureEventHandlers()`, иначе первое событие
+  `connect` / `session:initialized` стор бы пропустил.
+  Анонимных посетителей это не касается и раньше: они трекаются по HTTP
+  (`POST /api/visitors/ping`), сокет им недоступен (сервер отклоняет подключение без JWT).
 - `yandexMetrica` → `.client.js` (не собирается в серверный бандл).
 - `kp.scss` (33 КБ) вынесен из глобальных стилей в `KpPage.vue` — entry-CSS 31.2 → 12.3 КБ (raw).
+- `@nuxt/icon`: **`mode: 'svg'`** — в `@nuxt/icon` 2.x дефолт `'css'`, и в нём SSR отдавал
+  пустые `<span class="iconify i-mdi:…">` без SVG и без правил `.iconify` в CSS: на
+  `/prices/otdelochnye-raboty` это 456 невидимых иконок, которые проявлялись только после
+  загрузки клиентского бандла (визуальный скачок). В svg-режиме компонент делает
+  `onServerPrefetch`, и иконки приходят в HTML инлайном (≈450 Б на иконку; повторы —
+  шевроны аккордеонов, иконки кнопок «копировать» — gzip сжимает почти в ноль).
 - `@nuxt/icon`: `clientBundle.scan` — клиентский бандл иконок стал реальным (167 КБ вместо
   пустого `init() {}`), запросов к `api.iconify.design` в рантайме нет. `serverBundle.collections`
   ограничил набор 8 коллекциями из 11 установленных, но иконки всё ещё занимают **29 МБ**
@@ -780,9 +798,13 @@ TELEGRAM_WEBHOOK_URL=https://yourdomain.com/api/telegram
 - Шрифты не сабсеттились: 5 весов Rubik × ~63 КБ + 3 × ~38 КБ Comfortaa. Сабсеттинг
   с `unicode-range` даст ~25 КБ на вес (нужен fonttools). Comfortaa удалять нельзя:
   она используется в шапке, подвале и `kp.scss`.
-- `socket.io-client` + `buffer` (24.4 КБ gzip) можно убрать из публичного бандла динамическим
-  импортом по cookie `auth_token`, но это требует разрыва статической цепочки
-  `app.vue → useActivityTracker → stores/socket → socket.service`. Пока оставлено осознанно.
+- Чанк `socket.io-client` + `buffer` (24.4 КБ gzip) остался в `<link rel="prefetch">`: Nuxt
+  ставит prefetch на все async-чанки entry. На критический путь и на анонимных посетителей
+  это уже не влияет (см. «Что сделано»), но в простое браузер может его скачать.
+- Инлайн-SVG в HTML: 456 иконок на странице прайса — это ≈200 КБ **несжатого** HTML сверху
+  (gzip почти не растёт: одинаковые иконки кнопок «копировать» и шевроны повторяются).
+  Если понадобится вернуть вес разметки — заменить иконки 370 кнопок «копировать» одним
+  SVG-спрайтом с `<use>`.
 - Иконки на сервере: 8 коллекций, 29 МБ. Ревизия реально используемых коллекций может снять
   до ~10 МБ (память процесса и вес деплоя), на клиента не влияет.
 

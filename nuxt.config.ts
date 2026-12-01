@@ -180,6 +180,14 @@ export default defineNuxtConfig({
   // `serverBundle.collections` — только используемые коллекции: раньше в Nitro
   // уезжали ВСЕ установленные @iconify-json/* (~40 МБ JSON в памяти процесса).
   icon: {
+    // ⚡ `mode: 'svg'` ОБЯЗАТЕЛЕН: в @nuxt/icon 2.x значение по умолчанию —
+    // `'css'`, и в нём SSR отдаёт пустой `<span class="iconify i-mdi:…">`
+    // без SVG и без правил `.iconify` в CSS (стили приходят только с клиентским
+    // бандлом иконок). Итог на бою: 456 пустых span в разметке, иконки
+    // появлялись лишь после гидратации → визуальный скачок и лишний вес.
+    // В svg-режиме компонент делает onServerPrefetch → иконки попадают в HTML
+    // инлайном из serverBundle (см. node_modules/@nuxt/icon/dist/runtime/components/svg.js).
+    mode: 'svg',
     clientBundle: {
       scan: true,
       sizeLimitKb: 256,

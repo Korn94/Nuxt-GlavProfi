@@ -19,11 +19,35 @@
 
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { socketService } from 'services/socket.service'
 import { setSessionId } from 'services/helpers/sessionId'
 import { useCookie } from 'nuxt/app'
 import { useNotifications } from '~/composables/useNotifications'
 import { useAuthStore } from 'stores/auth'
+
+/**
+ * ⚡ Ленивая загрузка сервиса сокета.
+ *
+ * ⚠️ Раньше здесь стоял статический `import { socketService } from
+ * 'services/socket.service'`. Стор импортируется плагином
+ * (app/plugins/socket.client.ts), плагин — часть entry-чанка, поэтому
+ * socket.io-client попадал в СТАТИЧЕСКИЕ зависимости entry: Nuxt ставил на
+ * него `<link rel="modulepreload">`, и ~17 КБ gzip грузились каждому
+ * посетителю публичных страниц в приоритетном порядке — хотя сокет нужен
+ * только авторизованным пользователям кабинета.
+ *
+ * Теперь модуль подтягивается по требованию: на анонимной странице прайса
+ * чанк не запрашивается вообще.
+ */
+type SocketService = (typeof import('services/socket.service'))['socketService']
+
+let socketServicePromise: Promise<SocketService> | null = null
+
+function loadSocketService(): Promise<SocketService> {
+  if (!socketServicePromise) {
+    socketServicePromise = import('services/socket.service').then(module => module.socketService)
+  }
+  return socketServicePromise
+}
 
 /**
  * Генерация уникального идентификатора вкладки
@@ -65,13 +89,19 @@ export const useSocketStore = defineStore('socket', () => {
   // ============================================
   // ОБРАБОТЧИКИ СОБЫТИЙ SOCKETSERVICE
   // ============================================
-  function setupEventHandlers() {
+  async function setupEventHandlers() {
     // ✅ P1: на сервере (SSR) подписки не нужны. socketService — module-level синглтон,
     // и каждый SSR-рендер добавлял в него новую пачку обработчиков без возможности удаления (утечка).
     if (!process.client) return
 
+    // ⚠️ Composables вызываем ДО `await`: после него мы уже вне контекста
+    // setup/Pinia, и `useNotifications()` может не найти Nuxt-инстанс.
     const notifications = useNotifications()
     const authStore = useAuthStore()
+
+    // ⚡ Сам сервис (и socket.io-client) грузим по требованию — см. loadSocketService.
+    // Подписки вешаются до `connect()`: плагин ждёт `ensureEventHandlers()`.
+    const socketService = await loadSocketService()
 
     // ✅ ПОДКЛЮЧЕНИЕ
     socketService.on('connect', () => {
@@ -249,17 +279,17 @@ export const useSocketStore = defineStore('socket', () => {
 
   function subscribeToBoard(boardId: number) {
     console.log(`[SocketStore] 🔔 Подписка на доску ${boardId}`)
-    socketService.subscribeToBoard(boardId)
+    void loadSocketService().then(socketService => socketService.subscribeToBoard(boardId))
   }
 
   function unsubscribeFromBoard(boardId: number) {
     console.log(`[SocketStore] 📴 Отписка от доски ${boardId}`)
-    socketService.unsubscribeFromBoard(boardId)
+    void loadSocketService().then(socketService => socketService.unsubscribeFromBoard(boardId))
   }
 
   function unsubscribeFromAll() {
     console.log('[SocketStore] 📴 Отписка от всех досок')
-    socketService.unsubscribeFromAll()
+    void loadSocketService().then(socketService => socketService.unsubscribeFromAll())
   }
 
   // ============================================
@@ -279,9 +309,23 @@ export const useSocketStore = defineStore('socket', () => {
   // ИНИЦИАЛИЗАЦИЯ ОБРАБОТЧИКОВ
   // ============================================
 
+  /**
+   * Гарантирует, что подписки стора навешены.
+   *
+   * ⚠️ Сервис сокета теперь грузится асинхронно, поэтому `connect()` обязан
+   * выполняться ПОСЛЕ подписки — иначе первое `connect` / `session:initialized`
+   * стор не увидит. Плагин ждёт этот промис: `await socketStore.ensureEventHandlers()`.
+   */
+  let handlersPromise: Promise<void> | null = null
+
+  function ensureEventHandlers(): Promise<void> {
+    if (!handlersPromise) handlersPromise = setupEventHandlers()
+    return handlersPromise
+  }
+
   // ✅ Вызываем сразу при создании store — один раз, и только на клиенте (см. комментарий в setupEventHandlers)
   if (process.client) {
-    setupEventHandlers()
+    void ensureEventHandlers()
   }
 
   // ============================================
@@ -310,6 +354,9 @@ export const useSocketStore = defineStore('socket', () => {
 
     // Actions — Утилиты
     clearState,
-    generateTabId
+    generateTabId,
+
+    // ⚡ Для плагина: дождаться навешивания подписок перед connect()
+    ensureEventHandlers,
   }
 })
