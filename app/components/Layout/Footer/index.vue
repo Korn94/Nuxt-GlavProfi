@@ -353,6 +353,7 @@ $subtext-color: #bdc3c7;
     list-style: none;
     padding: 0;
     margin: 0;
+    font-weight: bold;
 
     li {
       margin-bottom: 10px;

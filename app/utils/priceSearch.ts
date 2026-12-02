@@ -11,7 +11,7 @@
  *
  * Работает и на сервере (SSR), и в браузере — без обращений к window/document.
  */
-import MiniSearch from 'minisearch'
+import type MiniSearch from 'minisearch'
 import type { PriceCategory } from 'stores/price/types'
 import { normalizeRussian, stemRussian } from './russianStemmer'
 
@@ -65,8 +65,20 @@ export function processPriceTerm(term: string): string[] | null {
 // ============================================================
 // 🏗️ ПОСТРОЕНИЕ ИНДЕКСА
 // ============================================================
-export function buildPriceIndex(categories: PriceCategory[]): MiniSearch<PriceSearchDoc> {
-  const index = new MiniSearch<PriceSearchDoc>({
+/**
+ * ⚡ MiniSearch (~69 КБ raw / ~21 КБ gzip) подгружается ДИНАМИЧЕСКИ и только
+ * при первом поиске.
+ *
+ * Раньше статический `import MiniSearch from 'minisearch'` держал чанк в
+ * стартовом графе страницы прайса: библиотека попадала в `<link rel=modulepreload>`
+ * и скачивалась всеми посетителями, хотя нужна только тем, кто ввёл запрос.
+ * Теперь она в отдельном async-чанке (см. `buildPriceIndex` ниже), а
+ * `import type` стирается компилятором и на рантайм не влияет.
+ */
+export async function buildPriceIndex(categories: PriceCategory[]): Promise<MiniSearch<PriceSearchDoc>> {
+  const { default: MiniSearchCtor } = await import('minisearch')
+
+  const index = new MiniSearchCtor<PriceSearchDoc>({
     idField: 'id',
     fields: ['category', 'subcategory', 'name', 'details', 'dopworks'],
     storeFields: ['categoryId', 'subcategoryId'],

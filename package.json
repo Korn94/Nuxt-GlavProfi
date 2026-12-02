@@ -24,8 +24,10 @@
     "typecheck": "nuxt typecheck",
     "images:optimize": "node scripts/optimize-public-images.mjs",
     "images:og-remont": "node scripts/optimize-og-remont.mjs",
+    "fonts:subset": "node scripts/subset-fonts.mjs",
     "perf:baseline": "node scripts/perf-baseline.mjs",
-    "perf:local": "node scripts/perf-baseline.mjs --base=http://127.0.0.1:3000 --routes=/,/about,/projects,/remont-pomescheniy --out=logs/perf-local.md"
+    "perf:local": "node scripts/perf-baseline.mjs --base=http://127.0.0.1:3000 --routes=/,/about,/projects,/remont-pomescheniy --out=logs/perf-local.md",
+    "perf:lcp": "node scripts/lcp-check.mjs --out=logs/lcp-check.md"
   },
   "dependencies": {
     "@iconify-json/bx": "^1.2.3",
@@ -65,6 +67,8 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@fontsource/comfortaa": "^5.3.0",
+    "@fontsource/rubik": "^5.3.0",
     "@iconify-json/ph": "^1.2.2",
     "@types/bcrypt": "^6.0.0",
     "@types/jsonwebtoken": "^9.0.9",
@@ -74,9 +78,11 @@
     "mysql2": "^3.14.1",
     "nuxtseo-devtools-host": "^1.0.2",
     "sass": "^1.83.0",
+    "subset-font": "^2.10.0",
     "tsx": "^4.19.2",
     "typescript": "~6.0.3",
-    "vue-tsc": "^3.0.6"
+    "vue-tsc": "^3.0.6",
+    "wawoff2": "^2.0.1"
   },
   "engines": {
     "node": "^22.22.3 || ^24.15.0 || >=26.0.0"

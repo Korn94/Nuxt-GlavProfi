@@ -14,8 +14,31 @@
 
 import { io, type Socket } from 'socket.io-client'
 import { useCookie, useRuntimeConfig } from 'nuxt/app'
+import { Buffer as BufferPolyfill } from 'buffer'
 import type { Subtask, Task, BoardColumn } from '~/types/boards'
 import { handleInvalidSocketAuth, isInvalidSocketAuthError } from 'services/helpers/socketAuthError'
+
+// ============================================
+// 🧩 ПОЛИФИЛЛ window.Buffer
+// ============================================
+/**
+ * socket.io-client (engine.io-parser) обращается к глобальному `Buffer`.
+ *
+ * ⚡ Раньше полифилл ставил отдельный клиентский плагин
+ * (`app/plugins/buffer.client.ts`): он выполнялся на КАЖДОЙ странице и тянул
+ * чанк `buffer` (~8 КБ gzip) всем посетителям — включая анонимных, у которых
+ * сокета нет вовсе. Теперь полифилл ставится здесь: модуль грузится
+ * динамически и только при реальной необходимости (есть токен в куке или
+ * открыта страница кабинета).
+ *
+ * ⚠️ Отдельных запросов это не добавляет: `buffer` и так статическая
+ * зависимость этого чанка — его подмешивает vite-плагин `buffer-polyfill`
+ * в модуль socket.io-client (см. nuxt.config.ts).
+ */
+if (typeof window !== 'undefined' && !(window as any).Buffer) {
+  ;(window as any).Buffer = BufferPolyfill
+  ;(window as any).global = window
+}
 
 // ============================================
 // ТИПЫ СОБЫТИЙ

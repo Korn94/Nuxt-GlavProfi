@@ -38,20 +38,22 @@ export default defineNuxtConfig({
     head: {
       link: [
         // Предзагрузка ОСНОВНЫХ шрифтов первого экрана.
-        // ⚠️ Раньше здесь был только Rubik-Regular, хотя H1 набран font-weight: 700 —
-        // браузер стартовал загрузку Bold позже, и заголовок «перещёлкивался»
-        // с системного шрифта на Rubik уже после первой отрисовки.
-        // Оба файла всё равно нужны странице, поэтому preload — чистая экономия времени.
+        // ⚠️ Начертания здесь — САБСЕТЫ (`public/fonts/rubik-subset/`, ~21 КБ),
+        // а не полные файлы (~64 КБ): см. `scripts/subset-fonts.mjs` и
+        // `app/assets/styles/index.scss`. Раньше preload тянул Rubik-Regular,
+        // хотя H1 набран font-weight: 700 — браузер стартовал загрузку Bold
+        // позже, и заголовок «перещёлкивался» с системного шрифта на Rubik уже
+        // после первой отрисовки.
         {
           rel: 'preload',
-          href: '/fonts/rubik/Rubik-Regular.woff2',
+          href: '/fonts/rubik-subset/Rubik-400.woff2',
           as: 'font',
           type: 'font/woff2',
           crossorigin: 'anonymous'
         },
         {
           rel: 'preload',
-          href: '/fonts/rubik/Rubik-Bold.woff2',
+          href: '/fonts/rubik-subset/Rubik-700.woff2',
           as: 'font',
           type: 'font/woff2',
           crossorigin: 'anonymous'
@@ -371,7 +373,10 @@ export default defineNuxtConfig({
     '~/plugins/analytics.client.ts',
     '~/plugins/telegram.client.ts',
     '~/plugins/socket.client.ts',
-    '~/plugins/buffer.client.ts',
+    // ⚠️ `buffer.client.ts` здесь больше НЕТ: полифилл `window.Buffer` нужен
+    // только socket.io-client и ставится в `services/socket.service.ts`
+    // (модуль грузится динамически и только при наличии токена). Отдельный
+    // плагин выполнялся на каждой странице и тянул чанк `buffer` анонимам.
   ],
 
   runtimeConfig: {

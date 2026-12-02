@@ -243,7 +243,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { usePriceUIStore, usePriceDataStore, usePriceEditStore } from 'stores/price'
 import type { PriceCategory } from 'stores/price/types'
 import { buildPriceIndex, searchPriceIndex } from '~/utils/priceSearch'
@@ -336,7 +336,31 @@ const totalItems = computed(() =>
   ),
 )
 
-const searchIndex = computed(() => buildPriceIndex(dataStore.works ?? []))
+/**
+ * ⚡ Поиск по прайсу — ЛЕНИВЫЙ.
+ *
+ * MiniSearch (~21 КБ gzip) и построение индекса запускаются только при первом
+ * непустом запросе. Раньше индекс строился в `computed` при загрузке страницы,
+ * а сама библиотека статически импортировалась в `utils/priceSearch.ts` и
+ * попадала в `<link rel=modulepreload>` — её скачивали все посетители прайса,
+ * включая тех, кто ничего не искал (на /prices/otdelochnye-raboty это
+ * конкурировало за канал с preload шрифтов и задерживало LCP).
+ *
+ * `appliedQuery` — запрос, под который посчитан `matchedIds`. Пока идёт
+ * загрузка чанка/построение индекса, фильтр не применяется: иначе на один
+ * кадр показали бы пустой результат «Ничего не найдено».
+ */
+let indexPromise: ReturnType<typeof buildPriceIndex> | null = null
+const matchedIds = ref<Set<number>>(new Set())
+const appliedQuery = ref('')
+const isSearchIndexLoading = ref(false)
+
+const ensureSearchIndex = (): ReturnType<typeof buildPriceIndex> => {
+  if (!indexPromise) {
+    indexPromise = buildPriceIndex(dataStore.works ?? [])
+  }
+  return indexPromise
+}
 
 const filteredWorks = computed<PriceCategory[]>(() => {
   const query = uiStore.searchQuery.trim()
@@ -348,7 +372,11 @@ const filteredWorks = computed<PriceCategory[]>(() => {
 
   if (!query) return filtered
 
-  const matchedItemIds = new Set(searchPriceIndex(searchIndex.value, query))
+  // Индекс под этот запрос ещё строится — показываем список без фильтра,
+  // чтобы не мигать «Ничего не найдено» до готовности выдачи.
+  if (appliedQuery.value !== query) return filtered
+
+  const matchedItemIds = matchedIds.value
 
   return filtered
     .map(category => {
@@ -369,23 +397,24 @@ const filteredWorks = computed<PriceCategory[]>(() => {
     .filter((c): c is PriceCategory => c !== null)
 })
 
-/**
- * ⚠️ Раскрытие подкатегорий под результат поиска — в `watch`, а не в computed.
- *
- * Раньше `uiStore.openSubcategories = {...}` присваивался прямо внутри
- * `filteredWorks` — то есть вычисляемое свойство мутировало реактивный стор.
- * Это лишние пересчёты и предупреждения Vue, а результат зависел от того,
- * сколько раз computed успел вычислиться.
- *
- * Поведение сохранено: при непустом запросе набор раскрытых подкатегорий
- * заменяется целиком (так результаты поиска всегда видны), при очистке
- * запроса состояние не трогаем.
- */
-watch(
-  () => uiStore.searchQuery,
-  (query) => {
-    if (!query.trim()) return
+/** Считает выдачу и раскрывает подкатегории с найденными позициями. */
+const runSearch = async (query: string): Promise<void> => {
+  isSearchIndexLoading.value = true
+  try {
+    const index = await ensureSearchIndex()
 
+    // Пока грузили чанк, пользователь мог изменить запрос — результат уже не нужен.
+    if (uiStore.searchQuery.trim() !== query) return
+
+    matchedIds.value = new Set(searchPriceIndex(index, query))
+    appliedQuery.value = query
+
+    /**
+     * ⚠️ Раскрытие подкатегорий — здесь, а не в отдельном `watch` на запрос:
+     * `filteredWorks` теперь зависит от асинхронно посчитанного `matchedIds`,
+     * и watcher по `searchQuery` успел бы отработать ДО появления результатов
+     * (раскрыл бы все 67 подкатегорий вместо найденных).
+     */
     const next: Record<number, boolean> = {}
     for (const category of filteredWorks.value) {
       for (const subcategory of category.subcategories) {
@@ -393,7 +422,50 @@ watch(
       }
     }
     uiStore.openSubcategories = next
+  } catch (error) {
+    console.error('[prices] Не удалось выполнить поиск:', error)
+  } finally {
+    isSearchIndexLoading.value = false
+  }
+}
+
+/**
+ * `immediate: true` — запрос может быть непустым уже при монтировании
+ * (возврат назад по истории): тогда индекс нужно построить сразу,
+ * иначе список останется неотфильтрованным.
+ */
+watch(
+  () => uiStore.searchQuery,
+  (query) => {
+    const normalized = query.trim()
+
+    if (!normalized) {
+      appliedQuery.value = ''
+      matchedIds.value = new Set()
+      return
+    }
+
+    void runSearch(normalized)
   },
+  { immediate: true },
+)
+
+/**
+ * Дерево прайса изменилось (правки админа) — индекс устарел.
+ * Сбрасываем его и повторяем текущий поиск, если он активен.
+ *
+ * `deep: true` обязателен: правки элементов приходят как мутации вложенных
+ * объектов (`works.value[i].subcategories[...]`), а не заменой массива.
+ * Сам сброс дешёвый — индекс перестроится только при следующем поиске.
+ */
+watch(
+  () => dataStore.works,
+  () => {
+    indexPromise = null
+    const query = uiStore.searchQuery.trim()
+    if (query) void runSearch(query)
+  },
+  { deep: true },
 )
 
 /** id всех подкатегорий, которые сейчас реально показаны (с учётом поиска). */
@@ -458,9 +530,15 @@ const filteredItemsCount = computed(() =>
   ),
 )
 
-/** Подпись под поиском; пустая строка, когда поиск не активен */
+/**
+ * Подпись под поиском; пустая строка, когда поиск не активен.
+ *
+ * Пока строится индекс (первый запрос), счётчик не показываем: он был бы
+ * посчитан по неотфильтрованному списку и на секунду показывал «найдено 370»
+ * независимо от запроса.
+ */
 const searchStatus = computed(() =>
-  uiStore.searchQuery.trim() && !dataStore.isLoading
+  uiStore.searchQuery.trim() && !dataStore.isLoading && !isSearchIndexLoading.value
     ? hero.value.searchStatus(filteredItemsCount.value)
     : '',
 )
@@ -591,7 +669,12 @@ const emptyTitle = computed(() =>
   &__title {
     font-family: 'Rubik', sans-serif;
     font-size: clamp(1.8rem, 3.4vw, 2.8rem);
-    font-weight: 800;
+    /*
+     * ⚠️ 800 → 700: файла Rubik-800 не существует, браузер всё равно брал
+     * ближайший Bold. Явные 700 убирают неоднозначность выбора начертания
+     * (и лишний повод для «синтеза» жирности).
+     */
+    font-weight: 700;
     line-height: 1.1;
     letter-spacing: -0.03em;
     color: $text-dark;
