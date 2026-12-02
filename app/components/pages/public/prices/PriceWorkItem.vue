@@ -17,10 +17,16 @@
         :aria-label="item.isCopied ? 'Скопировано' : `Скопировать: ${item.name}`"
         @click="dataStore.copyToClipboard(item)"
       >
-        <Icon
-          :name="item.isCopied ? 'solar:copy-bold-duotone' : 'solar:copy-linear'"
-          size="15"
-        />
+        <!--
+          Иконка берётся из общего спрайта страницы (`ui/PriceIconsSprite.vue`),
+          а не из `<Icon>`: при `icon.mode: 'svg'` @nuxt/icon вставлял полный SVG
+          в каждую из 370 строк — 739 Б и 4 DOM-узла на строку (267 КБ HTML).
+          `<use>` — ссылка на символ в том же документе: работает без JS,
+          цвет (в т. ч. hover) наследуется через currentColor внутри символов.
+        -->
+        <svg class="copy-btn__icon" aria-hidden="true">
+          <use :href="item.isCopied ? '#gp-i-copy-done' : '#gp-i-copy'" />
+        </svg>
       </button>
 
       <span
@@ -183,10 +189,10 @@
               :aria-label="detail.isCopied ? 'Скопировано' : `Скопировать: ${detail.name}`"
               @click="dataStore.copyToClipboard(detail)"
             >
-              <Icon
-                :name="detail.isCopied ? 'solar:copy-bold-duotone' : 'solar:copy-linear'"
-                size="13"
-              />
+              <!-- Иконка из спрайта страницы (см. ui/PriceIconsSprite.vue) -->
+              <svg class="copy-btn__icon" aria-hidden="true">
+                <use :href="detail.isCopied ? '#gp-i-copy-done' : '#gp-i-copy'" />
+              </svg>
             </button>
             <span class="sub-work-item__title">
               <input
@@ -259,10 +265,10 @@
               :aria-label="dopwork.isCopied ? 'Скопировано' : `Скопировать: ${dopwork.dopwork}`"
               @click="dataStore.copyToClipboard(dopwork)"
             >
-              <Icon
-                :name="dopwork.isCopied ? 'solar:copy-bold-duotone' : 'solar:copy-linear'"
-                size="13"
-              />
+              <!-- Иконка из спрайта страницы (см. ui/PriceIconsSprite.vue) -->
+              <svg class="copy-btn__icon" aria-hidden="true">
+                <use :href="dopwork.isCopied ? '#gp-i-copy-done' : '#gp-i-copy'" />
+              </svg>
             </button>
             <span class="sub-work-item__title">
               <template v-if="editStore.editingDopworkId !== dopwork.id">
@@ -588,9 +594,29 @@ span {
     background: rgba(0, 195, 245, 0.1);
   }
 
+  /**
+   * Иконка — `<use>` на символ из `ui/PriceIconsSprite.vue`.
+   *
+   * Размер задаём в CSS, а не атрибутами width/height: в разметке 370 строк
+   * каждый лишний атрибут — это ~15 Б × 370. Цвет (в т. ч. hover) приходит
+   * из `currentColor` внутри самих символов, поэтому отдельное правило
+   * для цвета иконки не нужно.
+   */
+  &__icon {
+    display: block;
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+  }
+
   &--sm {
     width: 20px;
     height: 20px;
+
+    .copy-btn__icon {
+      width: 13px;
+      height: 13px;
+    }
   }
 }
 

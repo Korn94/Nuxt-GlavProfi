@@ -1,6 +1,13 @@
 <!-- app\components\pages\public\prices\index.vue -->
 <template>
   <div class="price-page-wrapper">
+    <!--
+      SVG-спрайт иконок строк прайса: один раз на страницу и ВНЕ
+      `:key="activeCategory"` (при смене категории контейнер пересоздаётся,
+      а символы должны остаться в документе). Строки прайса ссылаются на них
+      через <use href="#gp-i-copy"> — см. ui/PriceIconsSprite.vue.
+    -->
+    <PagesPublicPricesUiPriceIconsSprite />
     <div class="container" :key="activeCategory">
       <!-- ═══════════ HERO ═══════════ -->
       <header class="hero">
