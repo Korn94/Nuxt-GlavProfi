@@ -116,6 +116,10 @@ useHead(() => ({
     // Сам /llms.txt генерируется из БД (server/routes/llms.txt.ts). Тот же адрес отдаётся
     // HTTP-заголовком Link на HTML-ответах — server/plugins/llms-link-header.ts.
     { rel: 'describedby', type: 'text/plain', href: `${config.public.siteUrl}/llms.txt` },
+    // 🤖 ARD (Agentic Resource Discovery): манифест ресурсов для ИИ-агентов.
+    // Файл отдаёт server/routes/.well-known/ard.json.ts; тот же адрес лежит в
+    // robots.txt (Agentmap) и в HTTP-заголовке Link (server/plugins/llms-link-header.ts).
+    { rel: 'ard', type: 'application/json', href: `${config.public.siteUrl}/.well-known/ard.json` },
     // 📄 Markdown-версия этой же страницы (`<url>.md`): только если она существует.
     // Списки `.md`-страниц собираются из данных — ~/utils/llmsMarkdown.ts,
     // отдаёт её server/middleware/llms-markdown.ts.

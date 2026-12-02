@@ -18,4 +18,9 @@ Disallow: /uploads/boards/
 # Трекинг-параметры не закрываем через Disallow: они перечислены в Clean-param
 # выше, чтобы накопленные показатели переходили на основной URL.
 
+# 🤖 ARD (Agentic Resource Discovery): манифест ресурсов для ИИ-агентов.
+# Директиву читает Lighthouse (аудит ard-schema) и ARD-клиенты; для Яндекса и
+# Google неизвестная директива безопасно игнорируется (RFC 9309).
+Agentmap: https://glavprofi.ru/.well-known/ard.json
+
 Sitemap: https://glavprofi.ru/sitemap.xml

@@ -11,6 +11,13 @@
  *
  * Используется роутами server/routes/llms.txt.ts и llms-full.txt.ts.
  * Принудительное обновление (мимо кэша): /llms.txt?refresh=1
+ *
+ * ⏱️ Холодный старт (после деплоя / `pm2 reload`) раньше ждал БД прямо в
+ * запросе, а Lighthouse/PageSpeed скачивает `/llms.txt` с таймаутом 2 с
+ * (`core/gather/fetcher.js` → `fetchResource`) — при медленном MySQL это давало
+ * «Timed out fetching resource». Теперь запрос ждёт сборку не дольше
+ * COLD_START_BUDGET_MS, иначе получает валидный документ без блока цен, а
+ * сборка с ценами прогревается в фоне (server/plugins/llms-warmup.ts).
  */
 import {
   applyPriceBlock,
@@ -33,6 +40,15 @@ const CONTENT_MAX_AGE_SECONDS = 300
 /** Сколько ещё отдавать прошлый снимок, если обновление упало. */
 const CONTENT_STALE_MAX_AGE_SECONDS = 3600
 
+/**
+ * ⏱️ Сколько ждать холодную сборку из БД, прежде чем отдать документ без цен.
+ *
+ * Lighthouse/PageSpeed скачивает llms.txt с жёстким таймаутом 2000 мс
+ * (`core/gather/fetcher.js` → `fetchResource`), поэтому бюджет берём с запасом:
+ * сеть и чтение потока тоже занимают время.
+ */
+const COLD_START_BUDGET_MS = 1200
+
 export interface LlmsContent {
   llmsTxt: string
   llmsFull: string
@@ -46,6 +62,15 @@ export interface LlmsContent {
   buildTimeLabel: string | null
   /** «16.10.2026 08:10» — последнее изменение цен в БД. */
   priceUpdatedAt: string | null
+}
+
+/** Мета снимка, не зависящая от БД: адрес сайта, даты генерации и сборки. */
+interface LlmsMeta {
+  siteUrl: string
+  generatedAt: string
+  generatedAtLabel: string
+  buildTime: string | null
+  buildTimeLabel: string | null
 }
 
 async function readTemplate(key: string): Promise<string> {
@@ -86,8 +111,8 @@ function composeDocument(template: string, priceBlock: string): string {
     .replace(REQUISITES_MARKER, requisitesBlock().join('\r\n').trim())
 }
 
-/** Полная сборка без кэша — используется и кэшем, и параметром ?refresh=1. */
-export async function buildLlmsContent(): Promise<LlmsContent> {
+/** Мета снимка: адрес сайта и даты (без обращения к БД). */
+function readMeta(): LlmsMeta {
   const config = useRuntimeConfig()
   const siteUrl = String(config.public.siteUrl || 'https://glavprofi.ru').replace(/\/+$/, '')
 
@@ -98,45 +123,76 @@ export async function buildLlmsContent(): Promise<LlmsContent> {
   const buildTime = typeof config.buildTime === 'string' && config.buildTime ? config.buildTime : null
   const buildTimeLabel = formatMoscowDateTime(buildTime)
 
-  const [templateLlms, templateLlmsFull] = await Promise.all([
-    readTemplate(TEMPLATE_LLMS),
-    readTemplate(TEMPLATE_LLMS_FULL)
-  ])
+  return { siteUrl, generatedAt, generatedAtLabel, buildTime, buildTimeLabel }
+}
+
+/** Шаблоны обоих документов (`assets:server` читается из памяти Nitro). */
+async function readTemplates(): Promise<[string, string]> {
+  return Promise.all([readTemplate(TEMPLATE_LLMS), readTemplate(TEMPLATE_LLMS_FULL)])
+}
+
+/** Снимок из готовых блоков: цены, типы помещений, реквизиты. */
+function composeContent(
+  meta: LlmsMeta,
+  templates: [string, string],
+  priceBlocks: { summary: string; full: string },
+  priceUpdatedAt: string | null
+): LlmsContent {
+  return {
+    llmsTxt: composeDocument(templates[0], priceBlocks.summary),
+    llmsFull: composeDocument(templates[1], priceBlocks.full),
+    generatedAt: meta.generatedAt,
+    generatedAtLabel: meta.generatedAtLabel,
+    buildTime: meta.buildTime,
+    buildTimeLabel: meta.buildTimeLabel,
+    priceUpdatedAt
+  }
+}
+
+/** Полная сборка без кэша — используется и кэшем, и параметром ?refresh=1. */
+export async function buildLlmsContent(): Promise<LlmsContent> {
+  const meta = readMeta()
+  const templates = await readTemplates()
 
   try {
     const snapshot = await loadPriceData()
-    const meta = {
-      siteUrl,
-      generatedAtLabel,
-      buildTimeLabel,
+    const priceMeta = {
+      siteUrl: meta.siteUrl,
+      generatedAtLabel: meta.generatedAtLabel,
+      buildTimeLabel: meta.buildTimeLabel,
       priceUpdatedAt: snapshot.priceUpdatedAt
     }
 
-    return {
-      llmsTxt: composeDocument(templateLlms, renderPriceSummary(snapshot.pages, meta)),
-      llmsFull: composeDocument(templateLlmsFull, renderPriceFull(snapshot.pages, meta)),
-      generatedAt,
-      generatedAtLabel,
-      buildTime,
-      buildTimeLabel,
-      priceUpdatedAt: snapshot.priceUpdatedAt
-    }
+    return composeContent(
+      meta,
+      templates,
+      {
+        summary: renderPriceSummary(snapshot.pages, priceMeta),
+        full: renderPriceFull(snapshot.pages, priceMeta)
+      },
+      snapshot.priceUpdatedAt
+    )
   } catch (error) {
     // Битая/недоступная БД не должна отдавать агентам 500: со SWR прошлый снимок
     // продолжает отдаваться, а на холодном старте — fallback со ссылками.
     console.error('[llms] Не удалось загрузить прайс из БД:', error)
-    const fallbackBlock = buildFallbackBlock(siteUrl)
+    const fallbackBlock = buildFallbackBlock(meta.siteUrl)
 
-    return {
-      llmsTxt: composeDocument(templateLlms, fallbackBlock),
-      llmsFull: composeDocument(templateLlmsFull, fallbackBlock),
-      generatedAt,
-      generatedAtLabel,
-      buildTime,
-      buildTimeLabel,
-      priceUpdatedAt: null
-    }
+    return composeContent(meta, templates, { summary: fallbackBlock, full: fallbackBlock }, null)
   }
+}
+
+/**
+ * 🚀 Документ без обращения к БД: шаблоны + кодовые блоки (цены по типам
+ * помещений, реквизиты), блок прайса пустой. Нужен только на холодном старте,
+ * когда БД не успевает ответить за COLD_START_BUDGET_MS: Lighthouse не должен
+ * получить таймаут из-за медленного MySQL.
+ */
+async function buildLlmsContentWithoutPrices(): Promise<LlmsContent> {
+  const meta = readMeta()
+  const templates = await readTemplates()
+
+  return composeContent(meta, templates, { summary: '', full: '' }, null)
 }
 
 /**
@@ -158,3 +214,61 @@ const llmsContentCacheOptions = {
 }
 
 export const getLlmsContent = defineCachedFunction(buildLlmsContent, llmsContentCacheOptions)
+
+// ========================================
+// 🔥 ПРОГРЕВ И БЫСТРЫЙ ОТВЕТ (таймаут Lighthouse 2 с)
+// ========================================
+
+/** Прогрет ли кэш хотя бы раз с момента старта процесса. */
+let llmsWarm = false
+/** Идущая сборка прогрева: параллельные запросы ждут один и тот же промис. */
+let llmsWarmup: Promise<void> | null = null
+
+/**
+ * Прогрев снимка при старте Nitro (см. `server/plugins/llms-warmup.ts`).
+ * Ошибки логируются внутри — прогрев не должен ронять приложение.
+ */
+export function warmLlmsContent(): Promise<void> {
+  if (llmsWarm) return Promise.resolve()
+
+  if (!llmsWarmup) {
+    llmsWarmup = getLlmsContent()
+      .then(() => { llmsWarm = true })
+      .catch((error) => { console.error('[llms] Прогрев кэша не удался:', error) })
+      .finally(() => { llmsWarmup = null })
+  }
+
+  return llmsWarmup
+}
+
+/** Ждёт прогрев не дольше `ms`; false — бюджет исчерпан. */
+function waitForWarmup(ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  const budget = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), ms)
+  })
+
+  const warmed = warmLlmsContent().then(() => true)
+
+  return Promise.race([warmed, budget]).finally(() => {
+    if (timer) clearTimeout(timer)
+  })
+}
+
+/**
+ * 🚚 Снимок для HTTP-ответа.
+ *
+ * - кэш уже прогрет → обычный `getLlmsContent()`: при `swr: true` Nitro отдаёт
+ *   даже просроченное значение сразу и обновляет его в фоне;
+ * - холодный старт → ждём не дольше COLD_START_BUDGET_MS, иначе отдаём валидный
+ *   документ без блока цен (H1 и ссылки на месте) — так ответ гарантированно
+ *   укладывается в 2-секундный таймаут Lighthouse.
+ */
+export async function getLlmsContentForRequest(): Promise<LlmsContent> {
+  if (llmsWarm) return getLlmsContent()
+
+  const warmed = await waitForWarmup(COLD_START_BUDGET_MS)
+  return warmed ? getLlmsContent() : buildLlmsContentWithoutPrices()
+}
+

@@ -4,7 +4,7 @@
  * заголовки свежести. Используется роутами /llms.txt и /llms-full.txt.
  */
 import { getQuery, getRequestURL, setResponseHeader, setResponseStatus, type H3Event } from 'h3'
-import { buildLlmsContent, getLlmsContent, type LlmsContent } from './llmsContent'
+import { buildLlmsContent, getLlmsContentForRequest, type LlmsContent } from './llmsContent'
 
 /**
  * 🧭 Взаимные ссылки между документами (llmstxt.org, v2):
@@ -35,9 +35,12 @@ export async function sendLlmsDocument(
   }
 
   // ?refresh=1 — обойти кэш (удобно сразу после правки цен в кабинете).
+  // Обычный запрос идёт через getLlmsContentForRequest(): на холодном старте он
+  // не ждёт БД дольше COLD_START_BUDGET_MS (Lighthouse скачивает llms.txt с
+  // таймаутом 2 с и раньше падал с «Timed out fetching resource»).
   const content = getQuery(event).refresh === '1'
     ? await buildLlmsContent()
-    : await getLlmsContent()
+    : await getLlmsContentForRequest()
 
   const config = useRuntimeConfig()
   const siteUrl = String(config.public.siteUrl || 'https://glavprofi.ru').replace(/\/+$/, '')

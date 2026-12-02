@@ -11,6 +11,7 @@
  *
  * Что добавляем:
  *  - `rel="describedby"` → `/llms.txt` — индекс документации для ИИ;
+ *  - `rel="ard"` → `/.well-known/ard.json` — манифест ресурсов (ARD);
  *  - `rel="alternate"; type="text/markdown"` → `.md`-версия ЭТОЙ страницы,
  *    но только если она реально существует (списки `.md`-страниц собирает
  *    `server/utils/llmsMarkdown.ts` из данных). Иначе ссылка вела бы в 404.
@@ -21,6 +22,7 @@
  */
 import { defineNitroPlugin } from 'nitropack/runtime/plugin'
 import { COMPANY } from 'shared/constants/company'
+import { ARD_CATALOG_PATH } from '../utils/aiCatalog'
 import { toLlmsMarkdownPath } from '../utils/llmsMarkdown'
 
 /** Документы, у которых `Link` выставляет сам обработчик. */
@@ -45,6 +47,8 @@ export default defineNitroPlugin((nitroApp) => {
       links.push(`<${siteUrl}${markdownPath}>; rel="alternate"; type="text/markdown"`)
     }
     links.push(`<${siteUrl}/llms.txt>; rel="describedby"`)
+    // ARD-каталог: та же «вторая дверь», но для манифеста ресурсов (audit ard-schema).
+    links.push(`<${siteUrl}${ARD_CATALOG_PATH}>; rel="ard"`)
 
     const headers: Record<string, string> = response.headers ?? {}
     response.headers = headers

@@ -292,8 +292,57 @@ npm run start
 - В `robots.txt` и `sitemap.xml` llms-файлы не добавляем: стандартных директив для них
   нет, а sitemap — карта только HTML-страниц.
 
+### 🤖 ARD-каталог (`/.well-known/ard.json`)
+
+Lighthouse 13.5+ (аудит `ard-schema`) и PageSpeed Insights проверяют манифест
+ресурсов для ИИ-агентов по спецификации
+[ARD (Agentic Resource Discovery)](https://agenticresourcediscovery.org/spec/).
+Без файла PSI пишет «Недействительная схема (ai-catalog.json)».
+
+| URL | Что это |
+|---|---|
+| `/.well-known/ard.json` | актуальный путь по ARD §5.1 |
+| `/.well-known/ai-catalog.json` | legacy-путь, который ещё проверяет PSI (тот же документ) |
+
+**Как устроено**
+- Содержимое собирает `server/utils/aiCatalog.ts` (единый источник для обоих
+  путей), отдают роуты `server/routes/.well-known/*.json.ts` (имена без `.get.ts`,
+  чтобы работал `HEAD`).
+- В каталоге три записи: `/llms.txt`, `/llms-full.txt` (`text/plain`) и
+  `/sitemap.xml` (`application/xml`); у каждой — `urn:air:glavprofi.ru:docs:*`,
+  `displayName`, ровно один `url` и 2–5 `representativeQueries`.
+- `text/plain` для llms-файлов Lighthouse помечает как «unrecognized media type
+  outside `application/*`» → score **0.9 (valid + warning)**, без ошибок. Это
+  осознанно: в каталоге должны быть реально полезные агенту файлы, а не только
+  `application/xml` sitemap.
+- Ответ не зависит от БД, поэтому укладывается в 2-секундный таймаут Lighthouse.
+
+**Обнаружение**
+- `robots.txt` → `Agentmap: https://glavprofi.ru/.well-known/ard.json` (эту
+  директиву читает аудит; для Яндекса/Google неизвестная директива игнорируется).
+- HTML: `<link rel="ard" href="https://glavprofi.ru/.well-known/ard.json">` на всех
+  страницах — `app/app.vue`.
+- HTTP: `Link: <…/.well-known/ard.json>; rel="ard"` — `server/plugins/llms-link-header.ts`.
+
+**Холодный старт llms-файлов**
+Lighthouse скачивает `/llms.txt` с таймаутом **2000 мс**
+(`core/gather/fetcher.js` → `fetchResource`). Раньше после деплоя первый запрос
+ждал сборку из БД и мог не уложиться. Теперь:
+- `server/plugins/llms-warmup.ts` прогревает кэш при старте Nitro (production);
+- `getLlmsContentForRequest()` ждёт холодную сборку не дольше
+  `COLD_START_BUDGET_MS` (1200 мс) и при превышении отдаёт валидный документ без
+  блока цен; сборка с ценами догревается в фоне.
+
 **Проверка**
 ```bash
+# ARD-каталог
+curl -s  https://glavprofi.ru/.well-known/ard.json
+curl -s  https://glavprofi.ru/.well-known/ai-catalog.json
+curl -sI https://glavprofi.ru/.well-known/ard.json      # 200 + application/json
+curl -s  https://glavprofi.ru/robots.txt | grep Agentmap
+curl -sI https://glavprofi.ru/ | grep -i 'rel="ard"'    # Link на HTML-страницах
+
+# llms-документы
 curl -s https://glavprofi.ru/llms.txt | head -40
 curl -sI https://glavprofi.ru/llms.txt            # X-LLMS-*
 curl -sI https://glavprofi.ru/            | grep -i '^link'  # Link на HTML-страницах
