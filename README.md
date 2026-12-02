@@ -318,11 +318,16 @@ Lighthouse 13.5+ (аудит `ard-schema`) и PageSpeed Insights проверя�
 - Ответ не зависит от БД, поэтому укладывается в 2-секундный таймаут Lighthouse.
 
 **Обнаружение**
-- `robots.txt` → `Agentmap: https://glavprofi.ru/.well-known/ard.json` (эту
-  директиву читает аудит; для Яндекса/Google неизвестная директива игнорируется).
+- `/.well-known/ard.json` — обязательный well-known путь по ARD §5.1 (его
+  проверяет аудит, если нет явных сигналов).
 - HTML: `<link rel="ard" href="https://glavprofi.ru/.well-known/ard.json">` на всех
   страницах — `app/app.vue`.
 - HTTP: `Link: <…/.well-known/ard.json>; rel="ard"` — `server/plugins/llms-link-header.ts`.
+- ⛔ Директиву `Agentmap:` в `robots.txt` **намеренно не добавляем**: развёрнутая
+  в PageSpeed Insights версия Lighthouse пока не знает её и помечает как
+  «Unknown directive» → падает аудит «robots.txt is valid». В новейшем Lighthouse
+  она уже в safelist, но для ARD-аудита не требуется: хватает `rel="ard"` +
+  well-known пути.
 
 **Холодный старт llms-файлов**
 Lighthouse скачивает `/llms.txt` с таймаутом **2000 мс**
@@ -339,7 +344,7 @@ Lighthouse скачивает `/llms.txt` с таймаутом **2000 мс**
 curl -s  https://glavprofi.ru/.well-known/ard.json
 curl -s  https://glavprofi.ru/.well-known/ai-catalog.json
 curl -sI https://glavprofi.ru/.well-known/ard.json      # 200 + application/json
-curl -s  https://glavprofi.ru/robots.txt | grep Agentmap
+curl -s  https://glavprofi.ru/robots.txt | grep -c Agentmap   # ожидаем 0
 curl -sI https://glavprofi.ru/ | grep -i 'rel="ard"'    # Link на HTML-страницах
 
 # llms-документы
