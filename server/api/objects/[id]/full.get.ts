@@ -4,17 +4,20 @@
  * ⚠️ Требует право `canViewObjects` (проверяется в мидлваре)
  * 
  * @param {string} id — ID объекта (из пути)
+ * @query { view?: 'all' } — сводный режим по всем объектам организации
+ *   (возвращает totals, groupObjects и documentsByObject для вкладки «Все объекты»).
  * @returns { ObjectFull } — объект со всеми связанными данными и рассчитанными финансами
  */
 
-import { defineEventHandler, getRouterParam, createError } from 'h3'
+import { defineEventHandler, getRouterParam, getQuery, createError } from 'h3'
 import { db } from '../../../db'
 import {
   objects, foremans, comings, works, materials,
   objectBudget, objectInvoices, objectContracts, objectActs
 } from '../../../db/schema'
-import { eq, and, sum } from 'drizzle-orm'
+import { eq, inArray, and, sum } from 'drizzle-orm'
 import { calculateObjectFinance } from '../../../utils/calculateObjectFinance'
+import { getObjectGroupContext } from '../../../utils/objectGroupFinance'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -28,6 +31,88 @@ export default defineEventHandler(async (event) => {
     .where(eq(objects.id, id))
 
   if (!objectWithForeman?.object) throw createError({ statusCode: 404, message: 'Объект не найден' })
+
+  const currentObject = objectWithForeman.object
+  const foreman = objectWithForeman.foreman
+  const query = getQuery(event)
+  const viewAll = query.view === 'all'
+
+  // Хелпер для конвертации amount
+  const withAmount = <T extends { amount?: string | number }>(items: T[]) =>
+    items.map(i => ({ ...i, amount: typeof i.amount === 'string' ? parseFloat(i.amount) : i.amount }))
+
+  // ═══════════════════════════════════════════════════════════════
+  // Сводный режим: все объекты организации
+  // ═══════════════════════════════════════════════════════════════
+  if (viewAll && currentObject.groupId) {
+    const context = await getObjectGroupContext(currentObject.groupId)
+
+    if (context) {
+      const objectIds = context.objects.map(o => o.id)
+
+      const [budgetItems, acts, invoices, contracts, materialsList] = await Promise.all([
+        db.select().from(objectBudget).where(inArray(objectBudget.objectId, objectIds)),
+        db.select().from(objectActs).where(inArray(objectActs.objectId, objectIds)),
+        db.select().from(objectInvoices).where(inArray(objectInvoices.objectId, objectIds)),
+        db.select().from(objectContracts).where(inArray(objectContracts.objectId, objectIds)),
+        db.select().from(materials).where(inArray(materials.objectId, objectIds))
+      ])
+
+      const byObject = <T extends { objectId: number }>(rows: T[]) => {
+        const map = new Map<number, T[]>()
+        for (const row of rows) {
+          const objectId = Number(row.objectId)
+          const list = map.get(objectId) || []
+          list.push(row)
+          map.set(objectId, list)
+        }
+        return map
+      }
+
+      const budgetMap = byObject(budgetItems)
+      const actsMap = byObject(acts)
+      const invoicesMap = byObject(invoices)
+      const contractsMap = byObject(contracts)
+
+      const documentsByObject = context.objects.map(object => {
+        const objectContractsList = contractsMap.get(object.id) || []
+        return {
+          object,
+          contract: objectContractsList[0] || null,
+          contracts: objectContractsList,
+          budget: withAmount(budgetMap.get(object.id) || []),
+          acts: withAmount(actsMap.get(object.id) || []),
+          invoices: withAmount(invoicesMap.get(object.id) || [])
+        }
+      })
+
+      const totals = context.totals
+
+      return {
+        ...currentObject,
+        foreman,
+        scope: 'group',
+        group: context.group,
+        groupObjects: context.objects,
+        totals,
+        finances: {
+          totalIncome: totals.totalIncome,
+          totalWorks: totals.totalWorks,
+          totalBalance: totals.totalBalance
+        },
+        materialIncoming: totals.materialIncoming,
+        materialOutgoing: totals.materialOutgoing,
+        materialBalance: totals.materialBalance,
+        budget: withAmount(budgetItems),
+        invoices: withAmount(invoices),
+        contracts,
+        contract: contractsMap.get(id)?.[0] || null,
+        materials: withAmount(materialsList),
+        acts: withAmount(acts),
+        documentsByObject
+      }
+    }
+  }
 
   // Агрегация: приходы
   const [incomeResult] = await db
@@ -58,12 +143,9 @@ export default defineEventHandler(async (event) => {
   const invoices = await db.select().from(objectInvoices).where(eq(objectInvoices.objectId, id))
   const [contract] = await db.select().from(objectContracts).where(eq(objectContracts.objectId, id))
 
-  // Хелпер для конвертации amount
-  const withAmount = <T extends { amount?: string | number }>(items: T[]) =>
-    items.map(i => ({ ...i, amount: typeof i.amount === 'string' ? parseFloat(i.amount) : i.amount }))
-
   return {
     ...objectWithForeman.object,
+    scope: 'object',
     foreman: objectWithForeman.foreman,
     finances: { totalIncome, totalWorks, totalBalance: finance.totalBalance },
     materialIncoming,

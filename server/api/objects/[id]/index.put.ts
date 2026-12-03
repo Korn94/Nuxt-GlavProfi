@@ -4,13 +4,14 @@
  * ⚠️ Требует право `canEditObjects` (проверяется в мидлваре)
  * 
  * @param {string} id — ID объекта (из пути)
- * @body { name?, status?, address?, startDate?, plannedEndDate?, completedDate?, source?, contractType?, comment?, foremanId? }
+ * @body { name?, status?, address?, startDate?, plannedEndDate?, completedDate?, source?, contractType?, comment?, foremanId?, groupId? }
+ *   groupId: number — привязать к организации; null — отвязать.
  * @returns { Object } — обновлённый объект
  */
 
 import { defineEventHandler, readBody, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
-import { objects } from '../../../db/schema'
+import { objects, objectGroups } from '../../../db/schema'
 import { eq } from 'drizzle-orm'
 
 export default defineEventHandler(async (event) => {
@@ -38,6 +39,26 @@ export default defineEventHandler(async (event) => {
   if (body.contractType !== undefined) updates.contractType = body.contractType
   if (body.comment !== undefined) updates.comment = body.comment
   if (body.foremanId !== undefined) updates.foremanId = body.foremanId === null ? null : Number(body.foremanId)
+
+  // Организация (группа объектов): null — отвязать от организации
+  if (body.groupId !== undefined) {
+    if (body.groupId === null || body.groupId === '') {
+      updates.groupId = null
+    } else {
+      const groupId = Number(body.groupId)
+      if (!Number.isInteger(groupId) || groupId <= 0) {
+        throw createError({ statusCode: 400, message: 'Некорректный ID организации' })
+      }
+
+      const [group] = await db
+        .select({ id: objectGroups.id })
+        .from(objectGroups)
+        .where(eq(objectGroups.id, groupId))
+
+      if (!group) throw createError({ statusCode: 404, message: 'Организация не найдена' })
+      updates.groupId = groupId
+    }
+  }
 
   if (Object.keys(updates).length === 0) throw createError({ statusCode: 400, message: 'Нет данных для обновления' })
 

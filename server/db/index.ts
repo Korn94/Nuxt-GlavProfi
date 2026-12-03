@@ -43,6 +43,7 @@ export const {
   users,
   userSessions,
   objects,
+  objectGroups,
   objectContracts,
   objectBudget,
   objectActs,

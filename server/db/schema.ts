@@ -67,6 +67,25 @@ export const userSessions = mysqlTable('user_sessions', {
   tabIdIndex: index('tab_id_idx').on(table.tabId) // Поиск по ID вкладки
 }))
 
+// ============================================
+// ОРГАНИЗАЦИИ (группы объектов одного клиента)
+// ============================================
+// Один объект принадлежит максимум одной организации (objects.group_id).
+// Организация может существовать без объектов — удаляется только вручную.
+export const objectGroups = mysqlTable('object_groups', {
+  id: serial('id').primaryKey(),
+  name: varchar('name', { length: 255 }).notNull(),
+  contactPerson: varchar('contact_person', { length: 255 }),
+  phone: varchar('phone', { length: 50 }),
+  email: varchar('email', { length: 255 }),
+  inn: varchar('inn', { length: 20 }),
+  comment: text('comment'),
+  createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: datetime('updated_at').default(sql`CURRENT_TIMESTAMP`).notNull().$type<Date>()
+}, (table) => ({
+  nameIndex: index('object_groups_name_idx').on(table.name)
+}))
+
 // Таблица объектов
 export const objects = mysqlTable('objects', {
   id: serial('id').primaryKey(),
@@ -99,9 +118,17 @@ export const objects = mysqlTable('objects', {
   profit: decimal('profit', { precision: 10, scale: 2 }).default('0.00').notNull(),
   totalBalance: decimal('total_balance', { precision: 10, scale: 2 }).default('0.00').notNull(),
   foremanId: int('foreman_id'),
+
+  // Организация (клиент), к которой относится объект.
+  // NULL — объект не объединён; при удалении организации объект остаётся.
+  groupId: bigint('group_id', { mode: 'number', unsigned: true })
+    .references(() => objectGroups.id, { onDelete: 'set null' }),
+
   createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`),
   updatedAt: datetime('updated_at') .default(sql`CURRENT_TIMESTAMP`) .notNull() .$type<Date>()
-})
+}, (table) => ({
+  groupIndex: index('objects_group_idx').on(table.groupId)
+}))
 
 // Договора
 export const objectContracts = mysqlTable('object_contracts', {

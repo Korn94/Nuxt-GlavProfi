@@ -138,6 +138,19 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
   //    т.к. первый match выигрывает (matchPath для `/api/objects` матчит любой вложенный путь).
   '/api/objects/active': { type: 'page', value: 'objects', action: 'view' },
 
+  // 🏢 ОРГАНИЗАЦИИ (группы объектов одного клиента)
+  // ⚠️ Специфичные маршруты — ДО общего '/api/object-groups' (он матчит любой вложенный путь).
+  '/api/object-groups/[id]/objects/[objectId]': { type: 'page', value: 'objects', action: 'edit' },
+  '/api/object-groups/[id]/objects': { type: 'page', value: 'objects', action: 'edit' },
+  '/api/object-groups/[id]': [
+    { type: 'page', value: 'objects', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'objects', action: 'edit', methods: ['PUT', 'PATCH', 'DELETE'] }
+  ],
+  '/api/object-groups': [
+    { type: 'page', value: 'objects', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'objects', action: 'create', methods: ['POST'] }
+  ],
+
   '/api/objects': { type: 'page', value: 'objects', action: 'view' },
   '/api/objects/': { type: 'page', value: 'objects', action: 'create' },
   '/api/objects/[id]': { type: 'page', value: 'objects', action: 'view' },

@@ -3,6 +3,7 @@ import { relations } from 'drizzle-orm'
 import {
   users,
   objects,
+  objectGroups,
   materials,
   comings,
   expenses,
@@ -20,11 +21,19 @@ export const usersRelations = relations(users, ({ many }) => ({
   foremans: many(foremans),
 }))
 
-export const objectsRelations = relations(objects, ({ many }) => ({
+export const objectsRelations = relations(objects, ({ one, many }) => ({
+  group: one(objectGroups, {
+    fields: [objects.groupId],
+    references: [objectGroups.id],
+  }),
   materials: many(materials),
   comings: many(comings),
   expenses: many(expenses),
   works: many(works),
+}))
+
+export const objectGroupsRelations = relations(objectGroups, ({ many }) => ({
+  objects: many(objects),
 }))
 
 export const materialsRelations = relations(materials, ({ one }) => ({

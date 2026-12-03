@@ -274,6 +274,13 @@
       "when": 1793954560730,
       "tag": "0038_swift_kabuki",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "5",
+      "when": 1796284159542,
+      "tag": "0039_tricky_anthem",
+      "breakpoints": true
     }
   ]
 }

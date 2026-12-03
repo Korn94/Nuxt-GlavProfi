@@ -3,12 +3,12 @@
   <div class="object-page">
 
     <!-- Заголовок -->
-    <PagesCabinetUiLayoutPageTitle :title="object.name || 'Загрузка...'">
+    <PagesCabinetUiLayoutPageTitle :title="pageTitle">
       <template #actions>
-        <span :class="['status-badge', `status-badge--${object.status}`]">
+        <span v-if="!isGroupView" :class="['status-badge', `status-badge--${object.status}`]">
           {{ statusText }}
         </span>
-        <button v-if="isAdmin" class="crm-btn crm-btn--ghost crm-btn--sm" @click="isEditModalOpen = true">
+        <button v-if="isAdmin && !isGroupView" class="crm-btn crm-btn--ghost crm-btn--sm" @click="isEditModalOpen = true">
           <Icon name="mdi:pencil-outline" size="14" />
           Редактировать
         </button>
@@ -17,11 +17,91 @@
 
     <div class="object-page__content">
 
+      <!-- Организация -->
+      <PagesCabinetObjectsGroupCard
+        :group="groupContext?.group || null"
+        :objects-count="groupObjects.length"
+        :can-edit="canEdit"
+        :can-create="canCreate"
+        @edit="openGroupEdit"
+        @create="openGroupCreate"
+        @attach="openGroupAttach"
+        @detach="detachCurrentObject"
+        @add="isCreateObjectModalOpen = true"
+      />
+
+      <!-- Вкладки объектов организации -->
+      <PagesCabinetObjectsObjectTabs
+        v-if="groupContext?.group && groupObjects.length"
+        :objects="groupObjects"
+        :current-id="objectId"
+        :all-active="isGroupView"
+        :can-create="canCreate"
+        @add="isCreateObjectModalOpen = true"
+      />
+
       <!-- Верхний ряд: инфо + баланс -->
       <div class="object-top">
 
+        <!-- Сводка по организации -->
+        <div v-if="isGroupView" class="info-card">
+          <div class="info-card__header">
+            <span class="info-card__title">Сводка по организации</span>
+          </div>
+          <div class="info-grid">
+            <div class="info-row">
+              <Icon name="mdi:office-building-multiple" size="16" class="info-row__icon" />
+              <div class="info-row__body">
+                <span class="info-row__label">Объектов</span>
+                <span class="info-row__value">{{ groupObjects.length }}</span>
+              </div>
+            </div>
+            <div class="info-row">
+              <Icon name="mdi:progress-clock" size="16" class="info-row__icon" />
+              <div class="info-row__body">
+                <span class="info-row__label">В работе / ожидание</span>
+                <span class="info-row__value">{{ groupStatusCounts.active }} / {{ groupStatusCounts.waiting }}</span>
+              </div>
+            </div>
+            <div class="info-row">
+              <Icon name="mdi:check-circle-outline" size="16" class="info-row__icon" />
+              <div class="info-row__body">
+                <span class="info-row__label">Завершено / отменено</span>
+                <span class="info-row__value">{{ groupStatusCounts.completed }} / {{ groupStatusCounts.canceled }}</span>
+              </div>
+            </div>
+            <div class="info-row">
+              <Icon name="mdi:file-sign" size="16" class="info-row__icon" />
+              <div class="info-row__body">
+                <span class="info-row__label">Договоры</span>
+                <span class="info-row__value">
+                  {{ totals.contracts?.signed || 0 }} из {{ totals.contracts?.total || 0 }} подписано
+                </span>
+              </div>
+            </div>
+            <div class="info-row">
+              <Icon name="mdi:cash-check" size="16" class="info-row__icon" />
+              <div class="info-row__body">
+                <span class="info-row__label">Счета</span>
+                <span class="info-row__value">
+                  {{ totals.invoices?.paid || 0 }} из {{ totals.invoices?.total || 0 }} оплачено
+                </span>
+              </div>
+            </div>
+            <div class="info-row">
+              <Icon name="mdi:file-check-outline" size="16" class="info-row__icon" />
+              <div class="info-row__body">
+                <span class="info-row__label">Акты</span>
+                <span class="info-row__value">
+                  {{ totals.acts?.signed || 0 }} из {{ totals.acts?.total || 0 }} подписано
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Информация об объекте -->
-        <div class="info-card">
+        <div v-else class="info-card">
           <div class="info-card__header">
             <span class="info-card__title">Информация</span>
           </div>
@@ -81,7 +161,7 @@
         <!-- Баланс -->
         <div class="balance-card">
           <div class="balance-card__header">
-            <span class="balance-card__title">Баланс объекта</span>
+            <span class="balance-card__title">{{ isGroupView ? 'Баланс организации' : 'Баланс объекта' }}</span>
           </div>
 
           <!-- Итог -->
@@ -149,9 +229,22 @@
 
       </div>
 
+      <!-- Разбивка по объектам организации -->
+      <PagesCabinetObjectsGroupFinanceBreakdown
+        v-if="isGroupView"
+        :objects="groupObjects"
+        :totals="totals"
+      />
+
       <!-- Договорённости (всегда видимый блок) -->
       <div class="agreements-block">
+        <PagesCabinetObjectsGroupAgreements
+          v-if="isGroupView"
+          :objects="groupObjects"
+          @changed="refreshObjectData"
+        />
         <PagesCabinetObjectsAgreements
+          v-else
           :object-id="objectId"
           @changed="refreshObjectData"
         />
@@ -168,13 +261,15 @@
 
         <div class="tabs-content">
           <PagesCabinetObjectsOperations v-if="currentTab === 'Операции'" :object-id="objectId" :operations="operations"
+            :group-mode="isGroupView"
             @add-coming="handleComingAdded" @add-expense="handleExpenseAdded" @add-work="handleWorkAdded"
             @delete-work="handleWorkDeleted" @update-coming="handleComingUpdated" @update-work="handleWorkUpdated" />
           <PagesCabinetObjectsMaterials v-else-if="currentTab === 'Материалы'" :materials="materials"
-            :object-id="objectId" @add="handleMaterialAdded" @update="handleMaterialUpdated"
-            @delete="handleMaterialDeleted" />
+            :object-id="objectId" :group-mode="isGroupView" :group-id="groupContext?.group?.id || null"
+            @add="handleMaterialAdded" @update="handleMaterialUpdated" @delete="handleMaterialDeleted" />
           <PagesCabinetObjectsDocuments v-else-if="currentTab === 'Документы'" :object="object" :object-id="objectId"
-            :is-admin="isAdmin" @refresh="refreshObjectData" />
+            :is-admin="isAdmin" :mode="isGroupView ? 'group' : 'object'"
+            :documents="object.documentsByObject || []" @refresh="refreshObjectData" />
         </div>
       </div>
 
@@ -184,12 +279,37 @@
     <PagesCabinetObjectsEditModal v-if="isAdmin" v-model="isEditModalOpen" :object="object" @updated="handleUpdated"
       @completed="handleCompleted" @deleted="handleDeleted" />
 
+    <!-- Организация: создание/редактирование -->
+    <PagesCabinetObjectsGroupEditModal
+      v-model="isGroupEditModalOpen"
+      :group="groupContext?.group || null"
+      :attach-object-id="groupContext?.group ? null : objectId"
+      @saved="handleGroupSaved"
+    />
+
+    <!-- Привязка объектов/организации -->
+    <PagesCabinetObjectsGroupAttachModal
+      v-model="isGroupAttachModalOpen"
+      :mode="groupAttachMode"
+      :group-id="groupContext?.group?.id || null"
+      :object-id="objectId"
+      @attached="handleGroupAttached"
+    />
+
+    <!-- Создание объекта в организации -->
+    <PagesCabinetObjectsCreateObjectModal
+      v-if="groupContext?.group"
+      v-model="isCreateObjectModalOpen"
+      :group-id="groupContext.group.id"
+      :group-name="groupContext.group.name"
+      @created="handleObjectCreated"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { useHead } from 'nuxt/app'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '~/composables/useApi'
 import { usePermissions } from '~/composables/usePermissions'
@@ -206,9 +326,9 @@ const route = useRoute()
 const router = useRouter()
 const api = useApi()
 const { can } = usePermissions()
-const objectId = Number(route.params.id)
+const objectId = computed(() => Number(route.params.id))
 
-if (isNaN(objectId)) {
+if (isNaN(Number(route.params.id))) {
   router.push('/cabinet/objects')
   throw new Error('Неверный ID объекта')
 }
@@ -228,6 +348,32 @@ const currentTab = ref('Операции')
 const tabs = ['Операции', 'Материалы', 'Документы']
 const isAdmin = ref(false)
 const isEditModalOpen = ref(false)
+
+// ── Организация ───────────────────────────────────────────────────────
+const groupContext = ref<any>(null)
+const isGroupEditModalOpen = ref(false)
+const isGroupAttachModalOpen = ref(false)
+const isCreateObjectModalOpen = ref(false)
+const groupAttachMode = ref<'organization' | 'objects'>('objects')
+
+const canEdit = computed(() => can('objects', 'edit'))
+const canCreate = computed(() => can('objects', 'create'))
+const groupObjects = computed<any[]>(() => groupContext.value?.objects || [])
+const isGroupView = computed(() => route.query.view === 'all' && !!groupContext.value?.group)
+const totals = computed<any>(() => object.value.totals || groupContext.value?.totals || {})
+const pageTitle = computed(() =>
+  isGroupView.value
+    ? (groupContext.value?.group?.name || object.value.name || 'Загрузка...')
+    : (object.value.name || 'Загрузка...')
+)
+const groupStatusCounts = computed(() => {
+  const counts: Record<string, number> = { active: 0, waiting: 0, completed: 0, canceled: 0 }
+  for (const obj of groupObjects.value) {
+    const status = String(obj.status)
+    counts[status] = (counts[status] || 0) + 1
+  }
+  return counts
+})
 
 // ── Computed ─────────────────────────────────────────────────────────
 const statusText = computed(() => {
@@ -271,9 +417,19 @@ const formatCurrency = (v: any) =>
   new Intl.NumberFormat('ru-RU').format(v || 0) + ' ₽'
 
 // ── API ───────────────────────────────────────────────────────────────
+async function fetchGroupContext() {
+  try {
+    groupContext.value = await api.get<any>(`/api/objects/${objectId.value}/group`)
+  } catch (e) {
+    console.error('[Объект] Ошибка загрузки организации:', e)
+    groupContext.value = null
+  }
+}
+
 async function fetchFullObject() {
   try {
-    const data = await api.get<any>(`/api/objects/${objectId}/full`)
+    const options = isGroupView.value ? { params: { view: 'all' } } : undefined
+    const data = await api.get<any>(`/api/objects/${objectId.value}/full`, options)
     object.value = {
       ...data,
       finances: {
@@ -290,7 +446,10 @@ async function fetchFullObject() {
 
 async function fetchMaterials() {
   try {
-    const data = await api.get<any[]>('/api/materials', { params: { objectId } })
+    const params = isGroupView.value && groupContext.value?.group?.id
+      ? { groupId: groupContext.value.group.id }
+      : { objectId: objectId.value }
+    const data = await api.get<any[]>('/api/materials', { params })
     materials.value = (data || []).map(m => ({ ...m, amount: Number(m.amount || 0) }))
   } catch (e) {
     console.error('[Объект] Ошибка загрузки материалов:', e)
@@ -299,7 +458,8 @@ async function fetchMaterials() {
 
 async function fetchOperations() {
   try {
-    const data = await api.get<any>(`/api/objects/${objectId}/operations`)
+    const options = isGroupView.value ? { params: { view: 'all' } } : undefined
+    const data = await api.get<any>(`/api/objects/${objectId.value}/operations`, options)
     operations.value = [
       ...(data.comings || []).map((op: any) => ({ ...op, type: 'coming', amount: Number(op.amount) })),
       ...(data.works || []).map((op: any) => ({ ...op, type: 'work', amount: Number(op.amount) })),
@@ -310,14 +470,65 @@ async function fetchOperations() {
 }
 
 async function refreshObjectData() {
+  await fetchGroupContext()
   await Promise.all([fetchFullObject(), fetchMaterials(), fetchOperations()])
 }
 
 // ── Обработчики ──────────────────────────────────────────────────────
-function handleUpdated(u: any) { object.value = u }
-function handleCompleted(u: any) { object.value = u }
+function handleUpdated(u: any) {
+  object.value = { ...object.value, ...u }
+  refreshObjectData()
+}
+function handleCompleted(u: any) {
+  object.value = { ...object.value, ...u }
+  refreshObjectData()
+}
 function handleDeleted() { }
 
+// ── Организация: обработчики ─────────────────────────────────────────
+function openGroupEdit() {
+  isGroupEditModalOpen.value = true
+}
+
+function openGroupCreate() {
+  isGroupEditModalOpen.value = true
+}
+
+function openGroupAttach() {
+  groupAttachMode.value = groupContext.value?.group ? 'objects' : 'organization'
+  isGroupAttachModalOpen.value = true
+}
+
+function handleGroupSaved() {
+  refreshObjectData()
+}
+
+function handleGroupAttached() {
+  refreshObjectData()
+}
+
+function handleObjectCreated(created: any) {
+  isCreateObjectModalOpen.value = false
+  if (created?.id) router.push(`/cabinet/objects/${created.id}`)
+  else refreshObjectData()
+}
+
+async function detachCurrentObject() {
+  const group = groupContext.value?.group
+  if (!group) return
+  if (!confirm(`Отвязать объект «${object.value.name}» от организации «${group.name}»?`)) return
+
+  try {
+    await api.delete(`/api/object-groups/${group.id}/objects/${objectId.value}`)
+    if (route.query.view === 'all') {
+      await router.push(`/cabinet/objects/${objectId.value}`)
+    } else {
+      await refreshObjectData()
+    }
+  } catch (e: any) {
+    alert(e?.data?.message || 'Не удалось отвязать объект')
+  }
+}
 function handleMaterialAdded(m: any) { materials.value.push({ ...m, amount: Number(m.amount) }) }
 function handleMaterialUpdated(m: any) {
   const idx = materials.value.findIndex(x => x.id === m.id)
@@ -359,8 +570,14 @@ onMounted(async () => {
   await refreshObjectData()
 })
 
+// При переключении вкладки объекта / сводного режима — перезагружаем данные
+watch(
+  () => [route.params.id, route.query.view],
+  async () => { await refreshObjectData() }
+)
+
 useHead(() => ({
-  title: object.value.name !== 'Загрузка...' ? `CRM — ${object.value.name}` : 'CRM',
+  title: pageTitle.value !== 'Загрузка...' ? `CRM — ${pageTitle.value}` : 'CRM',
   meta: [{ name: 'robots', content: 'noindex, nofollow' }]
 }))
 </script>

@@ -11,10 +11,10 @@
 import { createError, defineEventHandler, getQuery } from 'h3'
 import { db } from '../../db'
 import {
-  objects, objectContracts, objectInvoices, objectActs, objectBudget,
+  objects, objectGroups, objectContracts, objectInvoices, objectActs, objectBudget,
   materials as materialsTable
 } from '../../db/schema'
-import { eq, and, like, sum } from 'drizzle-orm'
+import { eq, and, like, or, sum } from 'drizzle-orm'
 import { calculateObjectFinance } from '../../utils/calculateObjectFinance'
 
 const VALID_STATUSES = ['active', 'waiting', 'completed', 'canceled'] as const
@@ -31,15 +31,22 @@ export default defineEventHandler(async (event) => {
   const statusParam = query.status?.toString()
 
   let whereClause = undefined
-  if (search) whereClause = like(objects.name, `%${search}%`)
+  if (search) {
+    // Поиск по названию объекта и по названию организации
+    whereClause = or(
+      like(objects.name, `%${search}%`),
+      like(objectGroups.name, `%${search}%`)
+    )
+  }
   if (statusParam && isValidStatus(statusParam)) {
     whereClause = whereClause ? and(whereClause, eq(objects.status, statusParam)) : eq(objects.status, statusParam)
   }
 
   const objectsWithContracts = await db
-    .select({ object: objects, contract: objectContracts })
+    .select({ object: objects, contract: objectContracts, group: objectGroups })
     .from(objects)
     .leftJoin(objectContracts, eq(objects.id, objectContracts.objectId))
+    .leftJoin(objectGroups, eq(objects.groupId, objectGroups.id))
     .where(whereClause)
 
   // Сумма по смете («договор») для всех объектов одним запросом — без N+1
@@ -97,6 +104,9 @@ export default defineEventHandler(async (event) => {
       return {
         ...obj,
         ...finance,
+        groupId: obj.groupId ?? null,
+        groupName: item.group?.id ? item.group.name : null,
+        group: item.group?.id ? { id: item.group.id, name: item.group.name } : null,
         // Сумма договора = итог по смете (аналогично «Смета (общая)» в карточке объекта)
         contractAmount: budgetByObject.get(obj.id) || 0,
         contract: item.contract ? { id: item.contract.id, type: item.contract.type, status: item.contract.status } : null,

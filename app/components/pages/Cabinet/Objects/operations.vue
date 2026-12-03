@@ -9,7 +9,7 @@
           <Icon name="mdi:scale-balance" size="18" />
         </div>
         <div class="summary-card__info">
-          <span class="summary-card__label">Баланс объекта</span>
+          <span class="summary-card__label">{{ groupMode ? 'Баланс организации' : 'Баланс объекта' }}</span>
           <span class="summary-card__value" :class="objectBalance >= 0 ? 'pos' : 'neg'">
             {{ formatAmount(objectBalance) }} ₽
           </span>
@@ -75,7 +75,7 @@
     </div>
 
     <!-- Кнопки добавления -->
-    <div class="ops-actions">
+    <div v-if="!groupMode" class="ops-actions">
       <button class="crm-btn crm-btn--income" @click="openComingModal">
         <Icon name="mdi:plus" size="15" />
         Добавить приход
@@ -84,6 +84,10 @@
         <Icon name="mdi:hammer" size="15" />
         Добавить работу
       </button>
+    </div>
+    <div v-else class="ops-group-hint">
+      <Icon name="mdi:information-outline" size="14" />
+      Выберите объект, чтобы добавить приход или работу
     </div>
 
     <!-- Приходы -->
@@ -106,6 +110,7 @@
           <thead>
             <tr>
               <th>Дата</th>
+              <th v-if="groupMode">Объект</th>
               <th>Сумма</th>
               <th>Комментарий</th>
               <th>Действия</th>
@@ -114,6 +119,7 @@
           <tbody>
             <tr v-for="(c, idx) in sortByDateDesc(filteredComings)" :key="c.id" :class="{ 'tr--alt': idx % 2 === 1 }">
               <td class="td--date">{{ formatDate(c.operationDate) }}</td>
+              <td v-if="groupMode" class="td--object">{{ c.objectName || '—' }}</td>
               <td class="td--amount pos">+{{ formatAmount(c.amount) }} ₽</td>
               <td class="td--comment">{{ c.comment || '—' }}</td>
               <td class="td--actions">
@@ -150,6 +156,7 @@
           <thead>
             <tr>
               <th>Дата</th>
+              <th v-if="groupMode">Объект</th>
               <th>Сумма</th>
               <th>Статус</th>
               <th>Контрагент</th>
@@ -164,6 +171,7 @@
             <tr v-for="(w, idx) in sortByDateDesc(filteredWorks)" :key="w.id"
               :class="['ops-work-row', { 'tr--alt': idx % 2 === 1, 'ops-work-row--paid': w.paid }]">
               <td class="td--date">{{ formatDate(w.operationDate) }}</td>
+              <td v-if="groupMode" class="td--object">{{ w.objectName || '—' }}</td>
               <td class="td--amount">
                 <span :class="w.paid ? 'pos' : 'warn'">
                   {{ formatAmount(w.workerAmount || w.amount) }} ₽
@@ -434,7 +442,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useApi } from '~/composables/useApi'
 import { useNotifications } from '~/composables/useNotifications'
@@ -442,6 +450,7 @@ import { useNotifications } from '~/composables/useNotifications'
 const props = defineProps < {
   objectId: number
   operations: any[]
+  groupMode?: boolean
 } > ()
 
 const emit = defineEmits < {
@@ -641,7 +650,8 @@ function syncWorkAmount() { const n = parseNumber(localWorkValue.value); if (!is
 // ── Загрузка ─────────────────────────────────────────────────────────
 async function fetchOperations() {
   try {
-    const data = await api.get<any>(`/api/objects/${props.objectId}/operations`)
+    const options = props.groupMode ? { params: { view: 'all' } } : undefined
+    const data = await api.get<any>(`/api/objects/${props.objectId}/operations`, options)
     comings.value = (data.comings || []).map((op: any) => ({ ...op, amount: Number(op.amount) }))
     works.value = (data.works || []).map((op: any) => ({
       ...op,
@@ -658,6 +668,16 @@ async function fetchOperations() {
     console.error('[Операции] Ошибка загрузки:', e)
   }
 }
+
+// ── Синхронизация при переключении объекта / сводного режима ─────────
+watch(() => [props.groupMode, props.objectId], () => {
+  fetchOperations()
+})
+
+// Обновление из родителя (например, после привязки объекта к организации)
+watch(() => props.operations, () => {
+  fetchOperations()
+}, { deep: true })
 
 // ── Загрузка контрагентов ────────────────────────────────────────────
 async function fetchContractors() {
@@ -1111,6 +1131,14 @@ onMounted(async () => {
   flex-wrap: wrap;
 }
 
+.ops-group-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--crm-text-xs);
+  color: var(--crm-text-muted);
+}
+
 // ── Секция таблицы ───────────────────────────────────────────────────
 .ops-section {
   background: var(--crm-bg-surface);
@@ -1222,6 +1250,15 @@ onMounted(async () => {
   white-space: nowrap;
   color: var(--crm-text-muted);
   font-size: var(--crm-text-xs);
+}
+
+.td--object {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--crm-text-xs);
+  color: var(--crm-text-secondary);
 }
 
 .td--amount {

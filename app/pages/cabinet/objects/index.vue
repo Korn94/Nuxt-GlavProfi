@@ -145,6 +145,10 @@
                     <div class="object-item__name">{{ obj.name }}</div>
 
                     <div class="object-item__meta">
+                      <span v-if="obj.groupName">
+                        <Icon name="mdi:domain" size="12" />
+                        {{ obj.groupName }}
+                      </span>
                       <span v-if="obj.address">
                         <Icon name="mdi:map-marker-outline" size="12" />
                         {{ obj.address }}
@@ -153,7 +157,7 @@
                         <Icon name="mdi:account-hard-hat-outline" size="12" />
                         {{ obj.foreman.name }}
                       </span>
-                      <span v-if="!obj.address && !obj.foreman" class="meta-empty">Адрес не указан</span>
+                      <span v-if="!obj.address && !obj.foreman && !obj.groupName" class="meta-empty">Адрес не указан</span>
                     </div>
 
                     <div class="object-item__docs">

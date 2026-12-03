@@ -52,13 +52,17 @@
         </button>
       </div>
 
-      <div class="mat-actions">
+      <div v-if="!groupMode" class="mat-actions">
         <button class="crm-btn crm-btn--income" @click="openModal('incoming')">
           <Icon name="mdi:plus" size="15" /> Приход
         </button>
         <button class="crm-btn crm-btn--expense" @click="openModal('outgoing')">
           <Icon name="mdi:minus" size="15" /> Расход
         </button>
+      </div>
+      <div v-else class="mat-group-hint">
+        <Icon name="mdi:information-outline" size="14" />
+        Выберите объект, чтобы добавить материал
       </div>
     </div>
 
@@ -75,6 +79,7 @@
           <thead>
             <tr>
               <th>Дата</th>
+              <th v-if="groupMode">Объект</th>
               <th>Название</th>
               <th>Сумма</th>
               <th>Тип</th>
@@ -86,6 +91,7 @@
             <tr v-for="(m, idx) in filteredMaterials" :key="m.id"
               :class="['mat-row', `mat-row--${m.type}`, { 'tr--alt': idx % 2 === 1 }]">
               <td class="td--date">{{ formatDate(m.operationDate) }}</td>
+              <td v-if="groupMode" class="td--object">{{ m.objectName || '—' }}</td>
               <td class="td--name">{{ m.name }}</td>
               <td class="td--amount" :class="m.type === 'incoming' ? 'pos' : 'neg'">
                 {{ m.type === 'incoming' ? '+' : '−' }}{{ formatAmount(m.amount) }} ₽
@@ -181,6 +187,8 @@ import { useApi } from '~/composables/useApi'
 const props = defineProps<{
   materials: any[]
   objectId: number
+  groupMode?: boolean
+  groupId?: number | null
 }>()
 
 const emit = defineEmits<{
@@ -220,6 +228,11 @@ const localMaterials = ref<any[]>(props.materials.map(m => ({ ...m, amount: Numb
 watch(() => props.materials, list => {
   localMaterials.value = list.map(m => ({ ...m, amount: Number(m.amount) }))
 }, { deep: true })
+
+// При переключении объекта/сводного режима — перезагружаем данные
+watch(() => [props.groupMode, props.groupId, props.objectId], () => {
+  fetchMaterials()
+})
 
 // ── Computed ─────────────────────────────────────────────────────────
 const filteredMaterials = computed(() => {
@@ -265,7 +278,9 @@ function clearDateFilter() {
 // ── Загрузка ─────────────────────────────────────────────────────────
 async function fetchMaterials() {
   try {
-    const params: Record<string, any> = { objectId: props.objectId }
+    const params: Record<string, any> = props.groupMode && props.groupId
+      ? { groupId: props.groupId }
+      : { objectId: props.objectId }
     if (filterType.value) params.type = filterType.value
     if (startDate.value) params.startDate = startDate.value
     if (endDate.value) params.endDate = endDate.value
@@ -450,6 +465,14 @@ function resetForm() {
   gap: 8px;
 }
 
+.mat-group-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--crm-text-xs);
+  color: var(--crm-text-muted);
+}
+
 .filter-select,
 .filter-input {
   background: var(--crm-bg-elevated);
@@ -556,6 +579,15 @@ function resetForm() {
   color: var(--crm-text-muted);
   font-size: var(--crm-text-xs);
   white-space: nowrap;
+}
+
+.td--object {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--crm-text-xs);
+  color: var(--crm-text-secondary);
 }
 
 .td--name {
