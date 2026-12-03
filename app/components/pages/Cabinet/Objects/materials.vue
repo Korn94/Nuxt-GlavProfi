@@ -180,21 +180,20 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useApi } from '~/composables/useApi'
 
 const props = defineProps<{
-  materials: any[]
   objectId: number
   groupMode?: boolean
   groupId?: number | null
 }>()
 
+// Список материалов компонент ведёт сам: родителю нужен только сигнал
+// «данные изменились», чтобы пересчитать финансы объекта.
 const emit = defineEmits<{
-  add: [m: any]
-  update: [m: any]
-  delete: [id: number]
+  changed: []
 }>()
 
 const route = useRoute()
@@ -222,15 +221,15 @@ const currentMaterial = ref({
   operationDate: new Date().toISOString().split('T')[0],
 })
 
-// Локальный список — работаем с ним, не мутируем пропс
-const localMaterials = ref<any[]>(props.materials.map(m => ({ ...m, amount: Number(m.amount) })))
-
-watch(() => props.materials, list => {
-  localMaterials.value = list.map(m => ({ ...m, amount: Number(m.amount) }))
-}, { deep: true })
+// Локальный список — грузится при открытии вкладки и после изменений.
+const localMaterials = ref<any[]>([])
 
 // При переключении объекта/сводного режима — перезагружаем данные
 watch(() => [props.groupMode, props.groupId, props.objectId], () => {
+  fetchMaterials()
+})
+
+onMounted(() => {
   fetchMaterials()
 })
 
@@ -311,11 +310,11 @@ async function saveMaterial() {
       const updated = await api.put<any>(`/api/materials/${currentMaterial.value.id}`, currentMaterial.value)
       const idx = localMaterials.value.findIndex(m => m.id === updated.id)
       if (idx !== -1) localMaterials.value.splice(idx, 1, { ...updated, amount: Number(updated.amount) })
-      emit('update', updated)
+      emit('changed')
     } else {
       const created = await api.post<any>('/api/materials', currentMaterial.value)
       localMaterials.value.push({ ...created, amount: Number(created.amount) })
-      emit('add', created)
+      emit('changed')
     }
     closeModal()
   } catch (e) {
@@ -340,7 +339,7 @@ async function deleteMaterial(id: number) {
   try {
     await api.delete(`/api/materials/${id}`)
     localMaterials.value = localMaterials.value.filter(m => m.id !== id)
-    emit('delete', id)
+    emit('changed')
   } catch (e) {
     console.error('[Материалы] Ошибка удаления:', e)
   }

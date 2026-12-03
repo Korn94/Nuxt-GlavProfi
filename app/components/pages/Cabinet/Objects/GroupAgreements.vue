@@ -22,6 +22,7 @@
 
       <div v-show="!isCollapsed(obj.id)" class="group-agreement__body">
         <PagesCabinetObjectsAgreements
+          v-if="isLoaded(obj.id)"
           :object-id="obj.id"
           @changed="$emit('changed')"
         />
@@ -36,22 +37,41 @@ import { ref, watch } from 'vue'
 const props = defineProps<{ objects: any[] }>()
 defineEmits<{ changed: [] }>()
 
-const collapsed = ref<Set<number>>(new Set())
+// В сводном режиме по умолчанию всё свёрнуто: договорённости объекта грузятся
+// только при раскрытии (иначе на каждый объект организации уходил свой запрос).
+const expanded = ref<Set<number>>(new Set())
+// Раскрытые хотя бы раз объекты остаются смонтированными — повторно данные
+// не запрашиваются.
+const loaded = ref<Set<number>>(new Set())
 
 watch(
   () => props.objects.map(obj => obj.id).join(','),
-  () => { collapsed.value = new Set() }
+  () => {
+    // Убираем из состояния объекты, которых больше нет в организации.
+    // Уже раскрытые пользователем остаются раскрытыми, новые — свёрнуты.
+    const ids = new Set(props.objects.map(obj => obj.id))
+    expanded.value = new Set([...expanded.value].filter(id => ids.has(id)))
+  },
+  { immediate: true }
 )
 
 function isCollapsed(id: number) {
-  return collapsed.value.has(id)
+  return !expanded.value.has(id)
+}
+
+function isLoaded(id: number) {
+  return loaded.value.has(id)
 }
 
 function toggle(id: number) {
-  const next = new Set(collapsed.value)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
-  collapsed.value = next
+  const next = new Set(expanded.value)
+  if (next.has(id)) {
+    next.delete(id)
+  } else {
+    next.add(id)
+    loaded.value = new Set([...loaded.value, id])
+  }
+  expanded.value = next
 }
 </script>
 

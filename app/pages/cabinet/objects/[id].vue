@@ -17,8 +17,18 @@
 
     <div class="object-page__content">
 
+      <!-- Ошибка загрузки организации: не выдаём её за «объект не привязан» -->
+      <div v-if="groupError" class="load-error" role="alert">
+        <Icon name="mdi:alert-circle-outline" size="16" />
+        <span>Не удалось загрузить данные организации</span>
+        <button class="crm-btn crm-btn--ghost crm-btn--sm" type="button" @click="retryLoad">
+          <Icon name="mdi:refresh" size="14" /> Повторить
+        </button>
+      </div>
+
       <!-- Организация -->
       <PagesCabinetObjectsGroupCard
+        v-else
         :group="groupContext?.group || null"
         :objects-count="groupObjects.length"
         :can-edit="canEdit"
@@ -46,6 +56,15 @@
         :class="{ 'object-page__body--switching': isSwitching }"
         :aria-busy="isSwitching"
       >
+
+      <!-- Ошибка загрузки данных объекта (сеть/500) — страницу не покидаем -->
+      <div v-if="loadError" class="load-error" role="alert">
+        <Icon name="mdi:alert-circle-outline" size="16" />
+        <span>{{ loadError }}</span>
+        <button class="crm-btn crm-btn--ghost crm-btn--sm" type="button" @click="retryLoad">
+          <Icon name="mdi:refresh" size="14" /> Повторить
+        </button>
+      </div>
 
       <!-- Верхний ряд: инфо + баланс -->
       <div class="object-top">
@@ -220,8 +239,8 @@
               </strong>
             </div>
             <div class="budget-row">
-              <span>Остато по смете (Смета − приходы)</span>
-              <strong :class="remainingPayment <= 0 ? 'text-pos' : 'text-neg'">
+              <span>Остаток по смете (Смета − приходы)</span>
+              <strong :class="budgetMinusIncome <= 0 ? 'text-pos' : 'text-neg'">
                 {{ formatCurrency(budgetMinusIncome) }}
               </strong>
             </div>
@@ -248,35 +267,54 @@
         <PagesCabinetObjectsGroupAgreements
           v-if="isGroupView"
           :objects="groupObjects"
-          @changed="refreshObjectData"
+          @changed="handleTabChanged"
         />
         <PagesCabinetObjectsAgreements
           v-else
           :object-id="objectId"
-          @changed="refreshObjectData"
+          @changed="handleTabChanged"
         />
       </div>
 
       <!-- Вкладки -->
       <div class="tabs-card">
-        <div class="tabs-nav">
-          <button v-for="tab in tabs" :key="tab" :class="['tab-btn', { 'tab-btn--active': currentTab === tab }]"
-            @click="currentTab = tab">
-            {{ tab }}
+        <div class="tabs-nav" role="tablist" aria-label="Разделы объекта">
+          <button
+            v-for="tab in tabs"
+            :key="tab.key"
+            type="button"
+            role="tab"
+            :aria-selected="currentTab === tab.key"
+            :class="['tab-btn', { 'tab-btn--active': currentTab === tab.key }]"
+            @click="setTab(tab.key)"
+          >
+            {{ tab.label }}
           </button>
         </div>
 
         <div class="tabs-content">
-          <PagesCabinetObjectsOperations v-if="currentTab === 'Операции'" :object-id="objectId" :operations="operations"
+          <PagesCabinetObjectsOperations
+            v-if="currentTab === 'operations'"
+            :object-id="objectId"
             :group-mode="isGroupView"
-            @add-coming="handleComingAdded" @add-expense="handleExpenseAdded" @add-work="handleWorkAdded"
-            @delete-work="handleWorkDeleted" @update-coming="handleComingUpdated" @update-work="handleWorkUpdated" />
-          <PagesCabinetObjectsMaterials v-else-if="currentTab === 'Материалы'" :materials="materials"
-            :object-id="objectId" :group-mode="isGroupView" :group-id="groupContext?.group?.id || null"
-            @add="handleMaterialAdded" @update="handleMaterialUpdated" @delete="handleMaterialDeleted" />
-          <PagesCabinetObjectsDocuments v-else-if="currentTab === 'Документы'" :object="object" :object-id="objectId"
-            :is-admin="isAdmin" :mode="isGroupView ? 'group' : 'object'"
-            :documents="object.documentsByObject || []" @refresh="refreshObjectData" />
+            @changed="handleTabChanged"
+          />
+          <PagesCabinetObjectsMaterials
+            v-else-if="currentTab === 'materials'"
+            :object-id="objectId"
+            :group-mode="isGroupView"
+            :group-id="groupContext?.group?.id || null"
+            @changed="handleTabChanged"
+          />
+          <PagesCabinetObjectsDocuments
+            v-else-if="currentTab === 'documents'"
+            :object="object"
+            :object-id="objectId"
+            :is-admin="isAdmin"
+            :mode="isGroupView ? 'group' : 'object'"
+            :documents="object.documentsByObject || []"
+            @refresh="handleTabChanged"
+          />
         </div>
       </div>
 
@@ -286,7 +324,7 @@
 
     <!-- Модалка редактирования -->
     <PagesCabinetObjectsEditModal v-if="isAdmin" v-model="isEditModalOpen" :object="object" @updated="handleUpdated"
-      @completed="handleCompleted" @deleted="handleDeleted" />
+      @completed="handleCompleted" />
 
     <!-- Организация: создание/редактирование -->
     <PagesCabinetObjectsGroupEditModal
@@ -326,21 +364,31 @@ import { usePermissions } from '~/composables/usePermissions'
 // ── Мета ─────────────────────────────────────────────────────────────
 definePageMeta({
   layout: 'cabinet',
-  middleware: ['auth', 'role'],
-  // allowedRoles: ['admin'] 
+  middleware: [
+    'auth',
+    'role',
+    // Права и ID проверяем ДО монтирования страницы: иначе дочерние вкладки
+    // успевают уйти в API и получить 403/400 ещё до редиректа.
+    (to) => {
+      const permissions = usePermissions()
+      if (!permissions.can('objects', 'view')) return navigateTo('/access-denied')
+
+      const id = Number(to.params.id)
+      if (!Number.isInteger(id) || id <= 0) return navigateTo('/cabinet/objects')
+    }
+  ]
 })
 
 // ── Route ─────────────────────────────────────────────────────────────
 const route = useRoute()
 const router = useRouter()
 const api = useApi()
-const { can } = usePermissions()
+const { can, hasRole } = usePermissions()
 const objectId = computed(() => Number(route.params.id))
 
-if (isNaN(Number(route.params.id))) {
-  router.push('/cabinet/objects')
-  throw new Error('Неверный ID объекта')
-}
+// Сводный режим запрашивается ссылкой (?view=all) — ещё до загрузки данных.
+// Нужен, чтобы в этом режиме /full?view=all был единственным запросом.
+const wantsAll = computed(() => route.query.view === 'all')
 
 // ── Состояние ────────────────────────────────────────────────────────
 const object = ref < any > ({
@@ -351,13 +399,42 @@ const object = ref < any > ({
   source: null, comment: null, budget: [], invoices: []
 })
 
-const materials = ref < any[] > ([])
-const operations = ref < any[] > ([])
-const currentTab = ref('Операции')
-const tabs = ['Операции', 'Материалы', 'Документы']
-const isAdmin = ref(false)
+const currentTab = ref<TabKey>('operations')
 const isEditModalOpen = ref(false)
 const isSwitching = ref(false)
+
+// Ошибки загрузки: не подменяем их «пустыми» данными и показываем баннер с повтором.
+const loadError = ref('')
+const groupError = ref(false)
+
+// ── Вкладки объекта (активная вкладка хранится в URL: ?tab=materials) ─
+const allTabs = [
+  { key: 'operations', label: 'Операции' },
+  { key: 'materials', label: 'Материалы' },
+  { key: 'documents', label: 'Документы' }
+] as const
+
+type TabKey = typeof allTabs[number]['key']
+
+const canViewMaterials = computed(() => can('materials', 'view'))
+// «Материалы» доступны только при праве materials.view — иначе не показываем
+// вкладку, чтобы не ловить 403 и тосты от /api/materials.
+const tabs = computed(() => allTabs.filter(tab => tab.key !== 'materials' || canViewMaterials.value))
+
+function setTab(key: TabKey) {
+  currentTab.value = key
+  const query: Record<string, any> = { ...route.query }
+  if (key === 'operations') delete query.tab
+  else query.tab = key
+  router.replace({ query })
+}
+
+// Восстанавливаем вкладку из URL (F5, «назад», прямые ссылки).
+function initTabFromQuery() {
+  const raw = route.query.tab
+  const key = typeof raw === 'string' ? raw : ''
+  currentTab.value = tabs.value.some(tab => tab.key === key) ? key as TabKey : 'operations'
+}
 
 // ── Организация ───────────────────────────────────────────────────────
 const groupContext = ref<any>(null)
@@ -368,6 +445,8 @@ const groupAttachMode = ref<'organization' | 'objects'>('objects')
 
 const canEdit = computed(() => can('objects', 'edit'))
 const canCreate = computed(() => can('objects', 'create'))
+// Роль берём из стора (её уже загрузил auth-мидлварь) — без лишнего /api/me.
+const isAdmin = computed(() => hasRole('admin'))
 const groupObjects = computed<any[]>(() => groupContext.value?.objects || [])
 const currentGroupObject = computed<any | null>(() =>
   groupObjects.value.find((obj: any) => Number(obj.id) === objectId.value) || null
@@ -407,7 +486,7 @@ const groupStatusCounts = computed(() => {
 const statusText = computed(() => {
   const map: Record<string, string> = {
     active: 'Активный', completed: 'Завершён',
-    waiting: 'Ожидание', canceled: 'Отклонён'
+    waiting: 'Ожидание', canceled: 'Отменён'
   }
   return map[currentStatus.value] || '—'
 })
@@ -449,23 +528,32 @@ const formatCurrency = (v: any) =>
 // не должен перезаписывать данные нового объекта.
 let loadToken = 0
 
+/** Контекст организации: нужен для карточки организации и вкладок объектов. */
 async function fetchGroupContext(token: number) {
   try {
     const data = await api.get<any>(`/api/objects/${objectId.value}/group`)
     if (token !== loadToken) return
     groupContext.value = data
+    groupError.value = false
   } catch (e) {
     if (token !== loadToken) return
     console.error('[Объект] Ошибка загрузки организации:', e)
-    groupContext.value = null
+    // Не подменяем ошибку состоянием «объект не привязан к организации».
+    groupError.value = true
   }
 }
 
+/**
+ * Данные объекта + финансы.
+ * В сводном режиме сервер отдаёт ещё и контекст организации
+ * (group / groupObjects / totals) — отдельный запрос /group тогда не нужен.
+ */
 async function fetchFullObject(token: number) {
   try {
-    const options = isGroupView.value ? { params: { view: 'all' } } : undefined
+    const options = wantsAll.value ? { params: { view: 'all' } } : undefined
     const data = await api.get<any>(`/api/objects/${objectId.value}/full`, options)
     if (token !== loadToken) return
+
     object.value = {
       ...data,
       finances: {
@@ -474,51 +562,57 @@ async function fetchFullObject(token: number) {
         totalBalance: Number(data.finances?.totalBalance) || 0,
       }
     }
-  } catch (e) {
+    loadError.value = ''
+
+    if (data.scope === 'group') {
+      groupContext.value = {
+        currentObjectId: objectId.value,
+        group: data.group,
+        objects: data.groupObjects || [],
+        totals: data.totals || null,
+      }
+      groupError.value = false
+    } else if (wantsAll.value) {
+      // ?view=all у объекта без организации — сервер отдаёт данные объекта.
+      groupContext.value = { currentObjectId: objectId.value, group: null, objects: [], totals: null }
+      groupError.value = false
+    }
+  } catch (e: any) {
     if (token !== loadToken) return
     console.error('[Объект] Ошибка загрузки:', e)
-    router.push('/cabinet/objects')
-  }
-}
 
-async function fetchMaterials(token: number) {
-  try {
-    const params = isGroupView.value && groupContext.value?.group?.id
-      ? { groupId: groupContext.value.group.id }
-      : { objectId: objectId.value }
-    const data = await api.get<any[]>('/api/materials', { params })
-    if (token !== loadToken) return
-    materials.value = (data || []).map(m => ({ ...m, amount: Number(m.amount || 0) }))
-  } catch (e) {
-    if (token !== loadToken) return
-    console.error('[Объект] Ошибка загрузки материалов:', e)
-  }
-}
-
-async function fetchOperations(token: number) {
-  try {
-    const options = isGroupView.value ? { params: { view: 'all' } } : undefined
-    const data = await api.get<any>(`/api/objects/${objectId.value}/operations`, options)
-    if (token !== loadToken) return
-    operations.value = [
-      ...(data.comings || []).map((op: any) => ({ ...op, type: 'coming', amount: Number(op.amount) })),
-      ...(data.works || []).map((op: any) => ({ ...op, type: 'work', amount: Number(op.amount) })),
-    ]
-  } catch (e) {
-    if (token !== loadToken) return
-    console.error('[Объект] Ошибка загрузки операций:', e)
+    const status = e?.statusCode ?? e?.status ?? e?.response?.status
+    if (status === 404) {
+      // Объекта нет — уводим в список. Остальные ошибки не «выкидывают» со страницы.
+      router.push('/cabinet/objects')
+      return
+    }
+    loadError.value = 'Не удалось загрузить данные объекта'
   }
 }
 
 async function refreshObjectData() {
   const token = ++loadToken
-  await fetchGroupContext(token)
-  if (token !== loadToken) return
-  await Promise.all([
-    fetchFullObject(token),
-    fetchMaterials(token),
-    fetchOperations(token)
-  ])
+  if (wantsAll.value) {
+    // Сводный режим: /full?view=all уже содержит контекст организации.
+    await fetchFullObject(token)
+    return
+  }
+  await Promise.all([fetchGroupContext(token), fetchFullObject(token)])
+}
+
+/**
+ * Пересчёт только финансов объекта (после операций, материалов, документов
+ * и договорённостей). Содержимое вкладок обновляет сам компонент вкладки.
+ */
+async function refreshFinances() {
+  const token = ++loadToken
+  await fetchFullObject(token)
+}
+
+/** Повтор загрузки после ошибки. */
+function retryLoad() {
+  refreshObjectData()
 }
 
 // ── Обработчики ──────────────────────────────────────────────────────
@@ -526,11 +620,16 @@ function handleUpdated(u: any) {
   object.value = { ...object.value, ...u }
   refreshObjectData()
 }
+
 function handleCompleted(u: any) {
   object.value = { ...object.value, ...u }
   refreshObjectData()
 }
-function handleDeleted() { }
+
+/** Изменения в операциях/материалах/документах меняют только финансы объекта. */
+function handleTabChanged() {
+  refreshFinances()
+}
 
 // ── Организация: обработчики ─────────────────────────────────────────
 function openGroupEdit() {
@@ -576,46 +675,18 @@ async function detachCurrentObject() {
     alert(e?.data?.message || 'Не удалось отвязать объект')
   }
 }
-function handleMaterialAdded(m: any) { materials.value.push({ ...m, amount: Number(m.amount) }) }
-function handleMaterialUpdated(m: any) {
-  const idx = materials.value.findIndex(x => x.id === m.id)
-  if (idx !== -1) materials.value.splice(idx, 1, { ...m, amount: Number(m.amount) })
-}
-function handleMaterialDeleted(id: number) {
-  materials.value = materials.value.filter(m => m.id !== id)
-}
-
-function handleComingAdded(c: any) { operations.value.push({ ...c, type: 'coming', amount: Number(c.amount) }); refreshObjectData() }
-function handleExpenseAdded(e: any) { operations.value.push({ ...e, type: 'expense', amount: Number(e.amount) }); refreshObjectData() }
-function handleWorkAdded(w: any) { operations.value.push({ ...w, type: 'work', amount: Number(w.amount) }); refreshObjectData() }
-function handleComingUpdated(c: any) {
-  const idx = operations.value.findIndex(o => o.id === c.id && o.type === 'coming')
-  if (idx !== -1) operations.value.splice(idx, 1, { ...c, type: 'coming', amount: Number(c.amount) })
-  refreshObjectData()
-}
-function handleWorkUpdated(w: any) {
-  const idx = operations.value.findIndex(o => o.id === w.id && o.type === 'work')
-  if (idx !== -1) operations.value.splice(idx, 1, { ...w, type: 'work', amount: Number(w.workerAmount || w.amount) })
-  refreshObjectData()
-}
-function handleWorkDeleted(id: number) {
-  operations.value = operations.value.filter(o => o.id !== id)
-  refreshObjectData()
-}
 
 // ── Lifecycle ─────────────────────────────────────────────────────────
-onMounted(async () => {
-  // 🔒 При прямом заходе по ссылке без права чтения объектов — доступ запрещён
-  if (!can('objects', 'view')) {
-    await router.push('/access-denied')
-    return
-  }
-  try {
-    const me = await api.get<any>('/api/me')
-    isAdmin.value = me?.user?.role === 'admin'
-  } catch { isAdmin.value = false }
-  await refreshObjectData()
+// Вкладку из URL восстанавливаем до первого рендера (F5, «назад», прямые ссылки).
+initTabFromQuery()
+
+onMounted(() => {
+  refreshObjectData()
 })
+
+// Переключение вкладок кнопками обновляет query — синхронизируем состояние
+// при навигации «назад/вперёд» и при прямом заходе по ссылке.
+watch(() => route.query.tab, initTabFromQuery)
 
 // При переключении вкладки объекта / сводного режима — перезагружаем данные.
 // Страница при этом не пересоздаётся (см. page-key в layouts/cabinet.vue),
@@ -666,6 +737,28 @@ useHead(() => ({
       opacity: .6;
       pointer-events: none;
     }
+  }
+}
+
+// ── Баннер ошибки загрузки ───────────────────────────────────────────
+.load-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--crm-radius-md);
+  background: var(--crm-danger-dim);
+  border: 1px solid rgba(242, 95, 92, .3);
+  color: var(--crm-danger);
+  font-size: var(--crm-text-sm);
+
+  span {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .crm-btn {
+    flex-shrink: 0;
   }
 }
 

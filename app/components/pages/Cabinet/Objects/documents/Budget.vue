@@ -141,13 +141,21 @@ const props = defineProps < {
   objectId: number
   isAdmin: boolean
   objectIncome: number
+  // В сводном режиме смета уже пришла в /full?view=all — свой запрос не нужен.
+  preloaded?: any[] | null
 } > ()
 
+const emit = defineEmits < { refresh: [] } > ()
+
 const api = useApi()
-const items = ref < any[] > ([])
+const items = ref < any[] > (normalizeItems(props.preloaded))
 const isModalOpen = ref(false)
 const editingItem = ref < any > (null)
 const form = ref({ name: '', amount: '', comment: '', workProgress: 'queued', actStatus: 'none' })
+
+function normalizeItems(list: any[] | null | undefined) {
+  return (list || []).map(i => ({ ...i, amount: parseFloat(i.amount) || 0 }))
+}
 
 const workProgressText: Record<string, string> = {
   queued: 'На очереди', in_progress: 'В работе', completed: 'Выполнено', cancelled: 'Отменено'
@@ -205,6 +213,7 @@ async function save() {
       items.value.push(created)
     }
     isModalOpen.value = false
+    emit('refresh')
   } catch (e) { console.error('[Смета] Ошибка сохранения:', e) }
 }
 
@@ -216,6 +225,7 @@ async function deleteItem(id: number) {
   try {
     await api.delete(`/api/objects/budget/${id}`)
     items.value = items.value.filter(i => i.id !== id)
+    emit('refresh')
   } catch (e) { console.error('[Смета] Ошибка удаления:', e) }
 }
 
@@ -224,10 +234,15 @@ watch(() => props.objectId, () => {
   items.value = []
   isModalOpen.value = false
   editingItem.value = null
-  loadBudget()
+  if (!props.preloaded) loadBudget()
 })
 
-loadBudget()
+// Сводный режим: смета приходит из родителя — синхронизируем при обновлении.
+watch(() => props.preloaded, list => {
+  if (list) items.value = normalizeItems(list)
+})
+
+if (!props.preloaded) loadBudget()
 </script>
 
 <style lang="scss" scoped>

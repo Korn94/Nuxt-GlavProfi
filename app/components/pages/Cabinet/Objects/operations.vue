@@ -9,11 +9,11 @@
           <Icon name="mdi:scale-balance" size="18" />
         </div>
         <div class="summary-card__info">
-          <span class="summary-card__label">{{ groupMode ? 'Баланс организации' : 'Баланс объекта' }}</span>
+          <span class="summary-card__label">{{ groupMode ? 'Баланс по операциям · организация' : 'Баланс по операциям' }}</span>
           <span class="summary-card__value" :class="objectBalance >= 0 ? 'pos' : 'neg'">
             {{ formatAmount(objectBalance) }} ₽
           </span>
-          <span class="summary-card__sub">Приходы − выплаченные работы</span>
+          <span class="summary-card__sub">Приходы − оплаченные и принятые работы</span>
         </div>
       </div>
 
@@ -446,25 +446,23 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useApi } from '~/composables/useApi'
 import { useNotifications } from '~/composables/useNotifications'
+import { usePermissions } from '~/composables/usePermissions'
 
 const props = defineProps < {
   objectId: number
-  operations: any[]
   groupMode?: boolean
 } > ()
 
+// Список операций компонент ведёт сам: родителю нужен только сигнал
+// «данные изменились», чтобы пересчитать финансы объекта.
 const emit = defineEmits < {
-  'add-coming': [op: any]
-  'add-expense': [op: any]
-  'add-work': [op: any]
-  'delete-work': [id: number]
-  'update-coming': [op: any]
-  'update-work': [op: any]
+  changed: []
 } > ()
 
 const route = useRoute()
 const api = useApi()
 const notifications = useNotifications()
+const { can } = usePermissions()
 
 // ── Данные ───────────────────────────────────────────────────────────
 const comings = ref < any[] > ([])
@@ -680,13 +678,11 @@ watch(() => [props.groupMode, props.objectId], () => {
   fetchOperations()
 })
 
-// Обновление из родителя (например, после привязки объекта к организации)
-watch(() => props.operations, () => {
-  fetchOperations()
-}, { deep: true })
-
 // ── Загрузка контрагентов ────────────────────────────────────────────
 async function fetchContractors() {
+  // Справочники контрагентов нужны только для выбора в формах:
+  // без права contractors.view их не запрашиваем (иначе 403 и тост).
+  if (!can('contractors', 'view')) return
   try {
     // ✅ Исправлено: singular ключи для API
     const [mastersResponse, workersResponse] = await Promise.all([
@@ -708,6 +704,7 @@ async function fetchContractors() {
 }
 
 async function fetchForemans() {
+  if (!can('contractors', 'view')) return
   try {
     // ✅ Исправлено: singular ключ
     const response = await api.get<any>('/api/contractors/foreman')
@@ -780,7 +777,7 @@ async function saveEditComing() {
     const updated = await api.put<any>(`/api/comings/${editComing.value.id}`, payload)
     const idx = comings.value.findIndex(x => x.id === editComing.value.id)
     if (idx !== -1) comings.value.splice(idx, 1, { ...updated, amount: Number(updated.amount) })
-    emit('update-coming', { ...updated, amount: Number(updated.amount) })
+    emit('changed')
     closeModals()
   } catch (e) {
     console.error('[Операции] Ошибка редактирования прихода:', e)
@@ -842,7 +839,7 @@ async function saveEditWork() {
         contractorType: updated.contractorType || editSelectedCategory.value,
       })
     }
-    emit('update-work', { ...updated, workerAmount: Number(updated.workerAmount || 0) })
+    emit('changed')
     closeModals()
   } catch (e) {
     console.error('[Операции] Ошибка редактирования работы:', e)
@@ -859,7 +856,7 @@ async function addComing() {
   loadingComing.value = true
   try {
     const created = await api.post<any>('/api/comings', { ...newComing.value, objectId: props.objectId })
-    emit('add-coming', created)
+    emit('changed')
     comings.value.push({ ...created, amount: Number(created.amount) })
     closeModals()
   } catch (e) {
@@ -921,7 +918,7 @@ async function addWork() {
       operationDate: result.operationDate || new Date().toISOString(),
     }
 
-    emit('add-work', workItem)
+    emit('changed')
     works.value.push(workItem)
     closeModals()
   } catch (e) {
@@ -937,6 +934,7 @@ async function payWork(id: number) {
     const result = await api.post<any>(`/api/works/pay-work/${id}`)
     const w = works.value.find(x => x.id === id)
     if (w) { w.paid = true; w.paymentDate = result.paymentDate }
+    emit('changed')
     notifications.success('Работа оплачена')
   } catch (e: any) {
     console.error('[Операции] Ошибка оплаты:', e)
@@ -949,6 +947,7 @@ async function acceptWork(id: number) {
     await api.post(`/api/works/accept/${id}`)
     const w = works.value.find(x => x.id === id)
     if (w) { w.acceptedByClient = true; w.rejectionComment = null }
+    emit('changed')
     notifications.success('Работа принята')
   } catch (e: any) {
     console.error('[Операции] Ошибка принятия:', e)
@@ -963,6 +962,7 @@ async function rejectWork(id: number) {
     const res = await api.post<{ rejectedReason: string }>(`/api/works/reject/${id}`, { reason })
     const w = works.value.find(x => x.id === id)
     if (w) { w.rejectionComment = res?.rejectedReason ?? reason; w.acceptedByClient = false }
+    emit('changed')
     notifications.success('Работа отклонена')
   } catch (e: any) {
     console.error('[Операции] Ошибка отклонения:', e)
@@ -978,7 +978,7 @@ async function deleteWork(id: number, isPaid: boolean) {
   try {
     await api.delete(`/api/works/${id}`)
     works.value = works.value.filter(w => w.id !== id)
-    emit('delete-work', id)
+    emit('changed')
     notifications.success('Работа удалена')
   } catch (e: any) {
     console.error('[Операции] Ошибка удаления:', e)

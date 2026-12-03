@@ -38,6 +38,8 @@
               :object-id="doc.object.id"
               :is-admin="isAdmin"
               :object-income="doc.object.finance?.totalIncome || 0"
+              :preloaded="doc.budget"
+              @refresh="$emit('refresh')"
             />
 
             <PagesCabinetObjectsDocumentsActs
@@ -74,6 +76,7 @@
         :object-id="objectId"
         :is-admin="isAdmin"
         :object-income="object.finances?.totalIncome || 0"
+        @refresh="$emit('refresh')"
       />
 
       <PagesCabinetObjectsDocumentsActs
