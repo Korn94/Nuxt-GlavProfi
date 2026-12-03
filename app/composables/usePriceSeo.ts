@@ -27,7 +27,9 @@ import { usePriceDataStore } from 'stores/price'
 import type { PricePage } from 'stores/price/types'
 import { organizationId } from '~/utils/organizationSchema'
 import { getPricesHeroContent } from '~/components/pages/public/prices/data/pricesContent'
+import { getPricesFaqContent } from '~/components/pages/public/prices/data/pricesFaq'
 import { isStandalonePricedPosition } from 'shared/utils/priceFormat'
+import { htmlToPlainText } from 'shared/utils/htmlText'
 import { maxPriceTreeUpdatedAt, toTimestamp } from 'shared/utils/priceDates'
 
 /**
@@ -185,6 +187,23 @@ export function usePriceSeo(
     if (!accent) return currentPage.value?.title ?? 'Ремонтные работы'
     return accent.charAt(0).toUpperCase() + accent.slice(1)
   })
+
+  /**
+   * ❓ FAQ раздела — тот же объект, что рендерит `FAQBlock` на странице.
+   *
+   * ⚠️ Тексты НЕ дублируются здесь и не собираются отдельно: источник —
+   * `prices/data/pricesFaq.ts`, общий для страницы и JSON-LD. Иначе рано или
+   * поздно видимый ответ и `acceptedAnswer.text` разойдутся (и поисковик
+   * получит два разных ответа на один вопрос), а правка текста в одном месте
+   * оставит устаревшую копию в другом.
+   *
+   * 💰 `priceCategories` — дерево `price_items` из БД (Pinia). Ответы FAQ
+   * подставляют цены по `id` работы, поэтому при правке цены в CRM меняются
+   * и таблица прайса, и цифры в вопросах.
+   */
+  const faqContent = computed(() =>
+    getPricesFaqContent(slug.value, priceCategories.value),
+  )
 
   // ========================================
   // 🕸️ ГЕНЕРАЦИЯ JSON-LD (Schema.org)
@@ -348,6 +367,36 @@ export function usePriceSeo(
           position: index + 1,
           name: category.name,
           url: `${url}#category-${category.id}`,
+        })),
+      })
+    }
+
+    /**
+     * ❓ Вопросы и ответы — ровно те, что видны в блоке FAQ под прайсом.
+     *
+     * `@id` с якорем `#faq` — как в `useWorkTypeSeo`: узел принадлежит
+     * странице, а не глобальному графу сайта. Узел добавляется только при
+     * непустом списке: `mainEntity: []` — невалидный FAQPage.
+     *
+     * ⚠️ `text` очищается до plain text: в ответах `pricesFaq.ts` допустимы
+     * ссылки (`<a>`) и `<strong>` — они нужны видимому блоку, но в
+     * `acceptedAnswer.text` должны попасть только символы. `htmlToPlainText`
+     * удаляет теги, сохраняя текст ссылки, поэтому видимый ответ и машинный
+     * не расходятся по смыслу.
+     */
+    const faqItems = faqContent.value.items
+
+    if (faqItems.length > 0) {
+      graph.push({
+        '@type': 'FAQPage',
+        '@id': `${url}#faq`,
+        mainEntity: faqItems.map(item => ({
+          '@type': 'Question',
+          name: item.question,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: htmlToPlainText(item.answer),
+          },
         })),
       })
     }

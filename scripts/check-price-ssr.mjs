@@ -31,6 +31,10 @@
  *     /sitemap.xml. До правки эту дату считали три независимые реализации
  *     (бейдж «Обновлено», JSON-LD, sitemap) и значения расходились — проверка
  *     ловит повторное расхождение.
+ * 11. FAQ блока под прайсом: `FAQPage` есть, количество вопросов в JSON-LD
+ *     совпадает с видимым блоком, а `acceptedAnswer.text` — plain text без
+ *     HTML-тегов. Видимые ответы рендерятся через `v-html` (там допустимы
+ *     ссылки на соседние прайсы), но в Schema.org теги попадать не должны.
  *
  * ⚠️ Оговорка про кэши (проверка 10): sitemap кэшируется на час
  * (`sitemap.cacheMaxAgeSeconds` в nuxt.config.ts), а его источник URL — на
@@ -467,6 +471,37 @@ async function checkSlug(slug, sitemap) {
     const selfLinks = urls.slice(0, -1).filter(url => pathOf(url) === pagePath)
     if (selfLinks.length > 0) {
       problems.push(`BreadcrumbList: ${selfLinks.length} промежуточных уровней ведут на саму страницу`)
+    }
+  }
+
+  // ── FAQ блока под прайсом ──
+  // Видимые ответы рендерятся через v-html (в них допустимы ссылки на соседние
+  // прайсы), а в JSON-LD уходит plain text. Проверяем, что количество вопросов
+  // совпадает и что разметка не утекла в acceptedAnswer.text.
+  const faqPages = parsed.flatMap(node => findNodesByType(node, 'FAQPage'))
+  const visibleQuestions = (html.match(/id="prices-faq-question-\d+"/g) || []).length
+
+  if (faqPages.length === 0) {
+    problems.push('в JSON-LD нет FAQPage — блок вопросов не попал в разметку')
+  } else {
+    const questions = Array.isArray(faqPages[0].mainEntity) ? faqPages[0].mainEntity : []
+
+    if (questions.length === 0) {
+      problems.push('FAQPage.mainEntity пуст — невалидный FAQPage')
+    }
+    if (visibleQuestions > 0 && questions.length !== visibleQuestions) {
+      problems.push(
+        `вопросов в JSON-LD ${questions.length}, а в блоке FAQ ${visibleQuestions}`,
+      )
+    }
+
+    const answersWithTags = questions.filter(question =>
+      /<\/?[a-z][^>]*>/i.test(String(question?.acceptedAnswer?.text ?? '')),
+    )
+    if (answersWithTags.length > 0) {
+      problems.push(
+        `в FAQPage ${answersWithTags.length} ответов с HTML-тегами — нужен plain text`,
+      )
     }
   }
 

@@ -288,6 +288,15 @@ export function usePriceStores() {
     }
   })
 
+  /**
+   * Дерево прайса текущего раздела — для подстановки цен в FAQ страницы.
+   *
+   * ⚠️ Отдаём именно `dataStore.works`, а не копию: ответы FAQ читают цены
+   * по `price_items.id` (см. prices/data/pricesFaq.ts) и должны обновляться
+   * вместе с таблицей прайса при правках в CRM.
+   */
+  const priceCategories = computed(() => dataStore.works)
+
   return {
     pricePayload,
     priceError,
@@ -295,5 +304,6 @@ export function usePriceStores() {
     pagesData,
     pagesError,
     currentSlug,
+    priceCategories,
   }
 }

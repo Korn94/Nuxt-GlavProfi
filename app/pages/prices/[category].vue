@@ -10,6 +10,30 @@
       :categories="categories"
       :active-category="currentSlug"
     />
+
+    <!--
+      ❓ FAQ (тёмная секция).
+
+      ⚠️ Данные — `getPricesFaqContent` из data/pricesFaq.ts, ТОТ ЖЕ массив
+      уходит в JSON-LD (usePriceSeo → FAQPage). Править тексты можно только
+      в pricesFaq.ts: иначе видимый ответ и `acceptedAnswer.text` разойдутся,
+      и поисковик получит на странице два разных ответа на один вопрос.
+      В ответах допустимы ссылки на соседние прайсы — в JSON-LD они очищаются
+      до plain text, поэтому ссылка остаётся кликабельной только здесь.
+
+      Стоит между прайсом и финальным CTA: вопрос «сколько стоит и что входит
+      в цену» возникает сразу после просмотра цен, а CTA остаётся последним
+      действием на странице (как на главной и на страницах видов работ).
+    -->
+    <PagesPublicRemontPomescheniyUiFAQBlock
+      :title="faq.title"
+      :subtitle="faq.subtitle"
+      :items="faq.items"
+      :footer-note="faq.footerNote"
+      id-prefix="prices-faq"
+      theme="dark"
+    />
+
     <UiWidgetsOffer
       title="Делимся своими оптовыми скидками на материал"
       description="Наши клиенты получают лучшие цены на строительные материалы для своего объекта. Так же помогаем в организации закупок и логистики"
@@ -22,6 +46,7 @@
 import { computed } from 'vue'
 import { usePriceStores } from '~/composables/usePriceStores'
 import { usePriceSeo } from '~/composables/usePriceSeo'
+import { getPricesFaqContent } from '~/components/pages/public/prices/data/pricesFaq'
 
 /**
  * 🔎 Несуществующий раздел отдаёт 404, а не 200 с fallback-заголовком.
@@ -33,7 +58,7 @@ definePageMeta({
   middleware: 'price-page-exists',
 })
 
-const { pagesData, currentSlug } = usePriceStores()
+const { pagesData, currentSlug, priceCategories } = usePriceStores()
 
 /**
  * `updatedAt` страницы отдаём в дочерний компонент: бейдж «Обновлено» считает
@@ -48,6 +73,21 @@ const categories = computed(() =>
     updatedAt: page.updatedAt,
   })),
 )
+
+/**
+ * Тексты FAQ текущего раздела (H2, подзаголовок, вопросы, сноска).
+ *
+ * `currentSlug` — computed из стора, поэтому при клиентском переходе
+ * /prices/plumbing → /prices/electricity блок перерисуется вместе со страницей.
+ *
+ * 💰 Цены работ в ответах берутся из `priceCategories` — того же дерева
+ * `price_items` из БД, что рендерит таблица прайса. Привязка идёт по `id`
+ * работы (см. pricesFaq.ts): названия можно переписывать, цена не сломается.
+ *
+ * Для slug'а, которого нет в словаре (новый раздел завели в CRM), геттер вернёт
+ * общий набор вопросов — блок не останется пустым.
+ */
+const faq = computed(() => getPricesFaqContent(currentSlug.value, priceCategories.value))
 
 /**
  * ⚠️ Средний уровень «Цены» убран намеренно.
@@ -81,6 +121,20 @@ usePriceSeo(currentSlug, pagesData)
 
   @media (max-width: 840px) {
     margin: 1.5em 5px 0;
+  }
+
+  /*
+    🎨 Тёмная секция FAQ — во всю ширину экрана.
+
+    `.wrap` держит боковые поля 5px (страховка от горизонтального скролла),
+    но тёмной полосе они не нужны: по краям остались бы белые полоски, и
+    секция читалась бы как «карточка с обрезанным фоном». Отрицательные поля
+    компенсируют отступ родителя ровно до края viewport. Горизонтальный скролл
+    не появляется: глобальный ресет (`* { margin: 0 }`) и `body` без padding,
+    поэтому ширина секции = 100vw, а не больше.
+  */
+  :deep(.faq-block) {
+    margin-inline: -5px;
   }
 }
 </style>

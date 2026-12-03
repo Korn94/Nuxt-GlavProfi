@@ -172,6 +172,18 @@ export function getPremisesPriceFrom(slug: PremisesCatalogSlug): number {
 }
 
 /**
+ * Готовая подпись примера стоимости («за 100 м² ~1.1–1.6 млн ₽»).
+ *
+ * Нужна FAQ прайса: ответ про ремонт офиса ссылается на тот же пример, что и
+ * карточка типа помещения. Если менять `priceFrom` / `priceExample` — пример
+ * в FAQ обновится сам и не разойдётся с каталогом.
+ */
+export function getPremisesPriceExample(slug: PremisesCatalogSlug): string {
+  const item = PREMISES_CATALOG.find((candidate) => candidate.slug === slug)
+  return item?.priceExample ?? ''
+}
+
+/**
  * Абсолютный URL картинки карточки.
  * Нужен блокам на вложенных маршрутах: «main/...» там разрешился бы
  * в `/remont-pomescheniy/main/...`.
