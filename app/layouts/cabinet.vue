@@ -16,9 +16,9 @@
     <LayoutCabinetImpersonationBanner />
     <LayoutCabinetHeader />
     <main>
-      <NuxtPage v-slot="{ Component }">
+      <NuxtPage :page-key="pageKey" v-slot="{ Component }">
         <Transition name="page" mode="out-in" appear>
-          <Component :is="Component" :key="$route.fullPath" />
+          <Component :is="Component" :key="pageKey" />
         </Transition>
       </NuxtPage>
     </main>
@@ -26,11 +26,27 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, watch, ref } from 'vue'
+import { computed, onMounted, onUnmounted, watch, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import { useUserStatusNotifications } from '~/composables/notifications/useUserStatus'
 import { useThemeStore } from 'stores/settings/theme'
 import { useAuthCookie } from '~/composables/useAuthCookie'
+
+const route = useRoute()
+
+/**
+ * Ключ пересоздания страницы.
+ *
+ * Для карточки объекта (/cabinet/objects/:id) ключ не зависит от ID и query:
+ * при переключении объекта компонент страницы переиспользуется, поэтому
+ * шапка, карточка организации и вкладки объектов не размонтируются и не мигают.
+ * Для всех остальных страниц поведение прежнее — ключ равен route.fullPath.
+ */
+const pageKey = computed(() => {
+  const recordPath = route.matched[route.matched.length - 1]?.path
+  return recordPath === '/cabinet/objects/:id' ? recordPath : route.fullPath
+})
 
 // ✅ Трекинг активности/AFK больше не живёт в layout кабинета: он глобальный
 // и монтируется один раз в app/app.vue. Иначе авторизованный пользователь на

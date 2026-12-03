@@ -142,7 +142,7 @@ function statusText(status: string) {
     background: var(--crm-text-disabled);
 
     &--active {
-      background: var(--crm-accent);
+      background: var(--crm-success);
     }
 
     &--waiting {
@@ -150,7 +150,7 @@ function statusText(status: string) {
     }
 
     &--completed {
-      background: var(--crm-success);
+      background: var(--crm-text-muted);
     }
 
     &--canceled {

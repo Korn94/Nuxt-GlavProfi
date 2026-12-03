@@ -7,7 +7,7 @@
  * на вкладке «Все объекты» всегда совпадают с карточками отдельных объектов.
  */
 
-import { and, eq, inArray, sum } from 'drizzle-orm'
+import { and, desc, eq, inArray, sum } from 'drizzle-orm'
 import { db } from '../db'
 import {
   objects,
@@ -278,7 +278,9 @@ export async function getObjectGroupContext(groupId: number) {
     .select()
     .from(objects)
     .where(eq(objects.groupId, groupId))
-    .orderBy(objects.createdAt, objects.id)
+    // Новые объекты — первыми (слева во вкладках), старые — справа.
+    // id desc — стабильный порядок, если объекты созданы в одну секунду.
+    .orderBy(desc(objects.createdAt), desc(objects.id))
 
   const { totals, byObject } = await getObjectGroupFinance(groupObjects.map(o => o.id))
 

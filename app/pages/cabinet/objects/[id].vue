@@ -5,10 +5,10 @@
     <!-- Заголовок -->
     <PagesCabinetUiLayoutPageTitle :title="pageTitle">
       <template #actions>
-        <span v-if="!isGroupView" :class="['status-badge', `status-badge--${object.status}`]">
+        <span v-if="!isGroupView" :class="['status-badge', `status-badge--${currentStatus}`]">
           {{ statusText }}
         </span>
-        <button v-if="isAdmin && !isGroupView" class="crm-btn crm-btn--ghost crm-btn--sm" @click="isEditModalOpen = true">
+        <button v-if="isAdmin && !isGroupView" class="crm-btn crm-btn--ghost crm-btn--sm" :disabled="isSwitching" @click="isEditModalOpen = true">
           <Icon name="mdi:pencil-outline" size="14" />
           Редактировать
         </button>
@@ -39,6 +39,13 @@
         :can-create="canCreate"
         @add="isCreateObjectModalOpen = true"
       />
+
+      <!-- Сменяемая часть: всё ниже вкладок объектов -->
+      <div
+        class="object-page__body"
+        :class="{ 'object-page__body--switching': isSwitching }"
+        :aria-busy="isSwitching"
+      >
 
       <!-- Верхний ряд: инфо + баланс -->
       <div class="object-top">
@@ -273,6 +280,8 @@
         </div>
       </div>
 
+      </div>
+
     </div>
 
     <!-- Модалка редактирования -->
@@ -348,6 +357,7 @@ const currentTab = ref('Операции')
 const tabs = ['Операции', 'Материалы', 'Документы']
 const isAdmin = ref(false)
 const isEditModalOpen = ref(false)
+const isSwitching = ref(false)
 
 // ── Организация ───────────────────────────────────────────────────────
 const groupContext = ref<any>(null)
@@ -359,13 +369,31 @@ const groupAttachMode = ref<'organization' | 'objects'>('objects')
 const canEdit = computed(() => can('objects', 'edit'))
 const canCreate = computed(() => can('objects', 'create'))
 const groupObjects = computed<any[]>(() => groupContext.value?.objects || [])
-const isGroupView = computed(() => route.query.view === 'all' && !!groupContext.value?.group)
-const totals = computed<any>(() => object.value.totals || groupContext.value?.totals || {})
-const pageTitle = computed(() =>
-  isGroupView.value
-    ? (groupContext.value?.group?.name || object.value.name || 'Загрузка...')
-    : (object.value.name || 'Загрузка...')
+const currentGroupObject = computed<any | null>(() =>
+  groupObjects.value.find((obj: any) => Number(obj.id) === objectId.value) || null
 )
+const isGroupView = computed(() => route.query.view === 'all' && !!groupContext.value?.group)
+const currentStatus = computed(() => {
+  if (isGroupView.value) return object.value.status
+  // Если данные текущего объекта уже загружены — берём статус из них,
+  // иначе (в момент переключения) — из списка объектов организации.
+  if (Number(object.value.id) === objectId.value) return object.value.status
+  return currentGroupObject.value?.status || object.value.status
+})
+const totals = computed<any>(() => object.value.totals || groupContext.value?.totals || {})
+const pageTitle = computed(() => {
+  if (isGroupView.value) {
+    return groupContext.value?.group?.name || object.value.name || 'Загрузка...'
+  }
+  // Данные текущего объекта уже загружены — используем их.
+  if (Number(object.value.id) === objectId.value && object.value.name) {
+    return object.value.name
+  }
+  // Заголовок берём из уже загруженного списка объектов организации,
+  // чтобы при клике по вкладке он менялся мгновенно, не дожидаясь API.
+  if (currentGroupObject.value) return currentGroupObject.value.name
+  return 'Загрузка...'
+})
 const groupStatusCounts = computed(() => {
   const counts: Record<string, number> = { active: 0, waiting: 0, completed: 0, canceled: 0 }
   for (const obj of groupObjects.value) {
@@ -381,7 +409,7 @@ const statusText = computed(() => {
     active: 'Активный', completed: 'Завершён',
     waiting: 'Ожидание', canceled: 'Отклонён'
   }
-  return map[object.value.status] || '—'
+  return map[currentStatus.value] || '—'
 })
 
 const totalBudget = computed(() =>
@@ -417,19 +445,27 @@ const formatCurrency = (v: any) =>
   new Intl.NumberFormat('ru-RU').format(v || 0) + ' ₽'
 
 // ── API ───────────────────────────────────────────────────────────────
-async function fetchGroupContext() {
+// Защита от гонок: при быстром переключении объектов ответ старого запроса
+// не должен перезаписывать данные нового объекта.
+let loadToken = 0
+
+async function fetchGroupContext(token: number) {
   try {
-    groupContext.value = await api.get<any>(`/api/objects/${objectId.value}/group`)
+    const data = await api.get<any>(`/api/objects/${objectId.value}/group`)
+    if (token !== loadToken) return
+    groupContext.value = data
   } catch (e) {
+    if (token !== loadToken) return
     console.error('[Объект] Ошибка загрузки организации:', e)
     groupContext.value = null
   }
 }
 
-async function fetchFullObject() {
+async function fetchFullObject(token: number) {
   try {
     const options = isGroupView.value ? { params: { view: 'all' } } : undefined
     const data = await api.get<any>(`/api/objects/${objectId.value}/full`, options)
+    if (token !== loadToken) return
     object.value = {
       ...data,
       finances: {
@@ -439,39 +475,50 @@ async function fetchFullObject() {
       }
     }
   } catch (e) {
+    if (token !== loadToken) return
     console.error('[Объект] Ошибка загрузки:', e)
     router.push('/cabinet/objects')
   }
 }
 
-async function fetchMaterials() {
+async function fetchMaterials(token: number) {
   try {
     const params = isGroupView.value && groupContext.value?.group?.id
       ? { groupId: groupContext.value.group.id }
       : { objectId: objectId.value }
     const data = await api.get<any[]>('/api/materials', { params })
+    if (token !== loadToken) return
     materials.value = (data || []).map(m => ({ ...m, amount: Number(m.amount || 0) }))
   } catch (e) {
+    if (token !== loadToken) return
     console.error('[Объект] Ошибка загрузки материалов:', e)
   }
 }
 
-async function fetchOperations() {
+async function fetchOperations(token: number) {
   try {
     const options = isGroupView.value ? { params: { view: 'all' } } : undefined
     const data = await api.get<any>(`/api/objects/${objectId.value}/operations`, options)
+    if (token !== loadToken) return
     operations.value = [
       ...(data.comings || []).map((op: any) => ({ ...op, type: 'coming', amount: Number(op.amount) })),
       ...(data.works || []).map((op: any) => ({ ...op, type: 'work', amount: Number(op.amount) })),
     ]
   } catch (e) {
+    if (token !== loadToken) return
     console.error('[Объект] Ошибка загрузки операций:', e)
   }
 }
 
 async function refreshObjectData() {
-  await fetchGroupContext()
-  await Promise.all([fetchFullObject(), fetchMaterials(), fetchOperations()])
+  const token = ++loadToken
+  await fetchGroupContext(token)
+  if (token !== loadToken) return
+  await Promise.all([
+    fetchFullObject(token),
+    fetchMaterials(token),
+    fetchOperations(token)
+  ])
 }
 
 // ── Обработчики ──────────────────────────────────────────────────────
@@ -570,10 +617,22 @@ onMounted(async () => {
   await refreshObjectData()
 })
 
-// При переключении вкладки объекта / сводного режима — перезагружаем данные
+// При переключении вкладки объекта / сводного режима — перезагружаем данные.
+// Страница при этом не пересоздаётся (см. page-key в layouts/cabinet.vue),
+// поэтому шапка и вкладки объектов остаются на месте, а контент ниже меняется.
+let switchSeq = 0
+
 watch(
   () => [route.params.id, route.query.view],
-  async () => { await refreshObjectData() }
+  async () => {
+    const seq = ++switchSeq
+    isSwitching.value = true
+    try {
+      await refreshObjectData()
+    } finally {
+      if (seq === switchSeq) isSwitching.value = false
+    }
+  }
 )
 
 useHead(() => ({
@@ -593,6 +652,20 @@ useHead(() => ({
     display: flex;
     flex-direction: column;
     gap: 16px;
+  }
+
+  // Сменяемая часть страницы (всё ниже вкладок объектов).
+  // Шапка, карточка организации и вкладки остаются вне этой обёртки.
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    transition: opacity .15s ease;
+
+    &--switching {
+      opacity: .6;
+      pointer-events: none;
+    }
   }
 }
 
@@ -900,6 +973,11 @@ useHead(() => ({
   font-weight: 500;
   cursor: pointer;
   transition: var(--crm-transition);
+
+  &:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+  }
 
   &--sm {
     padding: 6px 12px;

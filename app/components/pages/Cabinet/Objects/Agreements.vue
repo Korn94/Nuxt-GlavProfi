@@ -545,11 +545,15 @@ const contractorBreakdown = computed<ContractorBreakdownItem[]>(() => {
 })
 
 // ── API ────────────────────────────────────────────────────────
+// Последний запрос побеждает: ответ старого объекта не перезапишет новый.
+let agreementsLoadToken = 0
+
 async function loadAgreements() {
+  const token = ++agreementsLoadToken
   loading.value = true
 
   try {
-    agreements.value = await api.get<WorkAgreement[]>(
+    const data = await api.get<WorkAgreement[]>(
       '/api/works/agreements',
       {
         params: {
@@ -557,10 +561,13 @@ async function loadAgreements() {
         }
       }
     )
+    if (token !== agreementsLoadToken) return
+    agreements.value = data
   } catch (error) {
+    if (token !== agreementsLoadToken) return
     console.error('[Договорённости] Ошибка загрузки списка:', error)
   } finally {
-    loading.value = false
+    if (token === agreementsLoadToken) loading.value = false
   }
 }
 
@@ -669,6 +676,16 @@ async function handleSaved() {
   await loadAgreements()
   emit('changed')
 }
+
+// При переключении объекта страница не пересоздаётся — перезагружаем договорённости.
+watch(() => props.objectId, () => {
+  agreements.value = []
+  openSections.value = {}
+  formModalOpen.value = false
+  acceptModalOpen.value = false
+  selectedAgreement.value = null
+  loadAgreements()
+})
 
 onMounted(() => {
   loadAgreements()

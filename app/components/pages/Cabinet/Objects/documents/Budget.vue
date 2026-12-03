@@ -134,7 +134,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, nextTick } from 'vue'
+import { ref, computed, nextTick, watch } from 'vue'
 import { useApi } from '~/composables/useApi'
 
 const props = defineProps < {
@@ -165,11 +165,19 @@ function formatCurrency(v: any) {
   return new Intl.NumberFormat('ru-RU').format(Number(v) || 0) + ' ₽'
 }
 
+// Последний запрос побеждает: ответ старого объекта не перезапишет новый.
+let budgetLoadToken = 0
+
 async function loadBudget() {
+  const token = ++budgetLoadToken
   try {
-        const data = await api.get<any[]>(`/api/objects/${props.objectId}/budget`)
+    const data = await api.get<any[]>(`/api/objects/${props.objectId}/budget`)
+    if (token !== budgetLoadToken) return
     items.value = (data || []).map(i => ({ ...i, amount: parseFloat(i.amount) || 0 }))
-  } catch (e) { console.error('[Смета] Ошибка загрузки:', e) }
+  } catch (e) {
+    if (token !== budgetLoadToken) return
+    console.error('[Смета] Ошибка загрузки:', e)
+  }
 }
 
 function openModal(item: any = null) {
@@ -210,6 +218,14 @@ async function deleteItem(id: number) {
     items.value = items.value.filter(i => i.id !== id)
   } catch (e) { console.error('[Смета] Ошибка удаления:', e) }
 }
+
+// При переключении объекта страница не пересоздаётся — перезагружаем смету.
+watch(() => props.objectId, () => {
+  items.value = []
+  isModalOpen.value = false
+  editingItem.value = null
+  loadBudget()
+})
 
 loadBudget()
 </script>

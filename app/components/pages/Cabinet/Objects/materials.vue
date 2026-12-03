@@ -276,7 +276,11 @@ function clearDateFilter() {
 }
 
 // ── Загрузка ─────────────────────────────────────────────────────────
+// Последний запрос побеждает: ответ старого объекта не перезапишет новый.
+let materialsLoadToken = 0
+
 async function fetchMaterials() {
+  const token = ++materialsLoadToken
   try {
     const params: Record<string, any> = props.groupMode && props.groupId
       ? { groupId: props.groupId }
@@ -286,8 +290,10 @@ async function fetchMaterials() {
     if (endDate.value) params.endDate = endDate.value
 
     const data = await api.get<any[]>('/api/materials', { params })
+    if (token !== materialsLoadToken) return
     localMaterials.value = (data || []).map(m => ({ ...m, amount: Number(m.amount) }))
   } catch (e) {
+    if (token !== materialsLoadToken) return
     console.error('[Материалы] Ошибка загрузки:', e)
   }
 }

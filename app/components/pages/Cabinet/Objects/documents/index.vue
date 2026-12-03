@@ -182,9 +182,9 @@ function toggle(id: number) {
     flex-shrink: 0;
     background: var(--crm-text-disabled);
 
-    &--active { background: var(--crm-accent); }
+    &--active { background: var(--crm-success); }
     &--waiting { background: var(--crm-warning); }
-    &--completed { background: var(--crm-success); }
+    &--completed { background: var(--crm-text-muted); }
     &--canceled { background: var(--crm-danger); }
   }
 

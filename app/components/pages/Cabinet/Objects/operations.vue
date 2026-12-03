@@ -648,10 +648,15 @@ function formatWorkOnBlur() { const n = parseNumber(localWorkValue.value); if (!
 function syncWorkAmount() { const n = parseNumber(localWorkValue.value); if (!isNaN(n)) newWork.value.amount = n; else if (!localWorkValue.value) newWork.value.amount = null }
 
 // ── Загрузка ─────────────────────────────────────────────────────────
+// Последний запрос побеждает: ответ старого объекта не перезапишет новый.
+let operationsLoadToken = 0
+
 async function fetchOperations() {
+  const token = ++operationsLoadToken
   try {
     const options = props.groupMode ? { params: { view: 'all' } } : undefined
     const data = await api.get<any>(`/api/objects/${props.objectId}/operations`, options)
+    if (token !== operationsLoadToken) return
     comings.value = (data.comings || []).map((op: any) => ({ ...op, amount: Number(op.amount) }))
     works.value = (data.works || []).map((op: any) => ({
       ...op,
@@ -665,6 +670,7 @@ async function fetchOperations() {
       contractorType: op.contractorType,
     }))
   } catch (e) {
+    if (token !== operationsLoadToken) return
     console.error('[Операции] Ошибка загрузки:', e)
   }
 }
