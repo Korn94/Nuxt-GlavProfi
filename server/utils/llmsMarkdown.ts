@@ -926,6 +926,8 @@ export function requisitesBlock(): string[] {
     `| Расчётный счёт | ${requisites.account} |`,
     `| Корр. счёт | ${requisites.correspondentAccount} |`,
     `| Основной ОКВЭД | ${requisites.okvedMain.code} — ${requisites.okvedMain.name} |`,
+    `| Оператор ЭДО | ${requisites.edo.operator} |`,
+    `| Идентификатор участника ЭДО | ${requisites.edo.participantId} |`,
     '',
     `Проверка в ЕГРИП/ФНС: ${requisites.egrulUrl}`,
     ''

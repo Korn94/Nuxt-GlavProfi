@@ -75,6 +75,14 @@ export const COMPANY = {
     account: '40802810653000018724',
     correspondentAccount: '30101810300000000601',
     okvedMain: { code: '43.34', name: 'Производство малярных и стекольных работ' },
+    /**
+     * ЭДО — оператор и идентификатор участника.
+     * Нужны контрагентам, чтобы отправить договор/акты по ЭДО.
+     */
+    edo: {
+      operator: 'АО «Калуга Астрал»',
+      participantId: '2AE6CA75A3A-365E-4E2C-97F6-D4AB196B3E4A',
+    },
     egrulUrl: 'https://egrul.nalog.ru/index.html?w=1&query=622907683792&region=62',
   },
 } as const
