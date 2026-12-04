@@ -356,36 +356,18 @@
     </div>
   </section>
 
-  <section id="join" class="section section--compact-top">
-    <div class="container">
-      <div class="cta">
-        <div>
-          <div class="eyebrow eyebrow--accent">Следующий шаг</div>
-          <h2 class="cta__title">Давайте проверим это на одном клиенте.</h2>
-          <p class="cta__text">
-            Не нужно сразу принимать решение о долгосрочном партнёрстве. Познакомимся,
-            покажем механику и попробуем провести одного клиента через систему.
-          </p>
-        </div>
-
-        <button class="btn btn--accent" @click="openModal">
-          Стать партнёром
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <path d="M5 12h14M12 5l7 7-7 7" />
-          </svg>
-        </button>
-      </div>
-    </div>
-  </section>
+  <UiCtaSection
+    id="join"
+    background="none"
+    layout="split"
+    compact-top
+    accent="#4dd6ff"
+    eyebrow="Следующий шаг"
+    title="Давайте проверим это на одном клиенте."
+    subtitle="Не нужно сразу принимать решение о долгосрочном партнёрстве. Познакомимся, покажем механику и попробуем провести одного клиента через систему."
+    button-text="Стать партнёром"
+    @primary-action="openModal"
+  />
 
   <div class="container">
     <footer class="partner__footer">
@@ -497,7 +479,6 @@ $dark-2: #1f2326;
     .section-text { color: #b8bcc0; }
     .eyebrow { color: #8b9094; }
   }
-  &--compact-top { padding-top: 20px; }
 
   @media (max-width: 768px) { padding: 70px 0; }
   @media (max-width: 480px) { padding: 50px 0; }
@@ -510,7 +491,6 @@ $dark-2: #1f2326;
   font-weight: 800;
   color: #7a7d80;
   margin-bottom: 14px;
-  &--accent { color: $accent; }
 
   @media (max-width: 480px) { font-size: 10.5px; margin-bottom: 12px; }
 }
@@ -918,66 +898,6 @@ $dark-2: #1f2326;
   }
 }
 
-.cta {
-  background: $dark;
-  color: #fff;
-  border-radius: 28px;
-  padding: 52px;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 32px;
-  align-items: center;
-  position: relative;
-  overflow: hidden;
-
-  &::before {
-    content: '';
-    position: absolute;
-    width: 360px; height: 360px;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(77, 214, 255, 0.35) 0%, transparent 70%);
-    right: -80px; top: -140px;
-    pointer-events: none;
-  }
-
-  @media (max-width: 900px) {
-    grid-template-columns: 1fr;
-    padding: 40px 32px;
-  }
-  @media (max-width: 480px) {
-    padding: 28px 22px;
-    border-radius: 20px;
-    gap: 24px;
-  }
-}
-
-.cta__title {
-  font-size: 44px;
-  color: #fff;
-  position: relative;
-  z-index: 1;
-  margin: 6px 0 14px;
-  letter-spacing: -0.04em;
-  line-height: 1.05;
-  font-weight: 900;
-
-  @media (max-width: 900px) { font-size: 36px; }
-  @media (max-width: 640px) { font-size: 28px; }
-  @media (max-width: 480px) { font-size: 24px; }
-}
-
-.cta__text {
-  margin: 0;
-  color: #b8bcc0;
-  position: relative;
-  z-index: 1;
-  max-width: 620px;
-  font-size: 16px;
-  line-height: 1.55;
-
-  @media (max-width: 480px) { font-size: 14px; }
-}
-
 .btn {
   display: inline-flex;
   align-items: center;
@@ -994,19 +914,6 @@ $dark-2: #1f2326;
   transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
   &:hover { transform: translateY(-1px); }
   &:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
-}
-
-.btn--accent {
-  background: $accent;
-  color: #0a1a22;
-  position: relative;
-  z-index: 1;
-  justify-self: end;
-
-  &:hover { box-shadow: 0 12px 28px rgba(77, 214, 255, 0.45); color: #0a1a22; }
-
-  @media (max-width: 900px) { justify-self: start; }
-  @media (max-width: 480px) { width: 100%; justify-self: stretch; padding: 14px 20px; font-size: 14px; }
 }
 
 .btn--dark {
@@ -1140,6 +1047,4 @@ $dark-2: #1f2326;
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.2s ease; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
-
-#join { scroll-margin-top: 90px; }
 </style>

@@ -1,3 +1,4 @@
+<!-- app\pages\prices\[category].vue -->
 <template>
   <!--
     ⚠️ `:microdata="false"`: крошки этой страницы описаны в JSON-LD
@@ -34,18 +35,41 @@
       theme="dark"
     />
 
-    <UiWidgetsOffer
-      title="Делимся своими оптовыми скидками на материал"
-      description="Наши клиенты получают лучшие цены на строительные материалы для своего объекта. Так же помогаем в организации закупок и логистики"
-      buttonText="Связаться"
-    />
+    <UiCtaSection
+      id="prices-cta"
+      layout="center"
+      compact-top
+      badge="Подробное коммерческое предложение"
+      subtitle="Посчитаем объём работ по вашему объекту и отдельно — количество и цену материалов. В КП будет видно, из чего складывается смета, без скрытых позиций."
+      button-text="Получить подробное КП"
+      @primary-action="openContactModal"
+    >
+      <template #title>
+        Подробное КП с отдельным <span class="accent">расчётом материалов</span>
+      </template>
+
+      <template #footer>
+        <p class="prices-cta__note">
+          Расчёт по вашему объекту. Смета фиксируется в договоре. Рязань и область.
+        </p>
+      </template>
+    </UiCtaSection>
+
+    <Teleport v-if="showContactModal" to="body">
+      <UiFormsContactForm
+        source="Прайс-лист — подробное КП с расчётом материалов"
+        @close="closeContactModal"
+        @formSubmitted="closeContactModal"
+      />
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { usePriceStores } from '~/composables/usePriceStores'
 import { usePriceSeo } from '~/composables/usePriceSeo'
+import { trackCtaClick } from '~/composables/visitor/trackerCta'
 import { getPricesFaqContent } from '~/components/pages/public/prices/data/pricesFaq'
 
 /**
@@ -111,6 +135,25 @@ const breadcrumbItems = computed(() => {
 // за сменой slug, иначе при переходе между категориями мета остаётся старой.
 // Дерево позиций композабл берёт из Pinia-стора, а не из payload useAsyncData.
 usePriceSeo(currentSlug, pagesData)
+
+const showContactModal = ref(false)
+
+/**
+ * CTA внизу прайса — заявка на подробное КП с отдельным расчётом материалов.
+ *
+ * Модалка живёт на странице, а не внутри UiCtaSection: так компонент остаётся
+ * презентационным и переиспользуемым, а форма и её источник — локальными.
+ */
+function openContactModal() {
+  trackCtaClick('Прайс-лист — Получить подробное КП', {
+    target: 'Прайс-лист — подробное КП с расчётом материалов',
+  })
+  showContactModal.value = true
+}
+
+function closeContactModal() {
+  showContactModal.value = false
+}
 </script>
 
 <style lang="scss" scoped>
@@ -136,5 +179,17 @@ usePriceSeo(currentSlug, pagesData)
   :deep(.faq-block) {
     margin-inline: -5px;
   }
+}
+
+/*
+  Сноска внутри футера UiCtaSection. Контент слота компилируется в этой
+  странице, поэтому scoped-стиль применяется к нему напрямую.
+*/
+.prices-cta__note {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.55);
+  text-align: center;
 }
 </style>
