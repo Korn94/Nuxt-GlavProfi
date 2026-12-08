@@ -92,3 +92,23 @@ watchEffect(() => {
   })
 })
 </script>
+
+<style lang="scss" scoped>
+// Состояния загрузки/ошибки этой страницы. Стили перенесены из
+// components/pages/public/projects/casePage/index.vue: там они были объявлены
+// в scoped-блоке чужого компонента и к разметке страницы примениться не могли.
+.loading,
+.error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  color: #666;
+  height: 100vh;
+  width: 100%;
+}
+
+.error {
+  color: #ef4444;
+}
+</style>

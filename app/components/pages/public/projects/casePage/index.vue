@@ -11,13 +11,16 @@
     <!-- Хедер кейса -->
     <PagesPublicProjectsCasePageHeader :case-data="caseData" />
 
-    <!-- Основная информация -->
-    <PagesPublicProjectsCasePageIntro :case-data="caseData" :works="works" />
+    <!-- Объект: описание и ключевые параметры -->
+    <PagesPublicProjectsCasePageIntro :case-data="caseData" />
 
     <!-- Сравнение до/после -->
     <div v-if="groupedImages.length > 0" class="comparison-section">
       <PagesPublicProjectsCasePageBeforeAfter :image-pairs="imagePairs" />
     </div>
+
+    <!-- Задача и работы -->
+    <PagesPublicProjectsCasePageTypes :case-data="caseData" :works="works" />
 
     <!-- Результаты -->
     <PagesPublicProjectsCasePageResults :case-data="caseData" />
@@ -146,80 +149,16 @@ onUnmounted(() => {
     }
   }
 
-  .thumbnails {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    padding-top: 5px;
-    background: #f8f9fa;
-  }
-
-  .thumbnail-wrapper {
+  // Сравнение до/после: светлая секция между тёмными блоками кейса
+  .comparison-section {
     position: relative;
-    width: 480px;
-    height: 240px;
-    cursor: pointer;
-    overflow: hidden;
-    transition: all 0.3s ease;
+    z-index: 1;
+    background: $background-light;
+    padding: 6em 5px;
 
-    &:hover {
-      .thumbnail {
-        filter: brightness(1);
-        transform: scale(1.05);
-      }
-
-      .click-icon {
-        opacity: 0;
-        visibility: hidden;
-      }
-    }
-
-    .thumbnail {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-      filter: brightness(30%);
-      transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1), filter 0.3s ease;
-      backface-visibility: hidden;
-      will-change: transform;
-    }
-
-    .thumbnail.active {
-      filter: brightness(1);
-      transform: scale(1.05);
-      z-index: 1;
-    }
-
-    .click-icon {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      color: white;
-      opacity: 0.6;
-      pointer-events: none;
-      z-index: 1;
-      font-size: 24px;
-      transition: opacity 0.3s ease, visibility 0.3s ease;
-      visibility: visible;
+    @media (max-width: 768px) {
+      padding: 4em 5px;
     }
   }
 }
-
-  .loading,
-  .error {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.2rem;
-    color: #666;
-
-    height: 100vh;
-    width: 100%;
-  }
-
-  .error {
-    color: #ef4444;
-  }
 </style>

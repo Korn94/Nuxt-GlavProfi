@@ -1,0 +1,162 @@
+// app/components/pages/public/projects/casePage/case-page.shared.scss
+// Общие стили текстовых секций страницы кейса: «Объект» (.intro) и
+// «Задача / Работы» (.types). Подключается через
+// `@use './case-page.shared.scss' as *;` в scoped-блоках intro.vue и types.vue —
+// по аналогии с online.shared.scss / diagnostics.shared.scss.
+//
+// ⚠️ Свой `@use` переменных обязателен: additionalData из nuxt.config
+// подмешивается только в entry-файл (scoped-блок компонента), а не в партиалы,
+// подключённые через @use (см. diagnostics.shared.scss).
+@use '@/assets/styles/variables.scss' as *;
+
+// Базовая сетка и типографика секции — общая для .intro и .types
+@mixin case-section {
+  position: relative;
+  z-index: 1;
+  padding: 10em 5em;
+  width: 100%;
+
+  @media (max-width: 768px) {
+    padding: 8em 2em;
+  }
+
+  h3,
+  p {
+    line-height: 1.6;
+  }
+
+  .content, .content-revers {
+    display: flex;
+    width: 100%;
+    margin-bottom: 5em;
+    justify-content: space-between;
+    gap: 2em;
+
+    @media (max-width: 768px) {
+      flex-direction: column;
+    }
+
+    .info {
+      color: $text-light;
+      flex: 2;
+      font-weight: 700;
+      margin-bottom: 1.5rem;
+      font-weight: 600;
+      font-size: 2em;
+      // line-height: 46px;
+      max-width: 600px;
+
+      @media (max-width: 768px) {
+        line-height: 40px;
+      }
+    }
+
+    .works {
+      flex: 1;
+      font-size: 1.2rem;
+      color: $text-gray;
+      line-height: 1.6;
+      font-weight: 300;
+      max-width: 600px;
+    }
+  }
+
+  .content-revers {
+    @media (max-width: 768px) {
+      flex-direction: column-reverse;
+    }
+
+    .info {
+      font-size: 1.3em;
+      max-width: unset;
+      text-align: justify;
+
+      @media (max-width: 768px) {
+        text-align: left;
+      }
+    }
+  }
+
+  .wrap-items {
+    margin: auto;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+    padding-left: 20%;
+
+    @media (max-width: 768px) {
+      flex-direction: column;
+      align-items: start;
+      padding: unset;
+      gap: 2em;
+      width: 100vw;
+      position: relative;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 0 2em; // отступы от края экрана (можно настроить)
+      margin: 0;
+      max-width: none;
+    }
+
+    .items {
+      flex: 1;
+
+      p {
+        color: $text-light;
+      }
+
+      h3 {
+        color: $blue;
+      }
+
+      .title {
+        color: $text-light;
+        font-size: 2.2em;
+        font-weight: 600;
+      }
+
+      .text {
+        color: $text-gray;
+        font-size: 1rem;
+      }
+
+      .value {
+        font-size: 1.4em;
+        font-weight: 700;
+        color: $blue;
+        margin-bottom: 0.5em;
+      }
+
+      .divider {
+        width: 40px;
+        height: 2px;
+        background: $blue20;
+        margin: 0.5em auto;
+      }
+
+      .work {
+        font-size: 0.8em;
+        font-weight: 500;
+        color: $text-light;
+      }
+    }
+  }
+}
+
+// Вертикальная подпись секции («Объект», «Работы»)
+@mixin case-title-info {
+  position: absolute;
+  left: 0;
+  letter-spacing: 0.2em;
+  color: $text-gray;
+  text-transform: uppercase;
+  transform: rotate(-90deg) translateX(0%);
+  margin-right: 10%;
+
+  @media (max-width: 768px) {
+    position: unset;
+    transform: unset;
+    margin: 2em 0 0;
+  }
+}
