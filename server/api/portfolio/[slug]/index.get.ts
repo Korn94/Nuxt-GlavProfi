@@ -3,6 +3,11 @@ import { eventHandler, createError } from 'h3'
 import { db } from '../../../db'
 import { portfolioCases } from '../../../db/schema'
 import { eq } from 'drizzle-orm'
+import {
+  PORTFOLIO_CASE_CACHE_GROUP,
+  PORTFOLIO_CASE_CACHE_NAME,
+  portfolioCaseCacheId
+} from '../../../utils/portfolioCaseCache'
 
 const handler = eventHandler(async (event) => {
   const params = event.context.params
@@ -32,8 +37,16 @@ const handler = eventHandler(async (event) => {
 
 // SWR-кэш: при кратковременном сбое источника отдаём закэшированный ответ
 // вместо HTTP 500 (защита от "Ошибка 500 | ГлавПрофи" в индексе Яндекса).
+//
+// ⚠️ Ключ кэша — slug кейса, а не хэш URL (как по умолчанию в Nitro):
+// - записи можно адресно удалять после мутаций (см. utils/portfolioCaseCache.ts),
+//   иначе публичная страница и форма редактирования до 5 минут показывают
+//   старый текст после сохранения кейса;
+// - `?cache-bust`/`?t=…` не создают дубли записей.
 export default defineCachedEventHandler(handler, {
-  group: 'portfolio',
+  group: PORTFOLIO_CASE_CACHE_GROUP,
+  name: PORTFOLIO_CASE_CACHE_NAME,
+  getKey: (event) => portfolioCaseCacheId(event.context.params?.slug || ''),
   swr: true,
   maxAge: 300,
   staleMaxAge: 3600,

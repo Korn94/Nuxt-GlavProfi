@@ -21,6 +21,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { sql } from 'drizzle-orm'
 import { transliterate } from '../../utils/transliteration'
+import { purgePortfolioCaseCache } from '../../utils/portfolioCaseCache'
 import { validateImage, allowedExt } from '../../utils/imageValidation'
 import { logPortfolio } from '../../utils/fileLogger'
 import busboy from 'busboy'
@@ -345,6 +346,11 @@ export default eventHandler(async (event) => {
       slug: result.slug,
       images: prepared.length
     })
+
+    // 🔥 Сбрасываем SWR-кэш по slug: если кейс с таким slug раньше существовал
+    // и был удалён, в кэше могла остаться старая запись GET /api/portfolio/[slug].
+    await purgePortfolioCaseCache(result.slug)
+
     return result
   } catch (error: any) {
     // ❌ Ошибка — удаляем и temp-папку, и папку кейса (никаких мёртвых файлов)

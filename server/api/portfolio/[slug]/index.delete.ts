@@ -20,6 +20,7 @@ import { db } from '../../../db'
 import { portfolioCases, portfolioImages, portfoCaseWorks } from '../../../db/schema'
 import { eq } from 'drizzle-orm'
 import { verifyAuth } from '../../../utils/auth'
+import { purgePortfolioCaseCache } from '../../../utils/portfolioCaseCache'
 import { unlink, rm, access } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -141,6 +142,11 @@ export default eventHandler(async (event) => {
   }
 
   console.log(`[Portfolio/Delete] ✅ Кейс "${slug}" полностью удалён. Файлов: ${deletedFilesCount}`)
+
+  // 🔥 Сбрасываем SWR-кэш удалённого кейса: иначе GET /api/portfolio/[slug]
+  // ещё до 5 минут отдаёт данные из кэша (а при пересоздании кейса с тем же
+  // slug — уже неактуальную запись).
+  await purgePortfolioCaseCache(slug)
 
   return {
     success: result.success,

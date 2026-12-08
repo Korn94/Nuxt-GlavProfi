@@ -23,6 +23,7 @@ import { portfolioCases, portfolioImages, portfoCaseWorks } from '../../../db/sc
 import { eq, and, inArray } from 'drizzle-orm'
 import { verifyAuth } from '../../../utils/auth'
 import { transliterate } from '../../../utils/transliteration'
+import { purgePortfolioCaseCache } from '../../../utils/portfolioCaseCache'
 import { randomUUID } from 'crypto'
 import { join, basename } from 'path'
 import { validateImage } from '../../../utils/imageValidation'
@@ -84,6 +85,9 @@ export default eventHandler(async (event) => {
           updatedAt: new Date()
         })
         .where(eq(portfolioCases.slug, slug))
+
+      // 🔥 Сбрасываем SWR-кэш GET /api/portfolio/[slug], иначе статус «залипнет»
+      await purgePortfolioCaseCache(slug)
 
       return { success: true, isPublished: newStatus, message: 'Status updated' }
     }
@@ -450,7 +454,12 @@ export default eventHandler(async (event) => {
           .replace(/^-+|-+$/g, '')
       }
 
-      const isPublishedValue = fields.isPublished === 'true' || fields.isPublished === '1'
+      // ⚠️ Форма редактирования (multipart) НЕ присылает isPublished — в этом случае
+      // сохраняем текущий статус. Иначе любое «Сохранить изменения» снимало публикацию
+      // кейса (он пропадал из /projects и со всех витрин).
+      const isPublishedValue = fields.isPublished !== undefined
+        ? fields.isPublished === 'true' || fields.isPublished === '1'
+        : existingCase.isPublished
 
       await tx.update(portfolioCases)
         .set({
@@ -510,6 +519,11 @@ export default eventHandler(async (event) => {
         message: 'Case updated'
       }
     })
+
+    // 🔥 Сбрасываем SWR-кэш кейса: и старый slug (кейс могли переименовать),
+    // и новый — иначе публичная страница и форма редактирования отдают
+    // старые описания/название/адрес до истечения TTL кэша.
+    await purgePortfolioCaseCache(slug, result.slug)
 
     console.log(`[Portfolio/Update] ✅ Кейс обновлён: ${slug}`)
     return result

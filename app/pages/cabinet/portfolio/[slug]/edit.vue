@@ -45,6 +45,7 @@
               :slug="form.slug"
               :category="form.category"
               :address="form.address"
+              :auto-slug="false"
               @update:title="form.title = $event"
               @update:slug="form.slug = $event"
               @update:category="form.category = $event"
@@ -194,11 +195,14 @@ const loadCaseData = async () => {
     loading.value = true
     error.value = null
 
-    // Загружаем данные кейса, изображения и works параллельно
+    // Загружаем данные кейса, изображения и works параллельно.
+    // ⚠️ `cache: 'no-store'`: ответы /api/** отдаются с `Cache-Control: public,
+    // max-age=300` (см. defineCachedEventHandler в server/api/portfolio/[slug]/index.get.ts),
+    // и браузер до 5 минут отдаёт свою копию — форма показывала бы старые значения.
     const [caseResponse, imagesResponse, worksResponse] = await Promise.all([
-      fetch(`/api/portfolio/${route.params.slug}`),
-      fetch(`/api/portfolio/${route.params.slug}/images`),
-      fetch(`/api/portfolio/${route.params.slug}/works`)
+      fetch(`/api/portfolio/${route.params.slug}`, { cache: 'no-store' }),
+      fetch(`/api/portfolio/${route.params.slug}/images`, { cache: 'no-store' }),
+      fetch(`/api/portfolio/${route.params.slug}/works`, { cache: 'no-store' })
     ])
 
     if (!caseResponse.ok) {

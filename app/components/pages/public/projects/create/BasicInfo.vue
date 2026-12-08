@@ -98,7 +98,14 @@ const props = defineProps({
   title: { type: String, default: '' },
   slug: { type: String, default: '' },
   category: { type: String, default: 'Кафе' },
-  address: { type: String, default: '' }
+  address: { type: String, default: '' },
+  /**
+   * Автогенерация slug из названия при вводе.
+   * В форме создания — `true` (по умолчанию), в форме редактирования передаём
+   * `false`: иначе правка названия молча меняет публичный URL кейса
+   * (`/projects/<slug>`) и ломает ссылки/индексацию.
+   */
+  autoSlug: { type: Boolean, default: true }
 })
 
 // Определение событий
@@ -109,7 +116,7 @@ const title = computed({
   get: () => props.title,
   set: (value) => {
     emit('update:title', value)
-    if (!slugTouched.value) {
+    if (props.autoSlug && !slugTouched.value) {
       const generatedSlug = transliterate(value)
         .toLowerCase()
         .trim()
