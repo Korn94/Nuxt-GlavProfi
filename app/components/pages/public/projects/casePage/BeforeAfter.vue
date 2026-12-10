@@ -10,16 +10,36 @@
         <img v-if="currentAfter" :src="useImageUrl(currentAfter)" :alt="currentAfterAlt" class="image" />
       </div>
 
+      <!-- Подписи сторон и счётчик пар -->
+      <span class="ba-label ba-label--before">До</span>
+      <span class="ba-label ba-label--after">После</span>
+      <span v-if="imagePairs.length > 1" class="ba-counter">
+        {{ currentIndex + 1 }} / {{ imagePairs.length }}
+      </span>
+
       <!-- Ползунок -->
-      <div class="slider" :style="{ left: position + '%' }" @mousedown="startDrag" @touchstart="startDrag"
-        @mouseenter="onSliderHover" @mouseleave="onSliderLeave">
+      <div
+        class="slider"
+        :style="{ left: position + '%' }"
+        role="slider"
+        aria-label="Сравнение фото до и после"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        :aria-valuenow="Math.round(position)"
+        tabindex="0"
+        @keydown="handleSliderKeydown"
+        @mousedown="startDrag"
+        @touchstart="startDrag"
+        @mouseenter="onSliderHover"
+        @mouseleave="onSliderLeave"
+      >
         <div class="divider-line"></div>
         <div class="handle">
-          <!-- Подсказка "Потяни" -->
+          <!-- Подсказка -->
           <transition name="hint-fade">
             <div v-if="showHint" class="hint-text">
               <span class="hint-arrow hint-arrow--left">⟨</span>
-              <span class="hint-label">Потяни</span>
+              <span class="hint-label">Потяните</span>
               <span class="hint-arrow hint-arrow--right">⟩</span>
             </div>
           </transition>
@@ -156,6 +176,17 @@ const handleTouchMove = (e) => {
   e.preventDefault()
 }
 
+// Управление с клавиатуры: слайдер доступен по Tab (role="slider")
+const handleSliderKeydown = (e) => {
+  if (e.key === 'ArrowLeft') {
+    position.value = Math.max(2, position.value - 2)
+    e.preventDefault()
+  } else if (e.key === 'ArrowRight') {
+    position.value = Math.min(98, position.value + 2)
+    e.preventDefault()
+  }
+}
+
 const startDrag = (e) => {
   isDragging.value = true
   hideHint()
@@ -198,16 +229,61 @@ onMounted(() => {
 }
 
 .before-after-container {
-  border-top: 4px solid white;
   position: relative;
   margin: auto;
   width: 100%;
-  max-width: 800px;
+  max-width: 900px;
   overflow: hidden;
-  aspect-ratio: 1/1;
+  aspect-ratio: 4 / 3;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #0e0f11;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25);
 
   @media (max-width: 768px) {
-    aspect-ratio: 1/1;
+    border-radius: 4px;
+  }
+
+  // Подписи «До» / «После» и счётчик пар
+  .ba-label {
+    position: absolute;
+    top: 1rem;
+    z-index: 5;
+    padding: 0.25rem 0.7rem;
+    border-radius: 50px;
+    background: rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 600;
+    pointer-events: none;
+
+    &--before {
+      left: 1rem;
+    }
+
+    &--after {
+      right: 1rem;
+    }
+  }
+
+  .ba-counter {
+    position: absolute;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 5;
+    padding: 0.2rem 0.6rem;
+    border-radius: 50px;
+    background: rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 0.75rem;
+    font-weight: 600;
+    pointer-events: none;
   }
 
   .image-wrapper {
@@ -242,12 +318,17 @@ onMounted(() => {
     top: 0;
     left: 50%;
     height: 100%;
-    width: 4px;
+    width: 3px;
     background-color: #fff;
     cursor: ew-resize;
     z-index: 10;
-    box-shadow: 0 0 50px 20px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15), 0 0 24px rgba(0, 195, 245, 0.45);
     transition: box-shadow 0.2s ease;
+
+    &:focus-visible {
+      outline: 2px solid #02feff;
+      outline-offset: 6px;
+    }
 
     .divider-line {
       position: absolute;
@@ -405,13 +486,20 @@ onMounted(() => {
   }
 }
 
-// Миниатюры
+// Миниатюры: на ПК переносим на новую строку, на мобильных — горизонтальный скролл
 .thumbnails {
   display: flex;
+  flex-wrap: wrap;
   gap: 5px;
-  overflow-x: auto;
-  scroll-padding: 1rem;
-  padding-bottom: 5px;
+  width: 100%;
+  padding-bottom: 0;
+
+  @media (max-width: 768px) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding: 1rem;
+  }
 }
 
 .thumbnail-wrapper {
@@ -422,6 +510,14 @@ onMounted(() => {
   cursor: pointer;
   transition: all 0.2s ease;
   flex-shrink: 0;
+  border-radius: 4px;
+  border: 2px solid transparent;
+  box-sizing: border-box;
+
+  @media (max-width: 768px) {
+    width: 160px;
+    height: 96px;
+  }
 
   &::before {
     content: '';
@@ -430,7 +526,7 @@ onMounted(() => {
     left: 0;
     width: 100%;
     height: 100%;
-    background: rgba(0, 0, 0, 0.5);
+    background: rgba(0, 0, 0, 0.25);
     z-index: 1;
     transition: opacity 0.2s ease;
     pointer-events: none;
@@ -442,6 +538,11 @@ onMounted(() => {
 
   &.active::before {
     opacity: 0;
+  }
+
+  &.active {
+    border-color: #00c3f5;
+    box-shadow: 0 0 0 3px rgba(0, 195, 245, 0.18);
   }
 
   &:hover {
@@ -478,6 +579,26 @@ onMounted(() => {
   &.active .click-icon {
     opacity: 0;
     visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .before-after-container .handle::before,
+  .before-after-container .handle::after,
+  .before-after-container .hint-arrow {
+    animation: none;
+  }
+
+  .before-after-container .hint-fade-enter-active,
+  .before-after-container .hint-fade-leave-active,
+  .thumbnail-wrapper,
+  .thumbnail,
+  .click-icon {
+    transition: none;
+  }
+
+  .thumbnail-wrapper:hover .thumbnail {
+    transform: none;
   }
 }
 </style>

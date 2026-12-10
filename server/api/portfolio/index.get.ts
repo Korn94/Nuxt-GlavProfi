@@ -69,6 +69,44 @@ function groupCases(cases: any[], images: any[], works: any[]) {
   return Array.from(casesMap.values())
 }
 
+/**
+ * Главное фото для превью кейса (prev/next).
+ * Берём `type = 'main'`, а если его нет — первое доступное изображение.
+ * Один запрос на весь список, чтобы не дёргать /images для каждого кейса.
+ */
+async function getCasePreviewImages(caseIds: number[]): Promise<Map<number, string>> {
+  const previewByCase = new Map<number, string>()
+  if (caseIds.length === 0) return previewByCase
+
+  const images = await db
+    .select({
+      caseId: portfolioImages.caseId,
+      url: portfolioImages.url,
+      type: portfolioImages.type
+    })
+    .from(portfolioImages)
+    .where(inArray(portfolioImages.caseId, caseIds))
+    .orderBy(portfolioImages.order)
+
+  images.forEach((image) => {
+    const current = previewByCase.get(image.caseId)
+    // main важнее первого попавшегося; если main ещё не встретили — запоминаем
+    if (!current || image.type === 'main') {
+      previewByCase.set(image.caseId, image.url)
+    }
+  })
+
+  return previewByCase
+}
+
+/** Добавляет к кейсам поле `previewImage` (URL главного фото или null) */
+function withPreviewImage<T extends { id: number }>(cases: T[], previews: Map<number, string>) {
+  return cases.map((item) => ({
+    ...item,
+    previewImage: previews.get(item.id) || null
+  }))
+}
+
 export default eventHandler(async (event) => {
   const query = getQuery(event)
   const pageStr = query.page as string | undefined
@@ -76,6 +114,10 @@ export default eventHandler(async (event) => {
   const category = query.category as string | undefined
   // 🔥 Новый параметр: admin=true → возвращать все кейсы
   const isAdminMode = query.admin === 'true' || query.admin === '1'
+  // ⚡ lite=1 → только поля кейса без images/works. Нужен странице кейса:
+  // по лёгкому списку строятся ссылки «предыдущий/следующий объект»,
+  // без выгрузки всех фотографий портфолио в payload каждой страницы.
+  const isLite = query.lite === '1' || query.lite === 'true'
 
   const page = Math.max(1, pageStr ? parseInt(pageStr) : 1)
   const limit = limitStr ? parseInt(limitStr) : 12
@@ -132,6 +174,16 @@ export default eventHandler(async (event) => {
       .from(portfolioCases)
       .where(and(publishedFilter, inArray(portfolioCases.slug, requestedSlugs)))
       .orderBy(portfolioCases.order, portfolioCases.id)
+
+    // lite: только поля кейсов + главное фото — для ссылок prev/next
+    if (isLite) {
+      const previews = await getCasePreviewImages(pickedCases.map((c) => c.id))
+      setHeader(event, 'Cache-Control', 'public, max-age=60, stale-while-revalidate=300')
+      return {
+        data: withPreviewImage(pickedCases, previews),
+        meta: { page: 1, limit: pickedCases.length, total: pickedCases.length, totalPages: 1 }
+      }
+    }
 
     const pickedIds = pickedCases.map((c) => c.id)
     const [pickedImages, pickedWorks] = pickedIds.length
@@ -220,7 +272,17 @@ export default eventHandler(async (event) => {
     .select(CASE_FIELDS)
     .from(portfolioCases)
     .where(inArray(portfolioCases.id, caseIds))
-    .orderBy(portfolioCases.order)
+    .orderBy(portfolioCases.order, portfolioCases.id)
+
+  // lite: ссылки «предыдущий/следующий объект» строятся по этому списку,
+  // images/works не выгружаем — только главное фото для превью.
+  if (isLite) {
+    const previews = await getCasePreviewImages(caseIds)
+    return {
+      data: withPreviewImage(cases, previews),
+      meta: { page, limit, total, totalPages }
+    }
+  }
 
   // 4. Загружаем только нужные поля изображений
   const images = await db

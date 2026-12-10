@@ -1,9 +1,11 @@
 <template>
-  <PagesPublicProjectsCasePage 
-    v-if="caseData" 
-    :case-data="caseData" 
-    :images="images" 
-    :works="works" 
+  <PagesPublicProjectsCasePage
+    v-if="caseData"
+    :case-data="caseData"
+    :images="images"
+    :works="works"
+    :related="related"
+    :neighbors="neighbors"
   />
   <div v-else-if="loading" class="loading">Загрузка...</div>
   <div v-else-if="loadError" class="error">{{ loadError }}</div>
@@ -34,7 +36,40 @@ const { data, pending: loading, error } = await useAsyncData(
       $fetch(`/api/portfolio/${slug}/images`).catch(() => []),
       $fetch(`/api/portfolio/${slug}/works`).catch(() => [])
     ])
-    return { caseData, images, works, loadError }
+
+    // Похожие кейсы и соседи по портфолио грузим в SSR: ссылки должны быть
+    // в HTML для поисковиков, а не появляться только после клиентского фетча.
+    let related = []
+    let neighbors = { prev: null, next: null }
+
+    if (caseData) {
+      const [relatedResponse, allCasesResponse] = await Promise.all([
+        caseData.category
+          ? $fetch('/api/portfolio', {
+              query: { categories: caseData.category, limit: 6 }
+            }).catch(() => null)
+          : null,
+        // lite=1 — только поля кейсов, без images/works (см. server/api/portfolio/index.get.ts)
+        $fetch('/api/portfolio', {
+          query: { lite: 1, limit: 200 }
+        }).catch(() => null)
+      ])
+
+      related = (relatedResponse?.data || [])
+        .filter((project) => project?.slug && project.slug !== slug)
+        .slice(0, 4)
+
+      const allCases = allCasesResponse?.data || []
+      const currentIndex = allCases.findIndex((project) => project?.slug === slug)
+      if (currentIndex !== -1) {
+        neighbors = {
+          prev: allCases[currentIndex - 1] || null,
+          next: allCases[currentIndex + 1] || null
+        }
+      }
+    }
+
+    return { caseData, images, works, related, neighbors, loadError }
   }
 )
 
@@ -42,6 +77,8 @@ const caseData = computed(() => data.value?.caseData || null)
 const loadError = computed(() => data.value?.loadError || null)
 const images = computed(() => data.value?.images || [])
 const works = computed(() => data.value?.works || [])
+const related = computed(() => data.value?.related || [])
+const neighbors = computed(() => data.value?.neighbors || { prev: null, next: null })
 
 // SEO
 watchEffect(() => {
@@ -62,32 +99,75 @@ watchEffect(() => {
   const caseTitle = caseData.value.metaTitle || `${caseData.value.title} — ремонт коммерческих помещений`
   const ogTitle = caseData.value.metaTitle || caseData.value.title || 'Кейс ГлавПрофи'
 
+  const siteUrl = useRuntimeConfig().public.siteUrl
+  const pageUrl = `${siteUrl}/projects/${slug}`
+
   const mainImage = images.value.find(img => img.type === 'main')
-  
+
   // 🔥 Формируем URL для картинки
-  const mainImageUrl = mainImage?.url 
-    ? useImageUrl(mainImage.url) 
+  const mainImageUrl = mainImage?.url
+    ? useImageUrl(mainImage.url)
     : '/main/projects.webp'
-  
+
   // 🔥 Для og:image нужен абсолютный URL
-  const ogImageUrl = mainImageUrl.startsWith('http') 
-    ? mainImageUrl 
-    : `${useRuntimeConfig().public.siteUrl}${mainImageUrl}`
+  const ogImageUrl = mainImageUrl.startsWith('http')
+    ? mainImageUrl
+    : `${siteUrl}${mainImageUrl}`
+
+  // BreadcrumbList отдаём здесь, а компонент крошек рендерим с
+  // :microdata="false" — иначе получим два описания одного и того же списка.
+  const breadcrumbsJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Главная', item: siteUrl },
+      { '@type': 'ListItem', position: 2, name: 'Портфолио', item: `${siteUrl}/projects` },
+      { '@type': 'ListItem', position: 3, name: caseData.value.title, item: pageUrl }
+    ]
+  }
+
+  const caseJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'CreativeWork',
+    name: caseData.value.title,
+    description: seoDescription,
+    url: pageUrl,
+    image: ogImageUrl,
+    datePublished: caseData.value.createdAt || undefined,
+    genre: 'Ремонт коммерческих помещений',
+    creator: { '@type': 'Organization', name: 'ГлавПрофи', url: siteUrl },
+    ...(caseData.value.address
+      ? {
+          contentLocation: {
+            '@type': 'Place',
+            name: caseData.value.address,
+            address: caseData.value.address
+          }
+        }
+      : {})
+  }
 
   useHead({
     title: caseTitle,
+    link: [
+      { rel: 'canonical', href: pageUrl }
+    ],
     meta: [
       { name: 'description', content: seoDescription },
       { property: 'og:title', content: ogTitle },
       { property: 'og:description', content: seoDescription },
       { property: 'og:image', content: ogImageUrl }, // ← Исправлено
       { property: 'og:image:alt', content: caseData.value.title || 'Ремонт коммерческих помещений' },
-      { property: 'og:url', content: `${useRuntimeConfig().public.siteUrl}/projects/${slug}` },
+      { property: 'og:url', content: pageUrl },
       // Twitter/X и ряд мессенджеров используют twitter-теги — перекрываем глобальные из app.vue
       { name: 'twitter:card', content: 'summary_large_image' },
       { name: 'twitter:title', content: ogTitle },
       { name: 'twitter:description', content: seoDescription },
       { name: 'twitter:image', content: ogImageUrl },
+    ],
+    script: [
+      { type: 'application/ld+json', children: JSON.stringify(breadcrumbsJsonLd) },
+      { type: 'application/ld+json', children: JSON.stringify(caseJsonLd) }
     ]
   })
 })

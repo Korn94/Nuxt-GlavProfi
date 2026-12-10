@@ -1,14 +1,13 @@
 <template>
   <div class="wrap">
-    <div class="intro">
-      <div class="content">
-        <p class="title-info">Результат</p>
-        <p class="info" v-if="caseData.result">
-          {{ caseData.result }}
-        </p>
-        <p class="info" v-else>
-          Объект сдан в срок. Полгода — и фитнес центр уже принимает посетителей.
-        </p>
+    <div class="result">
+      <div class="result__layout">
+        <p class="result__label">Результат</p>
+        <div class="result__card">
+          <p class="result__text">
+            {{ caseData.result || 'Объект сдан в срок. Полгода — и фитнес центр уже принимает посетителей.' }}
+          </p>
+        </div>
       </div>
     </div>
   </div>
@@ -24,60 +23,73 @@ defineProps({
 </script>
 
 <style lang="scss" scoped>
+@use './case-page.shared.scss' as *;
+
 .wrap {
-  .intro {
+  .result {
     background: #fff;
     position: relative;
     z-index: 1;
-    padding: 10em 5em;
+    padding: clamp(3.5rem, 8vw, 7rem) clamp(1rem, 5vw, 5rem);
     width: 100%;
 
     @media (max-width: 768px) {
-      padding: 8em 2em;
+      padding: clamp(2.5rem, 8vw, 4rem) clamp(1rem, 5vw, 2rem);
     }
 
-    p {
-      line-height: 1.6;
+    &__layout {
+      display: grid;
+      grid-template-columns: 2.25rem minmax(0, 1fr);
+      grid-template-areas: 'label content';
+      gap: clamp(1.5rem, 2.5vw, 2rem);
+      align-items: stretch;
     }
 
-    .content {
-      display: flex;
-      margin: auto;
-      justify-content: center;
-      align-items: center;
-      position: relative;
-      padding-left: 20%;
+    &__label {
+      @include case-vertical-label($text-gray);
+      grid-area: label;
+    }
 
-        @media (max-width: 768px) {
-          flex-direction: column;
-          align-items: start;
-          padding: unset;
-          gap: 2em;
-        }
+    &__card {
+      grid-area: content;
+      justify-self: end;
+      width: min(100%, 80%);
+      padding: clamp(1.5rem, 4vw, 3rem);
+      background: $color-light;
+      border: 1px solid #e6e8ec;
+      border-radius: 16px;
+      box-shadow: 0 12px 32px rgba(24, 25, 27, 0.06);
+    }
 
-      .info {
-        font-weight: 600;
-        font-size: 2em;
-        line-height: 46px;
-        max-width: 1200px;
+    &__text {
+      margin: 0;
+      max-width: none;
+      color: $text-dark;
+      font-size: clamp(1.05rem, 1.7vw, 1.4rem);
+      font-weight: 500;
+      line-height: 1.7;
+    }
+
+    @media (max-width: 1200px) {
+      &__card {
+        width: min(100%, 90%);
       }
     }
-  }
-}
 
-.title-info {
-  position: absolute;
-  left: 0;
-  letter-spacing: 0.2em;
-  color: $text-gray;
-  text-transform: uppercase;
-  transform: rotate(-90deg) translateX(0%);
-  margin-right: 10%;
+    @media (max-width: 768px) {
+      &__layout {
+        grid-template-columns: 1fr;
+        grid-template-areas:
+          'label'
+          'content';
+        gap: 0.75rem;
+      }
 
-  @media (max-width: 768px) {
-    position: unset;
-    transform: unset;
-    margin: 2em 0 0;
+      &__card {
+        width: 100%;
+        border-radius: 12px;
+      }
+    }
   }
 }
 </style>
