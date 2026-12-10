@@ -122,7 +122,10 @@ const coordinatesMap = {
   'zerno': { latitude: 54.6506, longitude: 39.6361 },    // Московское ш., 65А, М5 Молл
   'klinika-alma': { latitude: 54.6107, longitude: 39.7167 }, // ул. Гагарина, 160/2
   'fora-bank': { latitude: 54.6289, longitude: 39.7197 }, // Первомайский проспект, 33
-  'cast': { latitude: 54.6304, longitude: 39.7071 }      // Первомайский проспект, 76
+  'cast': { latitude: 54.6304, longitude: 39.7071 },     // Первомайский проспект, 76
+  'wine-whiskey-by-simple': { latitude: 54.6224, longitude: 39.7488 }, // ул. Горького, 50
+  'dvizhenie-pervyh': { latitude: 54.6251, longitude: 39.7598 },       // ул. Есенина, 46, Дворец Первых
+  'azs-zerno-rosneft': { latitude: 54.6470, longitude: 39.6406 }       // М-5 «Урал», 184-й км, 6
 }
 
 // Загрузка проектов для карты
