@@ -110,8 +110,14 @@ export default defineNuxtConfig({
     },
     optimizeDeps: {
       include: [
-        '@vue/devtools-core',
-        '@vue/devtools-kit',
+        // ⚠️ `@vue/devtools-core` и `@vue/devtools-kit` здесь БОЛЬШЕ НЕТ.
+        // В @nuxt/devtools 4.x (Nuxt 4.7+) ядра нет вовсе, а kit используется
+        // версии 9.0.0-rc (nested в `vite-plugin-vue-devtools`) и экспортирует
+        // `connectDevtoolsIframeClient`. Если оставить `@vue/devtools-kit`
+        // в include, Vite пре-бандлит kit из КОРНЯ (8.2.1 от @vue/devtools-api)
+        // для всех импортёров → в браузере падает клиентский entry:
+        // «doesn't provide an export named: 'connectDevtoolsIframeClient'»
+        // и страница не догидрируется.
         '@telegram-apps/sdk',
         'socket.io-client',
         // echarts собирается модульно (см. app/lib/echarts.ts) — прогреваем именно эти входы.

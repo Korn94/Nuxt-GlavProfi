@@ -55,7 +55,7 @@
     "node-cron": "^4.2.0",
     "node-telegram-bot-api": "^2.4.0",
     "nodemailer": "^10.5.0",
-    "nuxt": "4.6.4",
+    "nuxt": "4.7.1",
     "pinia": "^4.1.0",
     "sharp": "^0.35.5",
     "socket.io": "^4.8.3",
@@ -70,11 +70,13 @@
     "@fontsource/comfortaa": "^5.3.0",
     "@fontsource/rubik": "^5.3.0",
     "@iconify-json/ph": "^1.2.2",
+    "@nuxt/devtools": "^4.3.0",
     "@types/bcrypt": "^6.0.0",
     "@types/jsonwebtoken": "^9.0.9",
     "dotenv": "^18.0.8",
     "drizzle-kit": "^0.31.1",
     "drizzle-orm": "^0.45.4",
+    "h3": "^1.15.11",
     "mysql2": "^3.14.1",
     "nuxtseo-devtools-host": "^1.0.2",
     "sass": "^1.83.0",
@@ -86,6 +88,13 @@
   },
   "engines": {
     "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
+  },
+  "overrides": {
+    "esbuild": "^0.28.2",
+    "minimatch": "^11.0.12",
+    "tar": "^8.1.7",
+    "valibot": "1.4.2",
+    "ws": "^8.23.2"
   },
   "browserslist": [
     "> 0.3%",

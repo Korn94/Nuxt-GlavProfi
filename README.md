@@ -2,11 +2,11 @@
 
 <div align="center">
 
-![Nuxt](https://img.shields.io/badge/Nuxt-4.0.3-00DC82?style=for-the-badge&logo=nuxt.js)
+![Nuxt](https://img.shields.io/badge/Nuxt-4.7.1-00DC82?style=for-the-badge&logo=nuxt.js)
 ![Vue](https://img.shields.io/badge/Vue-3-4FC08D?style=for-the-badge&logo=vue.js)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0.3-3178C6?style=for-the-badge&logo=typescript)
-![Pinia](https://img.shields.io/badge/Pinia-3.0.4-ffe975?style=for-the-badge&logo=pinia)
-![Socket.IO](https://img.shields.io/badge/Socket.IO-4.8.3-010101?style=for-the-badge&logo=socket.io)
+![Pinia](https://img.shields.io/badge/Pinia-4.1.0-ffe975?style=for-the-badge&logo=pinia)
+![Socket.IO](https://img.shields.io/badge/Socket.IO-4.8.4-010101?style=for-the-badge&logo=socket.io)
 
 **Версия 3.1** | [glavprofi.ru](https://glavprofi.ru)
 
@@ -123,7 +123,7 @@
 ## 🚀 Быстрый старт
 
 ### Требования
-- Node.js 24.21.0 (LTS Krypton) — одна и та же версия локально и на проде (см. `.nvmrc`)
+- Node.js 24.24.0 (LTS Krypton) — одна и та же версия локально и на проде (см. `.nvmrc`)
 - MySQL >= 8.0
 - npm или yarn
 
@@ -952,7 +952,7 @@ TELEGRAM_WEBHOOK_URL=https://yourdomain.com/api/telegram
   не загружаются — вместо тихих 500 в проде.
 - Корневой `node_modules` на сервере рантайму больше не нужен (нужен только для
   ручного запуска `drizzle-kit`/скриптов).
-- **Версия Node — 24.21.0 локально и на проде** (`.nvmrc`). На сервере её держит nvm,
+- **Версия Node — 24.24.0 локально и на проде** (`.nvmrc`). На сервере её держит nvm,
   а PM2 запоминает путь к интерпретатору в своём дампе. После `nvm install`/`nvm use`
   процесс нужно пересоздать, иначе он останется на старом Node:
   ```bash
@@ -967,6 +967,48 @@ TELEGRAM_WEBHOOK_URL=https://yourdomain.com/api/telegram
   Сама сборка, `tsx` и `drizzle-kit` от версии TypeScript не зависят
   (транспиляция идёт через esbuild/oxc), так что апгрейд влияет только на
   проверку типов в IDE и `npm run typecheck`.
+- **Nuxt 4.7: DevTools ставится отдельно.** С 4.7 `@nuxt/devtools` больше не
+  приходит вместе с Nuxt, поэтому он добавлен в `devDependencies` (`^4.3.0`) —
+  без него `devtools: { enabled: true }` в `nuxt.config.ts` смысла не имеет.
+  ⚠️ **`@vue/devtools-core` и `@vue/devtools-kit` нельзя держать в
+  `vite.optimizeDeps.include`.** Ядра (`-core`) в devtools 4.x нет вовсе (иначе
+  Nuxt пишет `NUXT_B7002` «entries could not be resolved»), а kit используется
+  версии `9.0.0-rc` (nested в `vite-plugin-vue-devtools`) и экспортирует
+  `connectDevtoolsIframeClient`. Если оставить `@vue/devtools-kit` в `include`,
+  Vite пре-бандлит kit из КОРНЯ (`8.2.1` от `@vue/devtools-api`, который тянут
+  pinia/vue-router) **для всех импортёров**, и в браузере падает клиентский entry:
+  `doesn't provide an export named: 'connectDevtoolsIframeClient'` —
+  страница отдаёт HTML, но не догидрируется (выглядит как «не догрузилась»).
+  После правки конфига обязательно перезапустить dev и почистить
+  `node_modules/.cache/vite` (иначе старый пре-бандл подхватится из кэша).
+  Сообщение Vite «`css.devSourcemap` is deprecated» — из
+  `@nuxt/vite-builder` 4.7.1, лечится только в апстриме.
+- **`h3` в `devDependencies` — пин ради типов, не рантайма.** Nitro 2.14 работает
+  на h3 v1 (копия внутри `@nuxt/nitro-server`), а `@nuxt/devtools` 4.x тянет
+  h3 v2 через `@vitejs/devtools`. Без явного `"h3": "^1.15.11"` npm поднимает v2
+  в корень `node_modules`, и сгенерированные типы Nuxt смешивают `H3Event` из v2
+  с `readBody` из v1 → `npm run typecheck` падает с ~560 ошибками
+  `TS18046/TS2339` «Property … on type 'unknown'». Пин держит v1 в корне, v2
+  для devtools остаётся nested.
+- **`overrides` в `package.json` — security-фиксы без смены API.** Прямые
+  зависимости были чистыми, но транзитивные держали 25 уязвимостей
+  (1 critical, 10 high). Overrides поднимают их до патченных версий:
+  - `ws ^8.23.2`, `terser ^5.51.4`, `cross-spawn ^7.1.1` — патчи в тех же
+    мажорах (`socket.io` → `engine.io*`, `@nuxt/devtools` → `execa`);
+  - `minimatch ^11.0.12` и `esbuild ^0.28.2` — закрывают цепочки
+    `archiver → readdir-glob` (Nitro) и `@esbuild-kit` (drizzle-kit);
+  - `tar ^8.1.7` — новый мажор, в 7.x фиксов нет; используется только при
+    `nuxt build` (`@vercel/nft` → `@mapbox/node-pre-gyp`), сборка проверена;
+  - `valibot 1.4.2` (точный пин) — `@telegram-apps/sdk` и `@nuxtjs/sitemap`
+    держат ровно `1.0.0`; 1.4.2 — минимальная версия с обоими фиксами
+    (ReDoS в `EMOJI_REGEX`, `record()/flatten()`).
+  После overrides `npm audit` — **0 уязвимостей**. Пересматривать при обновлении
+  `socket.io`, `@nuxt/devtools`, `drizzle-kit`: когда апстрим поднимет версии сам,
+  overrides можно убирать по одному.
+- **`compatibilityDate` оставлен `2026-03-13`** после перехода на Nuxt 4.7:
+  поднятие включает новые поведения Nitro/h3 «по умолчанию» без явной
+  необходимости. Если понадобится новая фича Nitro — поднимать осознанно и
+  с прогоном `npm run typecheck` + `npm run build`.
 
 ---
 
