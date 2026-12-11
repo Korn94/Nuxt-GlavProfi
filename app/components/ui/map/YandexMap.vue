@@ -99,7 +99,10 @@ const props = defineProps({
   }
 })
 
-const API_KEY = 'dda27b6a-e4c6-4d25-835b-846135ea9c2b'
+// Загрузчик API Яндекс.Карт общий для всех карт сайта (app/composables/useYandexMaps.ts):
+// единый промис на приложение + ключ из runtimeConfig.public.yandexMapsApiKey
+// (переопределяется через NUXT_PUBLIC_YANDEX_MAPS_API_KEY).
+const { load: loadYandexMaps } = useYandexMaps()
 
 const mapContainer = ref(null)
 const activeProject = ref(null)
@@ -117,37 +120,6 @@ const projectsWithCoords = computed(() => {
     p.coordinates && p.coordinates.latitude && p.coordinates.longitude && p.slug
   )
 })
-
-const loadYandexMaps = () => {
-  return new Promise((resolve, reject) => {
-    if (window.ymaps && window.ymaps.Map) {
-      resolve(window.ymaps)
-      return
-    }
-
-    const oldScripts = document.querySelectorAll('script[src*="api-maps.yandex.ru/v3"]')
-    oldScripts.forEach(s => s.remove())
-
-    const script = document.createElement('script')
-    script.src = `https://api-maps.yandex.ru/2.1/?apikey=${API_KEY}&lang=ru_RU`
-    script.async = true
-    
-    script.onload = () => {
-      if (window.ymaps) {
-        window.ymaps.ready(() => resolve(window.ymaps))
-      } else {
-        reject(new Error('ymaps не определён'))
-      }
-    }
-    
-    script.onerror = (error) => {
-      console.error('Ошибка загрузки Yandex Maps API:', error)
-      reject(error)
-    }
-    
-    document.head.appendChild(script)
-  })
-}
 
 const createMarkerLayout = (ymaps) => {
   return ymaps.templateLayoutFactory.createClass(

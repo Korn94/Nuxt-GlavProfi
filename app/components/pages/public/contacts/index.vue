@@ -50,11 +50,31 @@
       <!-- Карта -->
       <section class="contact-map">
         <h2>Мы на карте</h2>
-        <iframe src="https://yandex.ru/map-widget/v1/?z=12&ol=biz&oid=187227784297" width="100%" height="400" frameborder="0"></iframe>
+        <!-- Свой компонент на JS API Яндекс.Карт вместо iframe-виджета map-widget/v1:
+             виджет внутри подгружает рекламную сеть Яндекса (РСЯ). -->
+        <UiMapYandexMapPlace
+          :center="officeCenter"
+          :zoom="17"
+          :height="400"
+          title="Офис ГлавПрофи"
+          :address="officeAddress"
+          :card-url="officeCardUrl"
+          :route-url="officeRouteUrl"
+        />
       </section>
     </main>
   </div>
 </template>
+
+<script setup>
+// Координаты офиса взяты из карточки организации на Яндекс.Картах (oid=187227784297).
+// Порядок как у Яндекс.Карт: [широта, долгота].
+const officeCenter = [54.626282, 39.741933]
+const officeAddress = 'г. Рязань, Право-Лыбедская ул., 40'
+const officeCardUrl = 'https://yandex.ru/maps/org/glavprofi/187227784297/'
+// Маршрут до офиса от текущего местоположения пользователя.
+const officeRouteUrl = 'https://yandex.ru/maps/?rtext=~54.626282%2C39.741933&rtt=auto'
+</script>
 
 <style lang="scss" scoped>
 .contacts-page {
@@ -167,10 +187,6 @@
         }
       }
 
-      iframe {
-        border-radius: 10px;
-        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
-      }
     }
   }
 
@@ -218,9 +234,10 @@
       color: #18191b;
     }
 
-    iframe {
-      border-radius: 10px;
-      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+    // Карта офиса (UiMapYandexMapPlace на JS API вместо iframe-виджета).
+    // Рамку и тень рисует сам компонент, здесь — только отступ от заголовка.
+    .map-place {
+      margin-top: 10px;
     }
   }
 }

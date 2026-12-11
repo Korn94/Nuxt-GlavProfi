@@ -396,6 +396,15 @@ export default defineNuxtConfig({
       from: process.env.NUXT_EMAIL_FROM || 'noreply@glavprofi.ru',
     },
     public: {
+      // 🗺️ Ключ JavaScript API Яндекс.Карт (карты на /projects и /contacts).
+      // Компоненты берут его через useYandexMaps() → runtimeConfig.public.
+      // Переопределяется без пересборки: NUXT_PUBLIC_YANDEX_MAPS_API_KEY.
+      // ⚠️ Реклама: баннеры показывает Виджет/Конструктор Яндекс Карт, поэтому
+      // iframe-виджет на /contacts заменён на JS API. Если когда-нибудь
+      // понадобится виджет — ключ должен быть привязан к тарифу
+      // «Базовый (без рекламы)» и к домену в Кабинете разработчика.
+      yandexMapsApiKey: process.env.NUXT_PUBLIC_YANDEX_MAPS_API_KEY ||
+        'dda27b6a-e4c6-4d25-835b-846135ea9c2b',
       // 📊 Google Analytics 4 (G-XXXXXXX). Пусто → GA не загружается вообще.
       // Переопределяется в рантайме через NUXT_PUBLIC_GA_ID (без пересборки).
       // ⚠️ gtag.js = 532 КБ (183 КБ gzip), поэтому грузится ЛЕНИВО и только в prod —
