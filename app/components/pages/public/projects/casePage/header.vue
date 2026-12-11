@@ -120,8 +120,9 @@ const breadcrumbItems = computed(() => {
       }
       
       h1 {
-        -webkit-text-shadow: -2px 2px 5px #ffffff;
-        -moz-text-shadow: -2px 2px 5px #ffffff;
+        // ⚠️ У `text-shadow` префиксов не бывает: `-webkit-text-shadow` не
+        // существует, а `-moz-text-shadow` Firefox помечает как неизвестное
+        // свойство. Оставляем только стандартное объявление.
         text-shadow: -2px 2px 5px #ffffff;
       }
       

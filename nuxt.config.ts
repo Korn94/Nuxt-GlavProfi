@@ -104,18 +104,6 @@ export default defineNuxtConfig({
   ],
 
   vite: {
-    // 🌐 DevTools (@vitejs/devtools в Nuxt 4.7): OTP-авторизация отключена —
-    // разработка ведётся удалённо по Tailscale. См. также плагин
-    // `devtools-hub-listen-all` ниже: без него WS-хаб DevTools слушает только
-    // localhost и по внешнему адресу (`http://<ip>:3000/__devtools/`) не работает.
-    devtools: {
-      // 🔓 OTP-авторизация DevTools (6-значный код из терминала) ОТКЛЮЧЕНА:
-      // разработка ведётся удалённо по Tailscale, код искать в терминале неудобно.
-      // Включить обратно: `NUXT_DEVTOOLS_AUTH=true npm run dev`.
-      // ⚠️ Это только для локальной разработки: порт DevTools открыт в сеть, и
-      // любой, кто до него достучится, получает доступ к ФС и командам.
-      clientAuth: process.env.NUXT_DEVTOOLS_AUTH === 'true',
-    },
     define: {
       global: 'globalThis',
       'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV),
@@ -170,16 +158,6 @@ export default defineNuxtConfig({
           }
           return null
         }
-      },
-      {
-        // 🌐 Хаб DevTools (@vitejs/devtools, sidecar-порты 9777/9778) биндится по
-        // `vite.server.host`; по умолчанию это "localhost", из-за чего DevTools
-        // открывался только с самой машины. Напрямую поле задать нельзя — Nuxt
-        // вырезает host/port из типа (TS2353), т.к. адрес слушает сам `nuxt dev`.
-        // Здесь слушаем все интерфейсы, чтобы DevTools работал по LAN/Tailscale.
-        // На сам Nuxt не влияет: Vite в middlewareMode свой порт не открывает.
-        name: 'devtools-hub-listen-all',
-        config: () => ({ server: { host: '0.0.0.0' } }),
       }
     ],
     css: {

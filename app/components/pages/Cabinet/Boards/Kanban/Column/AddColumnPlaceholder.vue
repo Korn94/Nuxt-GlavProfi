@@ -349,8 +349,13 @@ const handleSubmit = async () => {
     height: 56px;
   }
   
+  // ⚠️ CSS-свойства `size` не существует (есть только `@page { size }`) —
+  // объявление терялось, и иконка не уменьшалась. У <Icon size="32"> инлайн
+  // задан font-size, а сам svg имеет width/height="1em": CSS width/height
+  // переопределяют эти атрибуты, поэтому размер реально станет 28px.
   .placeholder-icon {
-    size: 28px;
+    width: 28px;
+    height: 28px;
   }
   
   .placeholder-text {
