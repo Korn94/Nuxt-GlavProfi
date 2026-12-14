@@ -53,8 +53,13 @@ export interface DBPriceItem {
   name: string
   unit: string
   price: string
-  sub_category_id: number
-  category_id?: number // ✅ Для определения демонтажа
+  /**
+   * ID подкатегории. В payload публичных страниц не ездит: id берётся из
+   * вложенности дерева (см. app/utils/calculatorPayload.ts).
+   */
+  sub_category_id?: number
+  /** ID категории — в payload не ездит, категория известна из вложенности */
+  category_id?: number
 }
 
 /** Нормализованная позиция для фронтенд-логики */

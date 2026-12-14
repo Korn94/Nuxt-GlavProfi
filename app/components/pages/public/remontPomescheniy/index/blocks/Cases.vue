@@ -13,7 +13,7 @@
           v-for="card in featuredCards"
           :key="card.id"
           :slug="card.slug"
-          :image="getMainImage(card.images)"
+          :image="getCardImage(card)"
           :title="card.title"
           :space="card.space"
         />
@@ -35,9 +35,16 @@ const loading = ref(true)
 const error = ref(null)
 const allCards = ref([])
 
+// Какие кейсы показываем в блоке (они же уходят в запрос на сервер)
+const FEATURED_SLUGS = ['ddx', 'klinika-alma']
+
 const fetchData = async () => {
   try {
-    const data = await $fetch('/api/portfolio')
+    // lite=1 + slugs: блоку нужны две карточки, а не всё портфолио
+    // с сотнями фото (см. projects/index.vue и API imageTypes).
+    const data = await $fetch('/api/portfolio', {
+      query: { lite: 1, slugs: FEATURED_SLUGS.join(',') }
+    })
     allCards.value = data?.data || []
   } catch (err) {
     error.value = 'Не удалось загрузить проекты.'
@@ -48,8 +55,7 @@ const fetchData = async () => {
 }
 
 const featuredCards = computed(() => {
-  const slugs = ['ddx', 'klinika-alma']
-  return allCards.value.filter(card => slugs.includes(card.slug))
+  return allCards.value.filter(card => FEATURED_SLUGS.includes(card.slug))
 })
 
 const getMainImage = (images) => {
@@ -57,6 +63,12 @@ const getMainImage = (images) => {
   const mainImage = images.find(img => img.type === 'main')
   const url = mainImage?.url || images[0]?.url || '/images/placeholder.jpg'
   // 🔥 Путь из БД (/uploads/...) в dev требует подстановки origin (см. useImageUrl)
+  return url.startsWith('/uploads/') ? useImageUrl(url) : url
+}
+
+// lite-ответ API содержит только previewImage
+const getCardImage = (card) => {
+  const url = card.previewImage || getMainImage(card.images)
   return url.startsWith('/uploads/') ? useImageUrl(url) : url
 }
 

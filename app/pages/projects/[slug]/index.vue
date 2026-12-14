@@ -46,7 +46,9 @@ const { data, pending: loading, error } = await useAsyncData(
       const [relatedResponse, allCasesResponse] = await Promise.all([
         caseData.category
           ? $fetch('/api/portfolio', {
-              query: { categories: caseData.category, limit: 6 }
+              // lite=1 — только поля кейса + previewImage: карточкам «похожих»
+              // не нужны галереи фото и works (они есть только у текущего кейса)
+              query: { lite: 1, categories: caseData.category, limit: 6 }
             }).catch(() => null)
           : null,
         // lite=1 — только поля кейсов, без images/works (см. server/api/portfolio/index.get.ts)

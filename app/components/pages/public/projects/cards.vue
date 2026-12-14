@@ -69,7 +69,7 @@
         <!-- Изображение -->
         <div class="case-card__image">
           <img
-            :src="getMainImage(card.images)"
+            :src="getCardImage(card)"
             :alt="card.title"
             loading="lazy"
           />
@@ -188,6 +188,16 @@ const getMainImage = (images) => {
   return url.startsWith('/uploads/') ? useImageUrl(url) : url
 }
 
+/**
+ * Картинка карточки. SSR-карточки приходят в lite-режиме API — с одним
+ * `previewImage` вместо массива `images` (см. projects/index.vue).
+ * Массив `images` поддерживаем для ответов без lite (догрузка/старые данные).
+ */
+const getCardImage = (card) => {
+  const url = card.previewImage || getMainImage(card.images)
+  return url.startsWith('/uploads/') ? useImageUrl(url) : url
+}
+
 const fetchData = async (page = 1, append = false) => {
   try {
     if (page === 1) {
@@ -200,6 +210,8 @@ const fetchData = async (page = 1, append = false) => {
     const query = {
       page,
       limit,
+      // lite=1 — только поля кейса + previewImage (без всех фото и works)
+      lite: 1,
       ...(activeTab.value !== 'Все' && { category: activeTab.value })
     }
 

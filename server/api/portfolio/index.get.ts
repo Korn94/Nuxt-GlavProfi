@@ -21,6 +21,18 @@ const validCategories = [
 
 type Category = Exclude<typeof validCategories[number], 'Все'>
 
+/** Допустимые типы изображений (совпадают с enum portfolio_images.type) */
+const VALID_IMAGE_TYPES = ['main', 'thumbnail', 'gallery', 'before', 'after'] as const
+type ImageType = typeof VALID_IMAGE_TYPES[number]
+
+/** Строка изображения в ответе API */
+type CaseImageRow = {
+  id: number
+  caseId: number
+  url: string
+  type: string
+}
+
 /** Поля кейса, которые уходят на клиент (без тяжёлых колонок) */
 const CASE_FIELDS = {
   id: portfolioCases.id,
@@ -67,6 +79,73 @@ function groupCases(cases: any[], images: any[], works: any[]) {
   })
 
   return Array.from(casesMap.values())
+}
+
+/**
+ * Изображения кейсов с фильтром по типам и лимитом «на кейс на тип».
+ *
+ * Зачем: у кейсов в БД десятки-сотни фото (fora-bank: 215 before + 142 after),
+ * а блокам «Фото до и после» нужно максимум 5 на каждую сторону
+ * (см. app/components/pages/public/remontPomescheniy/ui/BeforeAfterGallery.vue).
+ * Отдавать всё — это ~140 КБ в payload каждой страницы.
+ *
+ * @param caseIds       кейсы, для которых грузим изображения
+ * @param types         типы изображений (пустой массив — все типы)
+ * @param perTypeLimit  максимум изображений на кейс на тип (0 — без лимита)
+ */
+async function loadCaseImages(
+  caseIds: number[],
+  types: ImageType[],
+  perTypeLimit: number
+): Promise<CaseImageRow[]> {
+  if (caseIds.length === 0) return []
+
+  const where = types.length > 0
+    ? and(inArray(portfolioImages.caseId, caseIds), inArray(portfolioImages.type, types))
+    : inArray(portfolioImages.caseId, caseIds)
+
+  const rows = await db
+    .select({
+      id: portfolioImages.id,
+      caseId: portfolioImages.caseId,
+      url: portfolioImages.url,
+      type: portfolioImages.type
+    })
+    .from(portfolioImages)
+    .where(where)
+    .orderBy(portfolioImages.order)
+
+  if (perTypeLimit <= 0) return rows
+
+  // Лимит «на кейс на тип» без оконных функций MySQL: строки уже упорядочены
+  // по `order`, поэтому просто оставляем первые N каждого типа.
+  const counters = new Map<string, number>()
+  return rows.filter((image) => {
+    const key = `${image.caseId}:${image.type}`
+    const used = counters.get(key) ?? 0
+    if (used >= perTypeLimit) return false
+    counters.set(key, used + 1)
+    return true
+  })
+}
+
+/** Прикрепляет изображения (id/url/type) к кейсам — без works, для lite-режима */
+function attachImages<T extends { id: number }>(cases: T[], images: CaseImageRow[]) {
+  const byCase = new Map<number, CaseImageRow[]>()
+  images.forEach((image) => {
+    const list = byCase.get(image.caseId) ?? []
+    list.push(image)
+    byCase.set(image.caseId, list)
+  })
+
+  return cases.map((item) => ({
+    ...item,
+    images: (byCase.get(item.id) ?? []).map((image) => ({
+      id: image.id,
+      url: image.url,
+      type: image.type
+    }))
+  }))
 }
 
 /**
@@ -118,6 +197,25 @@ export default eventHandler(async (event) => {
   // по лёгкому списку строятся ссылки «предыдущий/следующий объект»,
   // без выгрузки всех фотографий портфолио в payload каждой страницы.
   const isLite = query.lite === '1' || query.lite === 'true'
+
+  // ⚡ imageTypes=before,after → вернуть в `images` только нужные типы.
+  // Блокам «Фото до и после» не нужны gallery/thumbnail, а у крупных кейсов
+  // это сотни записей (см. loadCaseImages ниже).
+  const imageTypesStr = query.imageTypes as string | undefined
+  const requestedImageTypes: ImageType[] = imageTypesStr
+    ? imageTypesStr
+        .split(',')
+        .map((item) => item.trim())
+        .filter((item): item is ImageType => VALID_IMAGE_TYPES.includes(item as ImageType))
+    : []
+  const hasImageFilter = requestedImageTypes.length > 0
+
+  // ⚡ imageLimit=5 → не больше N изображений на кейс на каждый тип.
+  // BeforeAfterGallery всё равно рендерит максимум 5 «до» и 5 «после».
+  const imageLimitStr = query.imageLimit as string | undefined
+  const parsedImageLimit = imageLimitStr ? parseInt(imageLimitStr) : 0
+  const imagePerTypeLimit =
+    Number.isFinite(parsedImageLimit) && parsedImageLimit > 0 ? parsedImageLimit : 0
 
   const page = Math.max(1, pageStr ? parseInt(pageStr) : 1)
   const limit = limitStr ? parseInt(limitStr) : 12
@@ -175,29 +273,29 @@ export default eventHandler(async (event) => {
       .where(and(publishedFilter, inArray(portfolioCases.slug, requestedSlugs)))
       .orderBy(portfolioCases.order, portfolioCases.id)
 
+    const pickedIds = pickedCases.map((c) => c.id)
+
     // lite: только поля кейсов + главное фото — для ссылок prev/next
+    // (+ отфильтрованные изображения, если запрошен `imageTypes`)
     if (isLite) {
-      const previews = await getCasePreviewImages(pickedCases.map((c) => c.id))
+      const [previews, liteImages] = await Promise.all([
+        getCasePreviewImages(pickedIds),
+        hasImageFilter
+          ? loadCaseImages(pickedIds, requestedImageTypes, imagePerTypeLimit)
+          : Promise.resolve(null)
+      ])
+      const liteCases = withPreviewImage(pickedCases, previews)
+
       setHeader(event, 'Cache-Control', 'public, max-age=60, stale-while-revalidate=300')
       return {
-        data: withPreviewImage(pickedCases, previews),
+        data: liteImages ? attachImages(liteCases, liteImages) : liteCases,
         meta: { page: 1, limit: pickedCases.length, total: pickedCases.length, totalPages: 1 }
       }
     }
 
-    const pickedIds = pickedCases.map((c) => c.id)
     const [pickedImages, pickedWorks] = pickedIds.length
       ? await Promise.all([
-          db
-            .select({
-              id: portfolioImages.id,
-              caseId: portfolioImages.caseId,
-              url: portfolioImages.url,
-              type: portfolioImages.type
-            })
-            .from(portfolioImages)
-            .where(inArray(portfolioImages.caseId, pickedIds))
-            .orderBy(portfolioImages.order),
+          loadCaseImages(pickedIds, requestedImageTypes, imagePerTypeLimit),
           db
             .select({
               id: portfoCaseWorks.id,
@@ -275,26 +373,25 @@ export default eventHandler(async (event) => {
     .orderBy(portfolioCases.order, portfolioCases.id)
 
   // lite: ссылки «предыдущий/следующий объект» строятся по этому списку,
-  // images/works не выгружаем — только главное фото для превью.
+  // images/works не выгружаем — только главное фото для превью
+  // (+ отфильтрованные изображения, если запрошен `imageTypes`).
   if (isLite) {
-    const previews = await getCasePreviewImages(caseIds)
+    const [previews, liteImages] = await Promise.all([
+      getCasePreviewImages(caseIds),
+      hasImageFilter
+        ? loadCaseImages(caseIds, requestedImageTypes, imagePerTypeLimit)
+        : Promise.resolve(null)
+    ])
+    const liteCases = withPreviewImage(cases, previews)
+
     return {
-      data: withPreviewImage(cases, previews),
+      data: liteImages ? attachImages(liteCases, liteImages) : liteCases,
       meta: { page, limit, total, totalPages }
     }
   }
 
-  // 4. Загружаем только нужные поля изображений
-  const images = await db
-    .select({
-      id: portfolioImages.id,
-      caseId: portfolioImages.caseId,
-      url: portfolioImages.url,
-      type: portfolioImages.type
-    })
-    .from(portfolioImages)
-    .where(inArray(portfolioImages.caseId, caseIds))
-    .orderBy(portfolioImages.order)
+  // 4. Загружаем изображения (с учётом `imageTypes` / `imageLimit`)
+  const images = await loadCaseImages(caseIds, requestedImageTypes, imagePerTypeLimit)
 
   // 5. Загружаем только нужные поля работ
   const works = await db

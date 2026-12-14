@@ -289,9 +289,24 @@ import type { NormalizedWorkItem } from '~/types/calculator'
 // ============================================================
 // ПОРТФОЛИО (SSR-загрузка, чтобы блоки не были пустыми в HTML)
 // ============================================================
+// ⚡ Запрашиваем ТОЛЬКО нужные кейсы и только фото «до/после» (5+5 на кейс):
+// раньше страница грузила всё портфолио (~1290 изображений) — ключ
+// `worktype-portfolio` занимал ~144 КБ payload (предупреждение NUXT_E8006).
+const PORTFOLIO_SLUGS = [...new Set([...projectSlugs, ...projectShowcaseSlugs])]
+
 const { data: portfolioResponse } = await useAsyncData(
   'worktype-portfolio',
-  () => $fetch<{ data?: Project[] } | Project[]>('/api/portfolio'),
+  () => $fetch<{ data?: Project[] } | Project[]>(
+    '/api/portfolio',
+    {
+      query: {
+        lite: 1,
+        imageTypes: 'before,after',
+        imageLimit: 5,
+        slugs: PORTFOLIO_SLUGS.join(','),
+      },
+    },
+  ),
   { default: () => ({ data: [] as Project[] }) }
 )
 

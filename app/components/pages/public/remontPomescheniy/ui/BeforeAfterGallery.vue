@@ -259,7 +259,17 @@ const fetchProjects = async () => {
   error.value = null
 
   try {
-    const data = await $fetch<{ data?: Project[] } | Project[]>(props.fetchUrl)
+    // lite=1 + imageTypes=before,after + imageLimit=5 — блоку нужны только
+    // фото «до/после» (максимум 5+5, см. beforeImages/afterImages ниже),
+    // а не вся галерея кейса (у fora-bank её 359 штук).
+    const query: Record<string, string | number> = {
+      lite: 1,
+      imageTypes: 'before,after',
+      imageLimit: 5,
+    }
+    if (props.slugs?.length) query.slugs = props.slugs.join(',')
+
+    const data = await $fetch<{ data?: Project[] } | Project[]>(props.fetchUrl, { query })
     const list = Array.isArray(data) ? data : data?.data
     const allProjects = Array.isArray(list) ? list : []
 

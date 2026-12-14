@@ -8,6 +8,7 @@ import type {
   PriceApiResponse
 } from '~/types/calculator'
 import { UNIT_MAP } from '~/types/calculator'
+import { stripCalculatorPayload } from '~/utils/calculatorPayload'
 
 // =============================================================================
 // 🎯 МАППИНГ 1: category_id → секция (САМЫЙ НАДЁЖНЫЙ ИСТОЧНИК)
@@ -309,7 +310,8 @@ function normalizeItem(
     name: item.name,
     normalizedUnit,
     pricePerUnit: isNaN(price) ? 0 : price,
-    subCategoryId: item.sub_category_id,
+    // id подкатегории берём из обхода дерева; поле в позиции — только fallback
+    subCategoryId: subCategoryId ?? item.sub_category_id ?? 0,
     section,
     tags: [],
     isDemolition
@@ -326,7 +328,12 @@ export function usePriceFetcher() {
       key: 'price-fetcher-calculator',
       immediate: true,
       server: true,
-      watch: false
+      watch: false,
+      // 🪶 В payload не нужны дублирующие поля позиций (sub_category_id,
+      // category_id): они повторяют вложенность дерева. ~17 КБ на страницу —
+      // см. app/utils/calculatorPayload.ts.
+      transform: (payload: PriceApiResponse) =>
+        stripCalculatorPayload(payload) ?? { categories: [] }
     }
   )
 

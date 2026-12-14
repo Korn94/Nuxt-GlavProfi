@@ -24,7 +24,7 @@
         <!-- Изображение -->
         <div class="case-card__image">
           <img
-            v-bind="responsiveImageAttrs(useImageUrl(getMainImage(card.images)), { sizes: '(max-width: 768px) 100vw, 50vw' })"
+            v-bind="responsiveImageAttrs(getCardImage(card), { sizes: '(max-width: 768px) 100vw, 50vw' })"
             :alt="card.title"
             loading="lazy"
             decoding="async"
@@ -88,7 +88,9 @@ const { data, pending } = await useAsyncData(
   async () => {
     try {
       const data = await $fetch('/api/portfolio', {
-        query: { slugs: FEATURED_SLUGS.join(',') }
+        // lite=1 — только поля кейса + previewImage: полный ответ тянет все
+        // фото кейса (у fora-bank их 359) и раздувает payload главной.
+        query: { lite: 1, slugs: FEATURED_SLUGS.join(',') }
       })
       return data?.data || []
     } catch (err) {
@@ -120,6 +122,9 @@ const getMainImage = (images) => {
   const mainImage = images.find(img => img.type === 'main')
   return mainImage?.url || images[0]?.url || '/images/placeholder.jpg'
 }
+
+// lite-ответ API содержит только previewImage (см. запрос выше)
+const getCardImage = (card) => useImageUrl(card.previewImage || getMainImage(card.images))
 </script>
 
 <style lang="scss" scoped>

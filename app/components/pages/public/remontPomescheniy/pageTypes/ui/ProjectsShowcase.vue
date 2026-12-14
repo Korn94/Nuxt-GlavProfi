@@ -50,7 +50,7 @@
             >
               <div class="projects-showcase__card-image">
                 <img
-                  :src="getMainImage(project.images)"
+                  :src="getProjectImage(project)"
                   :alt="project.title"
                   loading="lazy"
                 />
@@ -88,7 +88,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
-import type { Project, ProjectImage } from '../../ui/types'
+import type { Project } from '../../ui/types'
 
 const props = withDefaults(
   defineProps<{
@@ -128,11 +128,13 @@ const displayedProjects = computed<Project[]>(() => {
   return sourceProjects.value.filter((p) => p.slug && props.slugs!.includes(p.slug))
 })
 
-// Извлекаем главное изображение
-const getMainImage = (images?: ProjectImage[]): string => {
-  if (!images || images.length === 0) return '/images/placeholder.jpg'
+// Главное фото карточки: lite-ответ API отдаёт `previewImage` (без галереи),
+// полный ответ — массив `images` (оставлен как fallback).
+const getProjectImage = (project: Project): string => {
+  const preview = typeof project.previewImage === 'string' ? project.previewImage : ''
+  const images = project.images ?? []
   const main = images.find((img) => img.type === 'main')
-  const url = main?.url || images[0]?.url || '/images/placeholder.jpg'
+  const url = preview || main?.url || images[0]?.url || '/images/placeholder.jpg'
   // 🔥 Путь из БД (/uploads/...) в dev требует подстановки origin (см. useImageUrl)
   return url.startsWith('/uploads/') ? useImageUrl(url) : url
 }
@@ -146,7 +148,12 @@ const fetchProjects = async () => {
   error.value = null
 
   try {
-    const data = await $fetch<{ data?: Project[] } | Project[]>(props.fetchUrl)
+    // lite=1 — только поля кейса + previewImage; slugs фильтруем на сервере,
+    // чтобы не тянуть всё портфолио ради 2-3 карточек.
+    const query: Record<string, string | number> = { lite: 1 }
+    if (props.slugs?.length) query.slugs = props.slugs.join(',')
+
+    const data = await $fetch<{ data?: Project[] } | Project[]>(props.fetchUrl, { query })
     const list = Array.isArray(data) ? data : data?.data
     fetchedProjects.value = Array.isArray(list) ? list : []
   } catch (err) {

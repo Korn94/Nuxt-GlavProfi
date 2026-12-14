@@ -65,5 +65,7 @@ export interface Project {
   /** Площадь, напр. «120» (м²) */
   space?: number | string
   images?: ProjectImage[]
+  /** Главное фото кейса — приходит в lite-ответе `/api/portfolio?lite=1` */
+  previewImage?: string | null
   [key: string]: unknown
 }

@@ -259,7 +259,8 @@ const addMarkers = (ymaps) => {
 const showPopup = (project, placemark) => {
   activeProject.value = {
     ...project,
-    mainImage: getMainImage(project.images)
+    // lite-ответ API содержит только главное фото (см. projects/index.vue)
+    mainImage: project.previewImage || getMainImage(project.images)
   }
   
   const position = placemark.geometry.getCoordinates()

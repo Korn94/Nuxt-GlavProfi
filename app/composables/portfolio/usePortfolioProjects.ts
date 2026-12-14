@@ -63,6 +63,20 @@ const EMPTY_RESULT: PortfolioProjectsResult = {
   foreignCount: 0,
 }
 
+/**
+ * Общие query-параметры «лёгкого» ответа API.
+ *
+ * Блоки этих страниц используют только карточки (главное фото) и галерею
+ * «до/после» (максимум 5 фото на сторону). Полный ответ API тянет ВСЕ
+ * изображения кейсов (у fora-bank 359 фото) и раздувал payload страниц
+ * `/about`, `/remont-pomescheniy/*` до 95-133 КБ (NUXT_E8006).
+ */
+const PORTFOLIO_LITE_QUERY = {
+  lite: 1,
+  imageTypes: 'before,after',
+  imageLimit: 5,
+} as const
+
 /** Достаём массив кейсов из ответа API (поддерживаем оба формата) */
 function extractProjects(response: PortfolioApiResponse | Project[]): Project[] {
   const list = Array.isArray(response) ? response : response?.data
@@ -136,7 +150,10 @@ export async function usePortfolioProjects(
       if (hasCategoryMode) {
         if (categories.length === 0) return EMPTY_RESULT
 
-        const query: Record<string, string | number> = { categories: categories.join(',') }
+        const query: Record<string, string | number> = {
+          categories: categories.join(','),
+          ...PORTFOLIO_LITE_QUERY,
+        }
         if (limit > 0) query.limit = limit
 
         const response = await $fetch<PortfolioApiResponse | Project[]>(fetchUrl, { query })
@@ -155,7 +172,12 @@ export async function usePortfolioProjects(
       }
 
       // === Legacy-режим (/vidy-rabot/*): поведение 1:1 с прежним компонентом ===
-      const response = await $fetch<PortfolioApiResponse | Project[]>(fetchUrl)
+      // slugs фильтруем на сервере: раньше тянули ВСЁ портфолио и отбрасывали
+      // лишнее в браузере (десятки-сотни фото на кейс).
+      const query: Record<string, string | number> = { ...PORTFOLIO_LITE_QUERY }
+      if (slugs.length > 0) query.slugs = slugs.join(',')
+
+      const response = await $fetch<PortfolioApiResponse | Project[]>(fetchUrl, { query })
       const all = extractProjects(response)
       const projects = slugs.length > 0
         ? all.filter((project) => project.slug && slugs.includes(project.slug))

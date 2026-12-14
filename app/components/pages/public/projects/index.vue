@@ -128,12 +128,38 @@ const coordinatesMap = {
   'azs-zerno-rosneft': { latitude: 54.6470, longitude: 39.6406 }       // М-5 «Урал», 184-й км, 6
 }
 
-// Загрузка проектов для карты
+// ⚡ Первая страница карточек и точки карты грузятся в lite-режиме
+// (`/api/portfolio?lite=1`): только поля кейса + previewImage.
+// Полный ответ API весит ~200 КБ (у одного fora-bank 359 фото) и целиком
+// попадал в payload страницы (~139 КБ) — см. предупреждение NUXT_E8006.
+const PAGE_SIZE = 12
+
 const { data: allProjects } = await useAsyncData(
-  'all-projects-for-map',
+  'projects-first-page',
   async () => {
     try {
-      const data = await $fetch('/api/portfolio')
+      const data = await $fetch('/api/portfolio', {
+        query: { lite: 1, limit: PAGE_SIZE }
+      })
+      return data?.data || []
+    } catch (err) {
+      console.error('Ошибка при загрузке проектов:', err)
+      return []
+    }
+  }
+)
+
+// Точки для карты запрашиваем отдельно и только по нужным slug'ам:
+// при росте портфолио маркеры не будут зависеть от первой страницы карточек.
+const MAP_SLUGS = Object.keys(coordinatesMap)
+
+const { data: mapProjectsData } = await useAsyncData(
+  'projects-map-markers',
+  async () => {
+    try {
+      const data = await $fetch('/api/portfolio', {
+        query: { lite: 1, slugs: MAP_SLUGS.join(',') }
+      })
       return data?.data || []
     } catch (err) {
       console.error('Ошибка при загрузке проектов для карты:', err)
@@ -144,7 +170,7 @@ const { data: allProjects } = await useAsyncData(
 
 // Проекты с координатами для отображения на карте
 const mapProjects = computed(() => {
-  return (allProjects.value || [])
+  return (mapProjectsData.value || [])
     .filter(project => project?.slug)
     .map(project => ({
       ...project,
