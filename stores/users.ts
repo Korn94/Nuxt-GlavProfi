@@ -42,10 +42,15 @@ export const useUsersStore = defineStore('users', () => {
     return computed(() => users.value.filter(u => u.role === role))
   }
 
-  const isCacheValid = computed(() => {
-    if (!lastFetch.value) return false
-    return Date.now() - lastFetch.value < CACHE_TTL
-  })
+  /**
+   * ⚠️ Обычная функция, а не computed: Date.now() не реактивен, поэтому
+   * computed с TTL вычислялся один раз и больше не пересчитывался — кэш
+   * фактически становился «вечным».
+   */
+  function isCacheExpired(): boolean {
+    if (!lastFetch.value) return true
+    return Date.now() - lastFetch.value >= CACHE_TTL
+  }
 
   // ============================================
   // ACTIONS
@@ -56,7 +61,7 @@ export const useUsersStore = defineStore('users', () => {
    */
   async function fetchUsers(force = false) {
     // Если данные в кэше и не форсируем обновление — возвращаем кэш
-    if (!force && isCacheValid.value && users.value.length > 0) {
+    if (!force && !isCacheExpired() && users.value.length > 0) {
       console.log('[UsersStore] 📦 Используем кэш пользователей')
       return users.value
     }
@@ -168,7 +173,6 @@ export const useUsersStore = defineStore('users', () => {
     allUsers,
     getUserById,
     getUsersByRole,
-    isCacheValid,
 
     // Actions
     fetchUsers,

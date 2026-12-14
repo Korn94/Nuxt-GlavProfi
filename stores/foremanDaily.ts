@@ -264,6 +264,18 @@ export const useForemanDailyStore = defineStore('foremanDaily', () => {
     return Math.abs(sum - dailyRate) < 0.01
   }
 
+  // ── Сброс состояния (logout / смена пользователя) ──────────────────────
+  function clear() {
+    assignments.value = new Map()
+    dailyRates.value = new Map()
+    activeObjects.value = []
+    workers.value = []
+    bulkSelection.value = null
+    editMode.value = 'percent'
+    loading.value = false
+    error.value = null
+  }
+
   // ── Возврат интерфейса стора ───────────────────────────────────────────
   return {
     assignments,
@@ -287,6 +299,7 @@ export const useForemanDailyStore = defineStore('foremanDaily', () => {
     deleteAssignment,
     applyBulk,
     calculateSplit,
-    validateTotal
+    validateTotal,
+    clear
   }
 })

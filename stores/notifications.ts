@@ -12,6 +12,32 @@ export interface Notification {
   actions?: NotificationAction[]
 }
 
+/**
+ * Таймеры авто-скрытия/удаления уведомлений.
+ *
+ * Храним ссылки, чтобы снимать их при ручном закрытии/очистке: раньше
+ * setTimeout продолжал жить после remove(), а на SSR мог удерживать
+ * Node-процесс после рендера.
+ */
+const timers = new Map<string, ReturnType<typeof setTimeout>>()
+
+function clearNotificationTimer(id: string) {
+  const timer = timers.get(id)
+  if (timer !== undefined) {
+    clearTimeout(timer)
+    timers.delete(id)
+  }
+}
+
+function setNotificationTimer(id: string, callback: () => void, delay: number) {
+  clearNotificationTimer(id)
+  const timer = setTimeout(() => {
+    timers.delete(id)
+    callback()
+  }, delay)
+  timers.set(id, timer)
+}
+
 export const useNotificationStore = defineStore('notifications', {
   state: () => ({
     notifications: [] as Notification[],
@@ -23,7 +49,7 @@ export const useNotificationStore = defineStore('notifications', {
      * Показать уведомление
      */
     show(notification: Omit<Notification, 'id' | 'visible'>) {
-      const id = `notif-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+      const id = `notif-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`
       
       const newNotification: Notification = {
         id,
@@ -36,17 +62,16 @@ export const useNotificationStore = defineStore('notifications', {
       
       // Ограничиваем количество видимых уведомлений
       if (this.notifications.length > this.maxVisible) {
-        const oldest = this.notifications.pop()
-        if (oldest) {
-          this.remove(oldest.id)
-        }
+        const overflow = this.notifications.slice(this.maxVisible)
+        overflow.forEach(stale => this.remove(stale.id))
       }
       
-      // Автоматическое удаление через время
-      const duration = notification.duration || 6000
-      setTimeout(() => {
-        this.remove(id)
-      }, duration)
+      // Автоматическое удаление через время — только на клиенте
+      // (на SSR таймер удерживал бы Node-процесс и всё равно не виден пользователю)
+      const duration = notification.duration ?? 6000
+      if (process.client && duration > 0) {
+        setNotificationTimer(id, () => this.remove(id), duration)
+      }
       
       return id
     },
@@ -100,18 +125,23 @@ export const useNotificationStore = defineStore('notifications', {
      */
     close(id: string) {
       const notification = this.notifications.find(n => n.id === id)
-      if (notification) {
-        notification.visible = false
-        setTimeout(() => {
-          this.remove(id)
-        }, 300)
+      if (!notification) return
+
+      notification.visible = false
+
+      if (!process.client) {
+        this.remove(id)
+        return
       }
+
+      setNotificationTimer(id, () => this.remove(id), 300)
     },
     
     /**
      * Удалить уведомление из состояния
      */
     remove(id: string) {
+      clearNotificationTimer(id)
       this.notifications = this.notifications.filter(n => n.id !== id)
     },
     
@@ -119,11 +149,21 @@ export const useNotificationStore = defineStore('notifications', {
      * Очистить все уведомления
      */
     clear() {
+      const ids = new Set(this.notifications.map(n => n.id))
+      ids.forEach(clearNotificationTimer)
       this.notifications.forEach(n => {
         n.visible = false
       })
-      setTimeout(() => {
+
+      if (!process.client || ids.size === 0) {
         this.notifications = []
+        return
+      }
+
+      // Удаляем только уведомления, существовавшие на момент вызова: новые,
+      // показанные в течение 300 мс, не должны исчезнуть.
+      setTimeout(() => {
+        this.notifications = this.notifications.filter(n => !ids.has(n.id))
       }, 300)
     },
     

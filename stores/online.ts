@@ -278,11 +278,13 @@ export const useOnlineStore = defineStore('online', {
      */
     clear() {
       console.log('[OnlineStore] 🧹 Очистка состояния')
+      // ⚠️ Сначала отписка: unsubscribeFromUpdates() выходит сразу, если
+      // isSubscribed уже false, — иначе листенер оставался в SocketService.
+      this.unsubscribeFromUpdates()
       this.users = []
       this.error = null
       this.isSubscribed = false
       this.isInitialized = false
-      this.unsubscribeFromUpdates()
     },
 
     /**

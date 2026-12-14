@@ -1,4 +1,21 @@
 import { defineNuxtConfig } from 'nuxt/config';
+import type { ServerOptions } from 'vite';
+
+/**
+ * ⚙️ Host для Vite DevTools RPC-хаба в dev.
+ *
+ * ⚠️ В Nuxt 4.6+ поле `vite.server.host` намеренно исключено из типов
+ * NuxtConfig (`server?: Omit<ServerOptions, 'host' | 'port'>`) — host/port
+ * дев-сервера задаются через top-level `devServer` (см. `$development` ниже).
+ * Но `@vitejs/devtools` при поднятии отдельного RPC-sidecar (порт 9777) берёт
+ * host именно из `viteDevServer.config.server.host`; без него sidecar слушает
+ * только loopback и DevTools не работает по LAN-IP.
+ *
+ * Поэтому Vite-значение держим отдельной переменной с типом Vite
+ * `ServerOptions`: excess-property check применяется только к свежим
+ * object-литералам, и `host` попадает в `vite.server` без ошибки TS2353.
+ */
+const devViteServerOptions: ServerOptions = { host: '0.0.0.0' };
 
 /**
  * Микро-трекинг формы: сколько мс форма должна пробыть в кадре, чтобы form_view
@@ -365,18 +382,25 @@ export default defineNuxtConfig({
   // оставались относительными — идентично продакшену. В прод-сборку правило не попадает
   // (Nuxt мержит $development только при NODE_ENV=development). См. .env → NUXT_DEV_UPLOADS_ORIGIN.
   $development: {
-    // ⚠️ `host` нужен не для HMR (HMR идёт через listener Nuxt), а для
-    // @vitejs/devtools: из этого значения @vitejs/devtools берёт host
-    // sidecar-сервера RPC (порт 9777, `ws://<host>:9777/__ws`). Без него sidecar
-    // слушает только loopback, и если открыть стенд по LAN-IP (192.168.x.x:3000),
-    // панель DevTools открывается, но КАЖДЫЙ RPC падает с «refused» — разделы
-    // показывают ошибки. Адрес самого дев-сервера по-прежнему задаёт CLI.
-    // ⚠️ Побочный эффект: DevTools-RPC становится доступен из сети (там есть
-    // доступ к файлам/терминалу), поэтому не оставляйте это в недоверенной сети.
+    // 🖧 Дев-сервер слушает все интерфейсы (доступ по LAN-IP: 192.168.x.x:3000).
+    //
+    // ⚠️ В Nuxt 4.6+ host/port дев-сервера задаются ЗДЕСЬ (`devServer`), а не в
+    // `vite.server`: Nuxt владеет listener'ом и синхронизирует его с HMR и
+    // DevTools, а `vite.server.host`/`port` намеренно исключены из типов
+    // NuxtConfig (schema: Omit<ServerOptions, 'host' | 'port'>) — прежняя запись
+    // `vite: { server: { host } }` давала ошибку typecheck TS2353.
+    // Дублируем host в Vite-конфиг (через devViteServerOptions) ТОЛЬКО потому,
+    // что @vitejs/devtools читает `viteDevServer.config.server.host` для
+    // RPC-sidecar'а (порт 9777): без него sidecar слушает loopback, и при
+    // открытии стенда по LAN-IP панель DevTools открывается, но КАЖДЫЙ RPC
+    // падает с «refused».
+    // ⚠️ Побочный эффект: DevTools-RPC доступен из сети (там есть доступ к
+    // файлам/терминалу), поэтому не оставляйте это в недоверенной сети.
+    devServer: {
+      host: '0.0.0.0',
+    },
     vite: {
-      server: {
-        host: '0.0.0.0',
-      },
+      server: devViteServerOptions,
     },
     routeRules: {
       '/uploads/**': {
@@ -478,8 +502,9 @@ export default defineNuxtConfig({
   // Vite DevTools (@vitejs/devtools + @devframes/hub + vite-plugin-vue-devtools 9-rc).
   // Панель = группа «Nuxt» внутри Vite DevTools; сам Nuxt-клиент отдаётся
   // статикой по /__nuxt_devtools__/client/ (production-сборка @nuxt/devtools-assets).
-  // ⚠️ Host RPC-sidecar'а хаба (порт 9777) берётся из `vite.server.host` —
-  // см. комментарий в `$development` выше (без него DevTools не работает по LAN-IP).
+  // ⚠️ Host дев-сервера задаётся через `devServer.host`, а host RPC-sidecar'а
+  // хаба (порт 9777) — через `vite.server.host` (`devViteServerOptions`);
+  // см. комментарии в `$development` выше (без них DevTools не работает по LAN-IP).
   devtools: {
     enabled: true,
     timeline: {

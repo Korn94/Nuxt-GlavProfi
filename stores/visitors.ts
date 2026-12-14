@@ -289,6 +289,9 @@ export const useVisitorsStore = defineStore('visitors', {
      * Очистка состояния store
      */
     clear() {
+      // ⚠️ Сначала отписка: unsubscribeFromUpdates() выходит сразу, если
+      // isSubscribed уже false, — иначе листенер оставался в SocketService.
+      this.unsubscribeFromUpdates()
       this.visitors = []
       this.stats = null
       this.statsError = null
@@ -298,7 +301,6 @@ export const useVisitorsStore = defineStore('visitors', {
       this.deletingVisitId = null
       this.isSubscribed = false
       this.isInitialized = false
-      this.unsubscribeFromUpdates()
     }
   }
 })

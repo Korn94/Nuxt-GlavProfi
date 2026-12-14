@@ -19,9 +19,11 @@
 
 import { defineStore } from 'pinia'
 import { useCookie, useRouter } from 'nuxt/app'
+import { nextTick } from 'vue'
 import { useNotifications } from '~/composables/useNotifications'
 import { useApi } from '~/composables/useApi'
 import { clearCurrentUser } from '~/composables/useCurrentUser'
+import { resetSessionStores } from '~/utils/resetStores'
 import type { User } from '~/types'
 
 import { ROLE_LEVELS, type Role } from 'shared/constants/roles'
@@ -107,6 +109,45 @@ function extractTokenFromCookie(raw: string | null | undefined): string | null {
   return raw.length > 20 ? raw : null
 }
 
+const AUTH_TOKEN_COOKIE = 'auth_token'
+
+/**
+ * Прочитать сырое значение cookie с токеном.
+ *
+ * Сначала пробуем Nuxt-контекст (useCookie), а если его нет (например, экшн
+ * вызван вне setup/плагина) — читаем document.cookie на клиенте.
+ */
+function readRawAuthCookie(): string | null {
+  try {
+    return useCookie<string | null>(AUTH_TOKEN_COOKIE).value ?? null
+  } catch {
+    // Вне Nuxt-контекста — fallback ниже (только клиент)
+  }
+
+  if (!process.client) return null
+
+  const prefix = `${AUTH_TOKEN_COOKIE}=`
+  const entry = document.cookie
+    .split('; ')
+    .find(row => row.startsWith(prefix))
+
+  if (!entry) return null
+
+  const raw = entry.slice(prefix.length)
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
+/**
+ * Извлечь JWT текущей сессии из cookie (с учётом старого JSON-формата).
+ */
+function readTokenFromCookie(): string | null {
+  return extractTokenFromCookie(readRawAuthCookie())
+}
+
 // ============================================
 // STORE
 // ============================================
@@ -187,6 +228,14 @@ export const useAuthStore = defineStore('auth', {
           return
         }
 
+        // 🔑 Восстановление токена из cookie.
+        // На публичных страницах auth-стор на SSR не создаётся, поэтому его
+        // состояния нет в payload и hydrate() на клиенте не вызывается — без
+        // этого SPA-переход с публичной страницы в /cabinet уводил на /login.
+        if (!this.token) {
+          this.token = readTokenFromCookie()
+        }
+
         this.isChecking = true
         this.error = null
 
@@ -217,10 +266,9 @@ export const useAuthStore = defineStore('auth', {
         }
       } finally {
         if (process.client) {
-          import('vue').then(({ nextTick }) => {
-            nextTick(() => {
-              this.isChecking = false
-            })
+          // Ждём следующий тик — чтобы layout не мигнул спиннером при смене state
+          nextTick(() => {
+            this.isChecking = false
           })
         } else {
           this.isChecking = false
@@ -300,6 +348,10 @@ export const useAuthStore = defineStore('auth', {
         // Сбрасываем кэш useCurrentUser
         clearCurrentUser()
 
+        // 🔄 Чистим данные предыдущей сессии и возможный режим просмотра
+        useCookie('view_token').value = null
+        resetSessionStores()
+
         notifications.success(`Добро пожаловать, ${response.user.name}!`)
 
         if (process.client) {
@@ -358,6 +410,10 @@ export const useAuthStore = defineStore('auth', {
         // Сбрасываем кэш «текущего пользователя» (иначе шапка покажет админа)
         clearCurrentUser()
 
+        // 🧹 Данные других разделов относились к админу — сбрасываем,
+        // чтобы кабинет открывался с данными просматриваемого пользователя
+        resetSessionStores()
+
         notifications.info(
           `Просмотр: ${response.user.name} (только чтение)`,
           'Режим просмотра'
@@ -396,6 +452,7 @@ export const useAuthStore = defineStore('auth', {
         this.impersonator = null
         await this.init(true)
         clearCurrentUser()
+        resetSessionStores()
 
         notifications.success('Вы вернулись в свой аккаунт')
       } catch (error) {
@@ -405,6 +462,7 @@ export const useAuthStore = defineStore('auth', {
         this.isImpersonating = false
         this.impersonator = null
         await this.init(true)
+        resetSessionStores()
       }
     },
 
@@ -473,6 +531,11 @@ export const useAuthStore = defineStore('auth', {
         sessionIdCookie.value = null
 
         clearCurrentUser()
+
+        // 🧹 Чистим данные сессии в остальных сторах и возможный режим просмотра
+        useCookie('view_token').value = null
+        resetSessionStores()
+
         this.resetState()
 
         notifications.info('Вы вышли из системы')
@@ -484,6 +547,8 @@ export const useAuthStore = defineStore('auth', {
         notifications.error('Ошибка при выходе из системы')
         useCookie('auth_token').value = null
         useCookie('session_id').value = null
+        useCookie('view_token').value = null
+        resetSessionStores()
         this.resetState()
         useRouter().push('/login')
       }
@@ -526,8 +591,10 @@ export const useAuthStore = defineStore('auth', {
       // Очищаем cookie (сервер уже знает о разрыве)
       useCookie('auth_token').value = null
       useCookie('session_id').value = null
+      useCookie('view_token').value = null
 
       clearCurrentUser()
+      resetSessionStores()
       this.resetState()
 
       // Перенаправляем на логин
@@ -551,8 +618,13 @@ export const useAuthStore = defineStore('auth', {
      *
      * При ошибке — разлогиниваем (возможно, отозвали доступ полностью).
      */
-    async reloadPermissions(): Promise<void> {
-      if (!this.user || !this.token) return
+    async reloadPermissions(): Promise<boolean> {
+      // Токен мог не попасть в стор (например, стор создан на публичной
+      // странице из socket-обработчика) — пробуем восстановить из cookie.
+      if (!this.token) {
+        this.token = readTokenFromCookie()
+      }
+      if (!this.token) return false
 
       try {
         const api = useApi()
@@ -562,10 +634,12 @@ export const useAuthStore = defineStore('auth', {
         this.roleLevel = permsRes.level
 
         console.log('[AuthStore] 🔄 Права перезагружены')
+        return true
       } catch (error) {
         console.error('[AuthStore] Ошибка перезагрузки прав:', error)
         // При ошибке — разлогиниваем (возможно, отозвали доступ)
         await this.forceLogout('Не удалось загрузить права доступа. Сессия завершена.')
+        return false
       }
     },
 
@@ -597,8 +671,7 @@ export const useAuthStore = defineStore('auth', {
    * Поддерживает новый (plain JWT) и старый (JSON) форматы cookie.
    */
   hydrate(state: AuthState) {
-    const tokenCookie = useCookie('auth_token')
-    const token = extractTokenFromCookie(tokenCookie.value)
+    const token = readTokenFromCookie()
 
     if (!token) {
       state.token = null

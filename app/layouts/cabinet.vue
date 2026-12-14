@@ -82,7 +82,10 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  document.body.classList.remove('crm')
+  // Убираем и классы темы: иначе после выхода из кабинета в SPA-режиме
+  // `crm--light/dark` на body влиял бы на телепортированные элементы
+  // (уведомления/модалки) публичных страниц.
+  document.body.classList.remove('crm', 'crm--dark', 'crm--light')
 })
 </script>
 

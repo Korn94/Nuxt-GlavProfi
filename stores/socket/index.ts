@@ -217,14 +217,14 @@ export const useSocketStore = defineStore('socket', () => {
           authStore.logout()
         }, 2000) // Даём время прочитать уведомление
       } else {
-        // Просто перезагружаем права
+        // ⚠️ Именно reloadPermissions(), а не init(): у init() есть guard
+        // (`user && pages && !isChecking` → return), из-за которого права
+        // фактически не перезагружались, хотя уведомление об успехе показывалось.
+        // При ошибке reloadPermissions() сам вызывает forceLogout().
         console.log('[SocketStore] 🔄 Перезагрузка прав через /api/permissions...')
-        try {
-          await authStore.init()
+        const reloaded = await authStore.reloadPermissions()
+        if (reloaded) {
           notifications.success('Права обновлены', 'Изменения применены')
-        } catch (error) {
-          console.error('[SocketStore] Ошибка перезагрузки прав:', error)
-          notifications.error('Не удалось обновить права', 'Ошибка')
         }
       }
     })

@@ -1001,16 +1001,25 @@ TELEGRAM_WEBHOOK_URL=https://yourdomain.com/api/telegram
   `ws://<host>:9777/__ws`, и при открытии стенда по LAN-IP
   (`192.168.x.x:3000`) сокет отбивался (`refused`) — панель открывалась, но
   КАЖДЫЙ запрос данных падал. Host для sidecar `@vitejs/devtools` берёт из
-  `vite.server.host`, поэтому в `$development` задано
-  `vite.server.host: '0.0.0.0'`: sidecar слушает `0.0.0.0:9777`, и DevTools
-  работает и по `localhost`, и по LAN-IP.
+  `viteDevServer.config.server.host`, поэтому он задан `0.0.0.0`: sidecar слушает
+  `0.0.0.0:9777`, и DevTools работает и по `localhost`, и по LAN-IP.
+  ⚠️ В Nuxt 4.6+ `vite.server.host` исключён из типов `NuxtConfig`
+  (`server?: Omit<ServerOptions, 'host' | 'port'>`; `npm run typecheck` падал с
+  TS2353 на литерале `vite: { server: { host } }`): host/port дев-сервера
+  переехали в top-level `devServer.host/port` — в `$development` задано
+  `devServer: { host: '0.0.0.0' }` (плюс CLI `--host` в `npm run dev`).
+  Значение для Vite оставлено отдельной переменной `devViteServerOptions` с типом
+  Vite `ServerOptions`, она передаётся в `vite.server` — excess-property check к
+  переменным не применяется, поэтому типы сходятся без `as any`.
   ⚠️ Побочный эффект: пока дев-сервер открыт в сеть, DevTools-RPC тоже доступен из
   сети (а там есть доступ к файлам и терминалу) — не держите это в недоверенной
   сети. Через HTTPS-прокси DevTools всё равно не подключится (апстрим,
   ср. nuxt/devtools#1187) — открывайте по `http://<host>:3000` напрямую.
   Проверка (dev запущен):
   `curl -s -o NUL -w "%{http_code}" http://localhost:3000/__devtools/embedded.js`
-  → `200`; WS: `node -e "const w=new WebSocket('ws://localhost:9777/__ws');w.onopen=()=>{console.log('open');process.exit(0)}"`.
+  → `200`; WS: `node -e "const w=new WebSocket('ws://localhost:9777/__ws');w.onopen=()=>{console.log('open');process.exit(0)}"`
+  (если в `/__devtools/__connection.json` нет `port: 9777` — хаб использует общий
+  listener Nuxt и отдельный WS проверять не нужно).
   ℹ️ Отдельные вкладки требуют доп. условий, это не ошибка конфига:
   • *Inspect* — peer `vite-plugin-inspect` (без него показывается лаунчер
   «Install»; поставить: `npm i -D vite-plugin-inspect@^12`);
