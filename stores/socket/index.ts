@@ -61,7 +61,9 @@ function generateTabId(): string {
 
   const newTabId = `tab_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`
   sessionStorage.setItem(STORAGE_KEY, newTabId)
-  console.log('[SocketStore] 🆔 Сгенерирован новый ID вкладки:', newTabId)
+  if (import.meta.dev) {
+    console.log('[SocketStore] 🆔 Сгенерирован новый ID вкладки:', newTabId)
+  }
   return newTabId
 }
 
@@ -105,10 +107,11 @@ export const useSocketStore = defineStore('socket', () => {
 
     // ✅ ПОДКЛЮЧЕНИЕ
     socketService.on('connect', () => {
-      console.log('[SocketStore] ✅ Подключено к серверу')
-      console.log('[SocketStore] 📡 Socket ID:', socketService.getSocketId())
-      const transport = socketService.getTransport()
-      console.log('[SocketStore] 🚚 Транспорт:', transport)
+      if (import.meta.dev) {
+        console.log('[SocketStore] ✅ Подключено к серверу')
+        console.log('[SocketStore] 📡 Socket ID:', socketService.getSocketId())
+        console.log('[SocketStore] 🚚 Транспорт:', socketService.getTransport())
+      }
       isConnected.value = true
       isConnecting.value = false
       error.value = null
@@ -116,7 +119,9 @@ export const useSocketStore = defineStore('socket', () => {
 
       // ✅ Генерируем ID вкладки, но НЕ регистрируем — ждём session:initialized
       tabId.value = generateTabId()
-      console.log('[SocketStore] 🆔 Вкладка подготовлена:', tabId.value, '(регистрация после получения sessionId)')
+      if (import.meta.dev) {
+        console.log('[SocketStore] 🆔 Вкладка подготовлена:', tabId.value, '(регистрация после получения sessionId)')
+      }
     })
     // ✅ ОШИБКА ПОДКЛЮЧЕНИЯ
     socketService.on('connect_error', (err: any) => {
@@ -137,7 +142,9 @@ export const useSocketStore = defineStore('socket', () => {
 
     // ✅ ОТКЛЮЧЕНИЕ
     socketService.on('disconnect', (reason: string) => {
-      console.log('[SocketStore] 🔌 Отключено:', reason)
+      if (import.meta.dev) {
+        console.log('[SocketStore] 🔌 Отключено:', reason)
+      }
       isConnected.value = false
       isConnecting.value = false
       userId.value = null
@@ -145,13 +152,17 @@ export const useSocketStore = defineStore('socket', () => {
 
     // ✅ ПОПЫТКА ПЕРЕПОДКЛЮЧЕНИЯ
     socketService.on('reconnect_attempt', (attempt: number) => {
-      console.log(`[SocketStore] 🔄 Попытка переподключения ${attempt}/${maxReconnectAttempts.value}`)
+      if (import.meta.dev) {
+        console.log(`[SocketStore] 🔄 Попытка переподключения ${attempt}/${maxReconnectAttempts.value}`)
+      }
       reconnectAttempts.value = attempt
     })
 
     // ✅ УСПЕШНОЕ ПЕРЕПОДКЛЮЧЕНИЕ
     socketService.on('reconnect', (attempt: number) => {
-      console.log(`[SocketStore] ✅ Переподключено после ${attempt} попыток`)
+      if (import.meta.dev) {
+        console.log(`[SocketStore] ✅ Переподключено после ${attempt} попыток`)
+      }
       reconnectAttempts.value = 0
       error.value = null
     })
@@ -174,7 +185,9 @@ export const useSocketStore = defineStore('socket', () => {
     // ✅ P7: единственная точка записи cookie session_id на клиенте
     // (в SocketService.handleSessionInitialized запись убрана, чтобы не дублировать).
     socketService.on('session:initialized', (data: { sessionId: string; userId: number }) => {
-      console.log('[SocketStore] 🎫 Сессия инициализирована:', data.sessionId)
+      if (import.meta.dev) {
+        console.log('[SocketStore] 🎫 Сессия инициализирована:', data.sessionId)
+      }
       setSessionId(data.sessionId)
       userId.value = data.userId
 
@@ -187,7 +200,9 @@ export const useSocketStore = defineStore('socket', () => {
           currentPath,
           sessionId: data.sessionId  // Передаём sessionId явно для надёжности
         })
-        console.log('[SocketStore] 📌 Вкладка зарегистрирована:', tabId.value, 'на странице', currentPath)
+        if (import.meta.dev) {
+          console.log('[SocketStore] 📌 Вкладка зарегистрирована:', tabId.value, 'на странице', currentPath)
+        }
       }
     })
 
@@ -202,7 +217,9 @@ export const useSocketStore = defineStore('socket', () => {
       requireRelogin: boolean
       timestamp: string
     }) => {
-      console.log('[SocketStore] 📣 Права изменены:', data)
+      if (import.meta.dev) {
+        console.log('[SocketStore] 📣 Права изменены:', data)
+      }
 
       // Показываем уведомление пользователю
       notifications.warning(
@@ -221,7 +238,9 @@ export const useSocketStore = defineStore('socket', () => {
         // (`user && pages && !isChecking` → return), из-за которого права
         // фактически не перезагружались, хотя уведомление об успехе показывалось.
         // При ошибке reloadPermissions() сам вызывает forceLogout().
-        console.log('[SocketStore] 🔄 Перезагрузка прав через /api/permissions...')
+        if (import.meta.dev) {
+          console.log('[SocketStore] 🔄 Перезагрузка прав через /api/permissions...')
+        }
         const reloaded = await authStore.reloadPermissions()
         if (reloaded) {
           notifications.success('Права обновлены', 'Изменения применены')
@@ -269,7 +288,9 @@ export const useSocketStore = defineStore('socket', () => {
       timestamp: string
       message: string
     }) => {
-      console.log('[SocketStore] ✅ Подтверждение проверки прав:', data.message)
+      if (import.meta.dev) {
+        console.log('[SocketStore] ✅ Подтверждение проверки прав:', data.message)
+      }
     })
   }
 
@@ -280,21 +301,27 @@ export const useSocketStore = defineStore('socket', () => {
   // ⚠️ Загрузка сервиса асинхронная: ошибку чанка гасим в console (иначе —
   // unhandled rejection, например при 404 на устаревший хэш после деплоя).
   function subscribeToBoard(boardId: number) {
-    console.log(`[SocketStore] 🔔 Подписка на доску ${boardId}`)
+    if (import.meta.dev) {
+      console.log(`[SocketStore] 🔔 Подписка на доску ${boardId}`)
+    }
     void loadSocketService()
       .then(socketService => socketService.subscribeToBoard(boardId))
       .catch(error => console.error('[SocketStore] ❌ Не удалось подписаться на доску:', error))
   }
 
   function unsubscribeFromBoard(boardId: number) {
-    console.log(`[SocketStore] 📴 Отписка от доски ${boardId}`)
+    if (import.meta.dev) {
+      console.log(`[SocketStore] 📴 Отписка от доски ${boardId}`)
+    }
     void loadSocketService()
       .then(socketService => socketService.unsubscribeFromBoard(boardId))
       .catch(error => console.error('[SocketStore] ❌ Не удалось отписаться от доски:', error))
   }
 
   function unsubscribeFromAll() {
-    console.log('[SocketStore] 📴 Отписка от всех досок')
+    if (import.meta.dev) {
+      console.log('[SocketStore] 📴 Отписка от всех досок')
+    }
     void loadSocketService()
       .then(socketService => socketService.unsubscribeFromAll())
       .catch(error => console.error('[SocketStore] ❌ Не удалось отписаться от всех досок:', error))
@@ -305,7 +332,9 @@ export const useSocketStore = defineStore('socket', () => {
   // ============================================
 
   function clearState() {
-    console.log('[SocketStore] 🧹 Очистка состояния')
+    if (import.meta.dev) {
+      console.log('[SocketStore] 🧹 Очистка состояния')
+    }
     isConnected.value = false
     isConnecting.value = false
     userId.value = null

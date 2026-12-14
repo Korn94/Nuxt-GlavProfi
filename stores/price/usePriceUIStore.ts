@@ -10,7 +10,13 @@
  * - Поиск по работам
  * - Фильтрацию по активным работам (для админа)
  * - 🆕 Переключатель режима "админ / обычный пользователь"
- * - Автоматический сброс UI-состояния при смене категории (slug)
+ *
+ * ℹ️ Сброс UI-состояния при уходе со страницы прайса делает НЕ этот стор
+ * (раньше здесь был watch на смену slug — он был закомментирован и мёртв):
+ * - `app/composables/usePriceStores.ts` → `uiStore.resetUIState()` в `onUnmounted`;
+ * - `app/utils/resetStores.ts` → `resetUIState()` при смене/завершении сессии.
+ * Поэтому Nuxt-контекст (useRoute) этому стору не нужен — его можно создавать
+ * вне setup/плагина.
  *
  * 💾 СОХРАНЕНИЕ В LOCALSTORAGE:
  * Состояние isAdminView сохраняется между сессиями, чтобы админу
@@ -18,7 +24,6 @@
  */
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
-import { useRoute } from 'vue-router'
 
 // ========================================
 // 🔑 КОНСТАНТЫ
@@ -41,11 +46,6 @@ function readAdminViewFromStorage(): boolean {
 }
 
 export const usePriceUIStore = defineStore('price-ui', () => {
-  // ========================================
-  // 🧭 ROUTER (для watch на смену slug)
-  // ========================================
-  const route = useRoute()
-
   // ========================================
   // 📊 РЕАКТИВНОЕ СОСТОЯНИЕ
   // ========================================
@@ -199,23 +199,6 @@ export const usePriceUIStore = defineStore('price-ui', () => {
       )
     }
   }
-
-  // ========================================
-  // 🔄 СБРОС ПРИ СМЕНЕ SLUG
-  // ========================================
-  // Вычисляемый slug из параметров роута
-  const currentSlug = computed(() => {
-    const param = route.params.category
-    return (Array.isArray(param) ? param[0] : param) || ''
-  })
-
-  // Watch на изменение slug — сбрасываем UI при переходе между категориями
-  // watch(currentSlug, (newSlug, oldSlug) => {
-  //   if (newSlug !== oldSlug && oldSlug !== undefined) {
-  //     console.log(`🔄 Смена категории: ${oldSlug} → ${newSlug}, сбрасываем UI-состояние`)
-  //     resetUIState()
-  //   }
-  // })
 
   // ========================================
   // 🎁 ПУБЛИЧНЫЙ API

@@ -10,12 +10,18 @@
  * поэтому он САМ отвечает за проверку токена и возврат 401 при ошибке.
  * Это позволяет клиенту мягко обработать ситуацию (разлогинить пользователя).
  * 
- * @returns { user: UserData } при успехе
+ * @returns { user, impersonating, impersonator, permissions } при успехе
  * @throws 401 при отсутствии/невалидности токена
  * 
  * Примеры ответов:
- * ✅ Успех: { user: { id: 1, login: "admin", role: "admin", name: "Александр", ... } }
+ * ✅ Успех: { user: { id: 1, login: "admin", role: "admin", name: "Александр", ... }, permissions: { role, level, pages } }
  * ❌ Ошибка: 401 Unauthorized
+ *
+ * ⚡ С P1 здесь же отдаются права пользователя (`permissions`), чтобы
+ * `authStore.init()` делал один запрос вместо двух (/api/auth/check +
+ * /api/permissions). Отдельный `/api/permissions` остаётся:
+ * - fallback для клиента, если `permissions` в ответе нет;
+ * - для `reloadPermissions()` (сокет-событие `permissions:changed`, настройки прав).
  */
 
 import { defineEventHandler, createError } from 'h3'
@@ -25,6 +31,8 @@ import { eq } from 'drizzle-orm'
 import { verifyToken } from '../../utils/jwt'
 import { extractJwt } from '../../utils/cookies' // ✅ Централизованный хелпер парсинга куки
 import { resolveEffectiveUser } from '../../utils/impersonation'
+import { getUserPermissionsResponse } from '../../utils/permissions'
+import type { UserPermissionsResponse } from 'shared/types/permissions'
 
 export default defineEventHandler(async (event) => {
   // ============================================
@@ -68,6 +76,21 @@ export default defineEventHandler(async (event) => {
     // и метаданные имперсонации (клиент восстановит режим просмотра после F5).
     const resolved = await resolveEffectiveUser(event, realUser)
 
+    // ============================================
+    // 4.1. ПРАВА ПОЛЬЗОВАТЕЛЯ (для одного запроса в init())
+    // ============================================
+    // ⚠️ В СВОЁМ try/catch, а не в общем: внешний catch превращает любую ошибку
+    // в 401, и сбой выборки прав разлогинивал бы пользователя. Без `permissions`
+    // клиент просто сделает fallback-запрос к /api/permissions.
+    let permissions: UserPermissionsResponse | undefined
+    try {
+      // Внутри — кэш 5 минут (permissionsCache), так что лишнего DB-цикла нет:
+      // раньше init() всё равно запрашивал /api/permissions параллельно.
+      permissions = await getUserPermissionsResponse(resolved.user)
+    } catch (permError) {
+      console.error('[Auth/Check] Не удалось загрузить права пользователя:', permError)
+    }
+
     return {
       user: {
         id: resolved.user.id,
@@ -85,7 +108,8 @@ export default defineEventHandler(async (event) => {
             login: resolved.realUser.login,
             role: resolved.realUser.role
           }
-        : null
+        : null,
+      permissions
     }
   } catch (error) {
     // ============================================

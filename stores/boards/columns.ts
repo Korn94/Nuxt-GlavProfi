@@ -112,7 +112,9 @@ export const useColumnsStore = defineStore('columns', () => {
    */
   function setCurrentBoardId(boardId: number | null) {
     currentBoardId.value = boardId
-    console.log(`[ColumnsStore] 📋 Current board set to: ${boardId}`)
+    if (import.meta.dev) {
+      console.log(`[ColumnsStore] 📋 Current board set to: ${boardId}`)
+    }
   }
 
   // ============================================
@@ -129,7 +131,9 @@ export const useColumnsStore = defineStore('columns', () => {
     columnsByBoard.value = {}
     
     try {
-      console.log(`[ColumnsStore] 📥 Fetching columns for board ${boardId}`)
+      if (import.meta.dev) {
+        console.log(`[ColumnsStore] 📥 Fetching columns for board ${boardId}`)
+      }
       
       const api = useApi()
       const response = await api.get<{
@@ -143,7 +147,9 @@ export const useColumnsStore = defineStore('columns', () => {
       columnsByBoard.value = { [boardId]: columns.value }
       setCurrentBoardId(boardId)
       
-      console.log(`[ColumnsStore] ✅ Fetched ${response.columns.length} columns for board ${boardId}`)
+      if (import.meta.dev) {
+        console.log(`[ColumnsStore] ✅ Fetched ${response.columns.length} columns for board ${boardId}`)
+      }
       return response.columns
     } catch (err: any) {
       error.value = err.data?.statusMessage || 'Ошибка при загрузке колонок'
@@ -163,7 +169,9 @@ export const useColumnsStore = defineStore('columns', () => {
     error.value = null
     
     try {
-      console.log(`[ColumnsStore] 📥 Fetching column by ID: ${columnId}`)
+      if (import.meta.dev) {
+        console.log(`[ColumnsStore] 📥 Fetching column by ID: ${columnId}`)
+      }
       
       // ⚠️ Пока нет endpoint для получения одной колонки
       // Используем fetchColumns и фильтруем
@@ -195,7 +203,9 @@ export const useColumnsStore = defineStore('columns', () => {
     error.value = null
     
     try {
-      console.log('[ColumnsStore] 📤 Creating column on server...')
+      if (import.meta.dev) {
+        console.log('[ColumnsStore] 📤 Creating column on server...')
+      }
       
       const api = useApi()
       const response = await api.post<{
@@ -207,7 +217,9 @@ export const useColumnsStore = defineStore('columns', () => {
         throw new Error('Failed to create column: no column returned')
       }
       
-      console.log('[ColumnsStore] ✅ Column created on server:', response.column.id)
+      if (import.meta.dev) {
+        console.log('[ColumnsStore] ✅ Column created on server:', response.column.id)
+      }
       
       // ⛔ Не добавляем в store здесь — придёт socket событие
       // Это предотвращает дублирование при быстром сокете
@@ -233,7 +245,9 @@ export const useColumnsStore = defineStore('columns', () => {
     error.value = null
     
     try {
-      console.log(`[ColumnsStore] 📤 Updating column ${columnId} on server...`)
+      if (import.meta.dev) {
+        console.log(`[ColumnsStore] 📤 Updating column ${columnId} on server...`)
+      }
       
       // Находим boardId для endpoint
       const column = columns.value.find(c => c.id === columnId)
@@ -251,7 +265,9 @@ export const useColumnsStore = defineStore('columns', () => {
         throw new Error('Failed to update column: no column returned')
       }
       
-      console.log(`[ColumnsStore] ✅ Column ${columnId} updated on server.`)
+      if (import.meta.dev) {
+        console.log(`[ColumnsStore] ✅ Column ${columnId} updated on server.`)
+      }
       
       // ⛔ Не обновляем в store здесь — придёт socket событие
       return response.column
@@ -273,7 +289,9 @@ export const useColumnsStore = defineStore('columns', () => {
     error.value = null
     
     try {
-      console.log(`[ColumnsStore] 📤 Deleting column ${columnId} on server...`)
+      if (import.meta.dev) {
+        console.log(`[ColumnsStore] 📤 Deleting column ${columnId} on server...`)
+      }
       
       // Находим boardId для endpoint
       const column = columns.value.find(c => c.id === columnId)
@@ -289,7 +307,9 @@ export const useColumnsStore = defineStore('columns', () => {
         boardId: number
       }>(`/api/boards/${column.boardId}/columns/${columnId}`)
       
-      console.log(`[ColumnsStore] ✅ Column ${columnId} deleted on server.`)
+      if (import.meta.dev) {
+        console.log(`[ColumnsStore] ✅ Column ${columnId} deleted on server.`)
+      }
       
       // ⛔ Не удаляем из store здесь — придёт socket событие
     } catch (err: any) {
@@ -313,7 +333,9 @@ export const useColumnsStore = defineStore('columns', () => {
     error.value = null
     
     try {
-      console.log(`[ColumnsStore] 📤 Updating columns order for board ${boardId}...`)
+      if (import.meta.dev) {
+        console.log(`[ColumnsStore] 📤 Updating columns order for board ${boardId}...`)
+      }
       
       const api = useApi()
       await api.put<{
@@ -323,7 +345,9 @@ export const useColumnsStore = defineStore('columns', () => {
         updated: number
       }>(`/api/boards/${boardId}/columns/order`, { updates })
       
-      console.log(`[ColumnsStore] ✅ Columns order updated on server.`)
+      if (import.meta.dev) {
+        console.log(`[ColumnsStore] ✅ Columns order updated on server.`)
+      }
       
       // ⛔ Не обновляем в store здесь — придёт socket событие
     } catch (err: any) {
@@ -343,7 +367,9 @@ export const useColumnsStore = defineStore('columns', () => {
    * ⚠️ Используется только для UI-операций
    */
 function updateColumnOptimistic(columnId: number, data: Partial<BoardColumn>) {
-  console.log(`[ColumnsStore] 🔄 Optimistically updating column ${columnId}:`, data)
+  if (import.meta.dev) {
+    console.log(`[ColumnsStore] 🔄 Optimistically updating column ${columnId}:`, data)
+  }
   
   // ✅ ИСПРАВЛЕНО: Обновляем только существующие поля
   const globalIndex = columns.value.findIndex(c => c.id === columnId)
@@ -380,7 +406,9 @@ function updateColumnOptimistic(columnId: number, data: Partial<BoardColumn>) {
     boardId: number,
     orderedColumns: BoardColumn[]
   ) {
-    console.log(`[ColumnsStore] 🔄 Optimistically reordering columns on board ${boardId}`)
+    if (import.meta.dev) {
+      console.log(`[ColumnsStore] 🔄 Optimistically reordering columns on board ${boardId}`)
+    }
     
     const boardColumns = columnsByBoard.value[boardId]
     if (boardColumns && boardColumns.length > 0) {
@@ -413,7 +441,9 @@ function updateColumnOptimistic(columnId: number, data: Partial<BoardColumn>) {
    * 📡 Вызывается из SocketService
    */
   function handleColumnCreated(column: BoardColumn) {
-    console.log(`[ColumnsStore] 📡 Socket: column:created ${column.id}`)
+    if (import.meta.dev) {
+      console.log(`[ColumnsStore] 📡 Socket: column:created ${column.id}`)
+    }
     
     const exists = columns.value.some(c => c.id === column.id)
     if (!exists) {
@@ -430,9 +460,13 @@ function updateColumnOptimistic(columnId: number, data: Partial<BoardColumn>) {
         }
       }
       
-      console.log(`[ColumnsStore] ✅ Added column ${column.id} to store`)
+      if (import.meta.dev) {
+        console.log(`[ColumnsStore] ✅ Added column ${column.id} to store`)
+      }
     } else {
-      console.log(`[ColumnsStore] ⚠️ Column ${column.id} already exists`)
+      if (import.meta.dev) {
+        console.log(`[ColumnsStore] ⚠️ Column ${column.id} already exists`)
+      }
     }
   }
   
@@ -441,7 +475,9 @@ function updateColumnOptimistic(columnId: number, data: Partial<BoardColumn>) {
    * 📡 Вызывается из SocketService
    */
   function handleColumnUpdated(column: BoardColumn) {
-    console.log(`[ColumnsStore] 📡 Socket: column:updated ${column.id}`)
+    if (import.meta.dev) {
+      console.log(`[ColumnsStore] 📡 Socket: column:updated ${column.id}`)
+    }
     
     // Обновляем в глобальном списке
     const globalIndex = columns.value.findIndex(c => c.id === column.id)
@@ -472,7 +508,9 @@ function updateColumnOptimistic(columnId: number, data: Partial<BoardColumn>) {
       }
     }
     
-    console.log(`[ColumnsStore] ✅ Updated column ${column.id} in store`)
+    if (import.meta.dev) {
+      console.log(`[ColumnsStore] ✅ Updated column ${column.id} in store`)
+    }
   }
   
   /**
@@ -480,7 +518,9 @@ function updateColumnOptimistic(columnId: number, data: Partial<BoardColumn>) {
    * 📡 Вызывается из SocketService
    */
   function handleColumnDeleted(columnId: number) {
-    console.log(`[ColumnsStore] 📡 Socket: column:deleted ${columnId}`)
+    if (import.meta.dev) {
+      console.log(`[ColumnsStore] 📡 Socket: column:deleted ${columnId}`)
+    }
     
     // Находим колонку для получения boardId
     const column = columns.value.find(c => c.id === columnId)
@@ -496,7 +536,9 @@ function updateColumnOptimistic(columnId: number, data: Partial<BoardColumn>) {
       )
     }
     
-    console.log(`[ColumnsStore] ✅ Deleted column ${columnId} from store`)
+    if (import.meta.dev) {
+      console.log(`[ColumnsStore] ✅ Deleted column ${columnId} from store`)
+    }
   }
   
   /**
@@ -507,7 +549,9 @@ function updateColumnOptimistic(columnId: number, data: Partial<BoardColumn>) {
     boardId: number
     columns: Array<{ id: number; order: number }>
   }) {
-    console.log(`[ColumnsStore] 📡 Socket: columns:reordered`, data.columns)
+    if (import.meta.dev) {
+      console.log(`[ColumnsStore] 📡 Socket: columns:reordered`, data.columns)
+    }
     
     const boardColumns = columnsByBoard.value[data.boardId]
     if (boardColumns && boardColumns.length > 0) {
@@ -531,7 +575,9 @@ function updateColumnOptimistic(columnId: number, data: Partial<BoardColumn>) {
       })
     }
     
-    console.log(`[ColumnsStore] ✅ Columns order updated for board ${data.boardId}`)
+    if (import.meta.dev) {
+      console.log(`[ColumnsStore] ✅ Columns order updated for board ${data.boardId}`)
+    }
   }
 
   // ============================================
@@ -542,11 +588,15 @@ function updateColumnOptimistic(columnId: number, data: Partial<BoardColumn>) {
    */
   function subscribeToBoard(boardId: number) {
     if (subscribedBoardId.value === boardId) {
-      console.log(`[ColumnsStore] ⚠️ Already subscribed to board ${boardId}`)
+      if (import.meta.dev) {
+        console.log(`[ColumnsStore] ⚠️ Already subscribed to board ${boardId}`)
+      }
       return
     }
     
-    console.log(`[ColumnsStore] 🔔 Subscribing to board ${boardId}`)
+    if (import.meta.dev) {
+      console.log(`[ColumnsStore] 🔔 Subscribing to board ${boardId}`)
+    }
     subscribedBoardId.value = boardId
     
     // Подписка через SocketService
@@ -559,7 +609,9 @@ function updateColumnOptimistic(columnId: number, data: Partial<BoardColumn>) {
   function unsubscribeFromBoard(boardId: number) {
     if (subscribedBoardId.value === null) return
     
-    console.log(`[ColumnsStore] 📴 Unsubscribing from board ${subscribedBoardId.value}`)
+    if (import.meta.dev) {
+      console.log(`[ColumnsStore] 📴 Unsubscribing from board ${subscribedBoardId.value}`)
+    }
     
     // Отписка через SocketService
     socketService.unsubscribeFromBoard(boardId)
@@ -573,7 +625,9 @@ function updateColumnOptimistic(columnId: number, data: Partial<BoardColumn>) {
    * Очистить состояние store
    */
   function clearState() {
-    console.log('[ColumnsStore] 🧹 Clearing state')
+    if (import.meta.dev) {
+      console.log('[ColumnsStore] 🧹 Clearing state')
+    }
     columns.value = []
     columnsByBoard.value = {}
     error.value = null
@@ -585,7 +639,9 @@ function updateColumnOptimistic(columnId: number, data: Partial<BoardColumn>) {
    * Очистить колонки конкретной доски
    */
   function clearBoardColumns(boardId: number) {
-    console.log(`[ColumnsStore] 🧹 Clearing columns for board ${boardId}`)
+    if (import.meta.dev) {
+      console.log(`[ColumnsStore] 🧹 Clearing columns for board ${boardId}`)
+    }
     columns.value = columns.value.filter(c => c.boardId !== boardId)
     delete columnsByBoard.value[boardId]
   }

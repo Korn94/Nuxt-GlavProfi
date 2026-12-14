@@ -122,7 +122,9 @@ export const useTasksStore = defineStore('tasks', () => {
    */
   function setCurrentBoardId(boardId: number | null) {
     currentBoardId.value = boardId
-    console.log(`[TasksStore] 📋 Current board set to: ${boardId}`)
+    if (import.meta.dev) {
+      console.log(`[TasksStore] 📋 Current board set to: ${boardId}`)
+    }
   }
 
   /**
@@ -130,7 +132,9 @@ export const useTasksStore = defineStore('tasks', () => {
    */
   function selectTask(id: number | null) {
     selectedTaskId.value = id
-    console.log(`[TasksStore] 🎯 Task selected: ${id}`)
+    if (import.meta.dev) {
+      console.log(`[TasksStore] 🎯 Task selected: ${id}`)
+    }
   }
 
   // ============================================
@@ -153,7 +157,9 @@ export const useTasksStore = defineStore('tasks', () => {
       tasks.value = response.tasks || []
       tasksByBoard.value = { [boardId]: tasks.value }
       setCurrentBoardId(boardId)
-      console.log(`[TasksStore] ✅ Fetched ${response.tasks.length} tasks for board ${boardId}`)
+      if (import.meta.dev) {
+        console.log(`[TasksStore] ✅ Fetched ${response.tasks.length} tasks for board ${boardId}`)
+      }
       return response.tasks
     } catch (err: any) {
       error.value = err.data?.statusMessage || 'Ошибка при загрузке задач'
@@ -172,7 +178,9 @@ export const useTasksStore = defineStore('tasks', () => {
     loading.value = true
     error.value = null
     try {
-      console.log(`[TasksStore] 📥 Fetching task by ID: ${id}`)
+      if (import.meta.dev) {
+        console.log(`[TasksStore] 📥 Fetching task by ID: ${id}`)
+      }
       const api = useApi()
       const response = await api.get<{ task: Task }>(
         `/api/boards/tasks/${id}`
@@ -193,7 +201,9 @@ export const useTasksStore = defineStore('tasks', () => {
           tasksByBoard.value[currentBoardId.value] = boardTasks
         }
       }
-      console.log(`[TasksStore] ✅ Fetched task: ${response.task.id}`)
+      if (import.meta.dev) {
+        console.log(`[TasksStore] ✅ Fetched task: ${response.task.id}`)
+      }
       return response.task
     } catch (err: any) {
       error.value = err.data?.statusMessage || 'Ошибка при загрузке задачи'
@@ -215,8 +225,9 @@ export const useTasksStore = defineStore('tasks', () => {
     loading.value = true
     error.value = null
     try {
-      console.log('[TasksStore] 📤 Creating task on server...')
-      console.log('[TasksStore] 📤 Creating task on server...')
+      if (import.meta.dev) {
+        console.log('[TasksStore] 📤 Creating task on server...')
+      }
       const api = useApi()
       const response = await api.post<{ success: boolean; task: Task }>(
         `/api/boards/${boardId}/tasks`,
@@ -225,7 +236,9 @@ export const useTasksStore = defineStore('tasks', () => {
       if (!response.task) {
         throw new Error('Failed to create task: no task returned')
       }
-      console.log('[TasksStore] ✅ Task created on server:', response.task.id)
+      if (import.meta.dev) {
+        console.log('[TasksStore] ✅ Task created on server:', response.task.id)
+      }
       // ⛔ Не добавляем в store здесь - придёт socket событие
       // Это предотвращает дублирование при быстром сокете
       return response.task
@@ -249,7 +262,9 @@ export const useTasksStore = defineStore('tasks', () => {
     loading.value = true
     error.value = null
     try {
-      console.log(`[TasksStore] 📤 Updating task ${id} on server...`)
+      if (import.meta.dev) {
+        console.log(`[TasksStore] 📤 Updating task ${id} on server...`)
+      }
       const response = await $fetch<{ success: boolean; task: Task }>(
         `/api/boards/tasks/${id}`,
         {
@@ -260,7 +275,9 @@ export const useTasksStore = defineStore('tasks', () => {
       if (!response.task) {
         throw new Error('Failed to update task: no task returned')
       }
-      console.log(`[TasksStore] ✅ Task ${id} updated on server.`)
+      if (import.meta.dev) {
+        console.log(`[TasksStore] ✅ Task ${id} updated on server.`)
+      }
       // ⛔ Не обновляем в store здесь - придёт socket событие
       return response.task
     } catch (err: any) {
@@ -280,12 +297,16 @@ export const useTasksStore = defineStore('tasks', () => {
     loading.value = true
     error.value = null
     try {
-      console.log(`[TasksStore] 📤 Deleting task ${id} on server...`)
+      if (import.meta.dev) {
+        console.log(`[TasksStore] 📤 Deleting task ${id} on server...`)
+      }
       await $fetch<{ success: boolean; message: string }>(
         `/api/boards/tasks/${id}`,
         { method: 'DELETE' }
       )
-      console.log(`[TasksStore] ✅ Task ${id} deleted on server.`)
+      if (import.meta.dev) {
+        console.log(`[TasksStore] ✅ Task ${id} deleted on server.`)
+      }
       // ⛔ Не удаляем из store здесь - придёт socket событие
     } catch (err: any) {
       error.value = err.data?.statusMessage || 'Ошибка при удалении задачи'
@@ -304,7 +325,9 @@ export const useTasksStore = defineStore('tasks', () => {
    * ⚠️ Используется только для UI-операций (drag&drop статусов)
    */
   function updateTaskOptimistic(id: number, data: Partial<Task>) {
-    console.log(`[TasksStore] 🔄 Optimistically updating task ${id}:`, data)
+    if (import.meta.dev) {
+      console.log(`[TasksStore] 🔄 Optimistically updating task ${id}:`, data)
+    }
     // ✅ ПРОВЕРКА: tasks.value может быть undefined
     if (!tasks.value) return
     
@@ -336,7 +359,9 @@ export const useTasksStore = defineStore('tasks', () => {
     boardId: number,
     orderedTasks: Task[]
   ) {
-    console.log(`[TasksStore] 🔄 Optimistically reordering tasks on board ${boardId}`)
+    if (import.meta.dev) {
+      console.log(`[TasksStore] 🔄 Optimistically reordering tasks on board ${boardId}`)
+    }
     // ✅ ПРОВЕРКА: tasksByBoard.value[boardId] может быть undefined
     const boardTasks = tasksByBoard.value[boardId]
     if (boardTasks && boardTasks.length > 0) {
@@ -368,7 +393,9 @@ export const useTasksStore = defineStore('tasks', () => {
    * 📡 Вызывается из SocketService
    */
   function handleTaskCreated(task: Task) {
-    console.log(`[TasksStore] 📡 Socket: task:created ${task.id}`)
+    if (import.meta.dev) {
+      console.log(`[TasksStore] 📡 Socket: task:created ${task.id}`)
+    }
     const exists = tasks.value.some(t => t.id === task.id)
     if (!exists) {
       tasks.value = [...tasks.value, task]
@@ -386,9 +413,13 @@ export const useTasksStore = defineStore('tasks', () => {
           ]
         }
       }
-      console.log(`[TasksStore] ✅ Added task ${task.id} to store`)
+      if (import.meta.dev) {
+        console.log(`[TasksStore] ✅ Added task ${task.id} to store`)
+      }
     } else {
-      console.log(`[TasksStore] ⚠️ Task ${task.id} already exists`)
+      if (import.meta.dev) {
+        console.log(`[TasksStore] ⚠️ Task ${task.id} already exists`)
+      }
     }
   }
 
@@ -397,7 +428,9 @@ export const useTasksStore = defineStore('tasks', () => {
    * 📡 Вызывается из SocketService
    */
   function handleTaskUpdated(task: Task) {
-    console.log(`[TasksStore] 📡 Socket: task:updated ${task.id}`)
+    if (import.meta.dev) {
+      console.log(`[TasksStore] 📡 Socket: task:updated ${task.id}`)
+    }
     
     // Обновляем в глобальном списке
     const globalIndex = tasks.value.findIndex(t => t.id === task.id)
@@ -433,7 +466,9 @@ export const useTasksStore = defineStore('tasks', () => {
       }
     }
     
-    console.log(`[TasksStore] ✅ Updated task ${task.id} in store`)
+    if (import.meta.dev) {
+      console.log(`[TasksStore] ✅ Updated task ${task.id} in store`)
+    }
   }
 
   /**
@@ -441,7 +476,9 @@ export const useTasksStore = defineStore('tasks', () => {
    * 📡 Вызывается из SocketService
    */
   function handleTaskDeleted(taskId: number) {
-    console.log(`[TasksStore] 📡 Socket: task:deleted ${taskId}`)
+    if (import.meta.dev) {
+      console.log(`[TasksStore] 📡 Socket: task:deleted ${taskId}`)
+    }
     // Находим задачу для получения boardId
     const task = tasks.value.find(t => t.id === taskId)
     const boardId = task?.boardId
@@ -457,7 +494,9 @@ export const useTasksStore = defineStore('tasks', () => {
     if (selectedTaskId.value === taskId) {
       selectedTaskId.value = null
     }
-    console.log(`[TasksStore] ✅ Deleted task ${taskId} from store`)
+    if (import.meta.dev) {
+      console.log(`[TasksStore] ✅ Deleted task ${taskId} from store`)
+    }
   }
 
   /**
@@ -469,7 +508,9 @@ export const useTasksStore = defineStore('tasks', () => {
     status: string
     tasks: Array<{ id: number; order: number }>
   }) {
-    console.log(`[TasksStore] 📡 Socket: tasks:reordered в колонке "${data.status}"`, data.tasks)
+    if (import.meta.dev) {
+      console.log(`[TasksStore] 📡 Socket: tasks:reordered в колонке "${data.status}"`, data.tasks)
+    }
     
     // ✅ ПРОВЕРКА: tasksByBoard.value[data.boardId] может быть undefined
     const boardTasks = tasksByBoard.value[data.boardId]
@@ -494,7 +535,9 @@ export const useTasksStore = defineStore('tasks', () => {
       })
     }
     
-    console.log(`[TasksStore] ✅ Порядок задач обновлён для доски ${data.boardId}`)
+    if (import.meta.dev) {
+      console.log(`[TasksStore] ✅ Порядок задач обновлён для доски ${data.boardId}`)
+    }
   }
 
   // ============================================
@@ -504,7 +547,9 @@ export const useTasksStore = defineStore('tasks', () => {
    * Очистить состояние store
    */
   function clearState() {
-    console.log('[TasksStore] 🧹 Clearing state')
+    if (import.meta.dev) {
+      console.log('[TasksStore] 🧹 Clearing state')
+    }
     tasks.value = []
     tasksByBoard.value = {}
     selectedTaskId.value = null
@@ -516,7 +561,9 @@ export const useTasksStore = defineStore('tasks', () => {
    * Очистить задачи конкретной доски
    */
   function clearBoardTasks(boardId: number) {
-    console.log(`[TasksStore] 🧹 Clearing tasks for board ${boardId}`)
+    if (import.meta.dev) {
+      console.log(`[TasksStore] 🧹 Clearing tasks for board ${boardId}`)
+    }
     tasks.value = tasks.value.filter(t => t.boardId !== boardId)
     delete tasksByBoard.value[boardId]
   }

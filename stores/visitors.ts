@@ -111,7 +111,9 @@ export const useVisitorsStore = defineStore('visitors', {
      */
     async init() {
       if (this.isInitialized) {
-        console.log('[VisitorsStore] ⚠️ Уже инициализирован')
+        if (import.meta.dev) {
+          console.log('[VisitorsStore] ⚠️ Уже инициализирован')
+        }
         return
       }
       try {
@@ -215,7 +217,9 @@ export const useVisitorsStore = defineStore('visitors', {
         const api = useApi()
         const response = await api.delete<DeleteVisitResponse>(`/api/visitors/history/${sessionId}`)
 
-        console.log(`[VisitorsStore] 🗑️ Визит ${sessionId} удалён из истории`)
+        if (import.meta.dev) {
+          console.log(`[VisitorsStore] 🗑️ Визит ${sessionId} удалён из истории`)
+        }
         return response
       } catch (error: any) {
         console.error('[VisitorsStore] ❌ Ошибка удаления визита:', error)
@@ -237,7 +241,9 @@ export const useVisitorsStore = defineStore('visitors', {
      */
     subscribeToUpdates() {
       if (this.isSubscribed) {
-        console.log('[VisitorsStore] ⚠️ Уже подписано на обновления')
+        if (import.meta.dev) {
+          console.log('[VisitorsStore] ⚠️ Уже подписано на обновления')
+        }
         return
       }
 
@@ -248,7 +254,9 @@ export const useVisitorsStore = defineStore('visitors', {
 
         socketService.on('visitors:update', visitorsUpdateHandler)
         this.isSubscribed = true
-        console.log('[VisitorsStore] ✅ Подписка на visitors:update активна')
+        if (import.meta.dev) {
+          console.log('[VisitorsStore] ✅ Подписка на visitors:update активна')
+        }
       } catch (error) {
         console.error('[VisitorsStore] ❌ Ошибка подписки на обновления:', error)
         this.error = 'Не удалось подписаться на обновления'

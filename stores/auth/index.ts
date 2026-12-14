@@ -82,6 +82,21 @@ interface AuthResponse {
   permissions?: UserPermissionsResponse
 }
 
+/**
+ * Ответ сервера на GET /api/auth/check
+ *
+ * ⚡ `permissions` отдаётся вместе с пользователем, чтобы `init()` делал один
+ * запрос вместо двух (/api/auth/check + /api/permissions). Поле опционально:
+ * если на сервере выборка прав упала, он вернёт ответ без него — тогда клиент
+ * делает fallback-запрос к /api/permissions.
+ */
+interface AuthCheckResponse {
+  user: User
+  impersonating?: boolean
+  impersonator?: ImpersonatorInfo | null
+  permissions?: UserPermissionsResponse
+}
+
 // ============================================
 // ХЕЛПЕРЫ РАБОТЫ С COOKIE
 // ============================================
@@ -214,11 +229,13 @@ export const useAuthStore = defineStore('auth', {
 
     /**
      * Инициализация сессии при загрузке приложения.
-     * Делает два параллельных запроса:
-     * - /api/auth/check — получить пользователя
-     * - /api/permissions — получить права
      *
-     * Это нормально для init, т.к. вызывается один раз при загрузке.
+     * ⚡ Один запрос: `/api/auth/check` отдаёт и пользователя, и права
+     * (`permissions`). Fallback на отдельный `/api/permissions` — только если
+     * сервер поле не вернул (например, сбой выборки прав не должен ронять проверку
+     * сессии). Это экономит один запрос и один DB-цикл на каждом SSR-рендере
+     * кабинета и на F5.
+     *
      * Race condition был в login() — там мы его убрали.
      */
     async init(force = false): Promise<void> {
@@ -245,16 +262,17 @@ export const useAuthStore = defineStore('auth', {
         }
 
         const api = useApi()
-        const [userRes, permsRes] = await Promise.all([
-          api.get<{ user: User; impersonating?: boolean; impersonator?: ImpersonatorInfo | null }>('/api/auth/check'),
-          api.get<UserPermissionsResponse>('/api/permissions'),
-        ])
+        const checkRes = await api.get<AuthCheckResponse>('/api/auth/check')
 
-        this.user = userRes.user
+        // ⚡ Права уже в ответе check; отдельный запрос — только как fallback
+        const permsRes = checkRes.permissions
+          ?? await api.get<UserPermissionsResponse>('/api/permissions')
+
+        this.user = checkRes.user
         this.pages = permsRes.pages as Record<PageSlug, PagePermissions>
         this.roleLevel = permsRes.level
-        this.isImpersonating = !!userRes.impersonating
-        this.impersonator = userRes.impersonator || null
+        this.isImpersonating = !!checkRes.impersonating
+        this.impersonator = checkRes.impersonator || null
         this.isAuthenticated = true
         this.initialized = true
       } catch (error) {
@@ -633,7 +651,9 @@ export const useAuthStore = defineStore('auth', {
         this.pages = permsRes.pages as Record<PageSlug, PagePermissions>
         this.roleLevel = permsRes.level
 
-        console.log('[AuthStore] 🔄 Права перезагружены')
+        if (import.meta.dev) {
+          console.log('[AuthStore] 🔄 Права перезагружены')
+        }
         return true
       } catch (error) {
         console.error('[AuthStore] Ошибка перезагрузки прав:', error)

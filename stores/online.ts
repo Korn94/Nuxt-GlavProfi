@@ -150,7 +150,9 @@ export const useOnlineStore = defineStore('online', {
      */
     async init() {
       if (this.isInitialized) {
-        console.log('[OnlineStore] ⚠️ Уже инициализирован')
+        if (import.meta.dev) {
+          console.log('[OnlineStore] ⚠️ Уже инициализирован')
+        }
         return
       }
       try {
@@ -179,7 +181,9 @@ export const useOnlineStore = defineStore('online', {
       this.error = null
 
       try {
-        console.log('[OnlineStore] 📥 Загрузка списка онлайн-пользователей...')
+        if (import.meta.dev) {
+          console.log('[OnlineStore] 📥 Загрузка списка онлайн-пользователей...')
+        }
 
         const api = useApi()
         const response = await api.get<{
@@ -191,7 +195,9 @@ export const useOnlineStore = defineStore('online', {
 
         this.users = response.users || []
 
-        console.log(`[OnlineStore] ✅ Загружено ${this.users.length} онлайн-пользователей`)
+        if (import.meta.dev) {
+          console.log(`[OnlineStore] ✅ Загружено ${this.users.length} онлайн-пользователей`)
+        }
 
         return this.users
       } catch (error: any) {
@@ -226,23 +232,31 @@ export const useOnlineStore = defineStore('online', {
     subscribeToUpdates() {
       // ✅ Проверяем, чтобы не подписываться дважды
       if (this.isSubscribed) {
-        console.log('[OnlineStore] ⚠️ Уже подписано на обновления')
+        if (import.meta.dev) {
+          console.log('[OnlineStore] ⚠️ Уже подписано на обновления')
+        }
         return
       }
 
-      console.log('[OnlineStore] 🔔 Подписка на socket-обновления...')
+      if (import.meta.dev) {
+        console.log('[OnlineStore] 🔔 Подписка на socket-обновления...')
+      }
 
       try {
         // ✅ P7: сохраняем ссылку на обработчик для точечной отписки
         onlineUpdateHandler = (users: OnlineUser[]) => {
-          console.log(`[OnlineStore] 📡 Получено обновление: ${users?.length || 0} пользователей`)
+          if (import.meta.dev) {
+            console.log(`[OnlineStore] 📡 Получено обновление: ${users?.length || 0} пользователей`)
+          }
           this.updateUsers(users)
         }
 
         socketService.on('online-users:update', onlineUpdateHandler)
 
         this.isSubscribed = true
-        console.log('[OnlineStore] ✅ Подписка активна')
+        if (import.meta.dev) {
+          console.log('[OnlineStore] ✅ Подписка активна')
+        }
       } catch (error) {
         console.error('[OnlineStore] ❌ Ошибка подписки на обновления:', error)
         this.error = 'Не удалось подписаться на обновления'
@@ -254,11 +268,15 @@ export const useOnlineStore = defineStore('online', {
      */
     unsubscribeFromUpdates() {
       if (!this.isSubscribed) {
-        console.log('[OnlineStore] ⚠️ Уже отписано от обновлений')
+        if (import.meta.dev) {
+          console.log('[OnlineStore] ⚠️ Уже отписано от обновлений')
+        }
         return
       }
 
-      console.log('[OnlineStore] 📴 Отписка от socket-обновлений...')
+      if (import.meta.dev) {
+        console.log('[OnlineStore] 📴 Отписка от socket-обновлений...')
+      }
 
       try {
         // ✅ P7: снимаем ТОЛЬКО свой листенер (без handler off() чистит все подписки события)
@@ -267,7 +285,9 @@ export const useOnlineStore = defineStore('online', {
           onlineUpdateHandler = null
         }
         this.isSubscribed = false
-        console.log('[OnlineStore] ✅ Отписка завершена')
+        if (import.meta.dev) {
+          console.log('[OnlineStore] ✅ Отписка завершена')
+        }
       } catch (error) {
         console.error('[OnlineStore] ❌ Ошибка отписки от обновлений:', error)
       }
@@ -277,7 +297,9 @@ export const useOnlineStore = defineStore('online', {
      * Очистка состояния store
      */
     clear() {
-      console.log('[OnlineStore] 🧹 Очистка состояния')
+      if (import.meta.dev) {
+        console.log('[OnlineStore] 🧹 Очистка состояния')
+      }
       // ⚠️ Сначала отписка: unsubscribeFromUpdates() выходит сразу, если
       // isSubscribed уже false, — иначе листенер оставался в SocketService.
       this.unsubscribeFromUpdates()

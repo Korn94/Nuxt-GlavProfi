@@ -170,7 +170,9 @@ export const useSubtasksStore = defineStore('subtasks', () => {
     error.value = null
 
     try {
-      console.log(`[SubtasksStore] 📥 Fetching subtasks for task ${taskId}`)
+      if (import.meta.dev) {
+        console.log(`[SubtasksStore] 📥 Fetching subtasks for task ${taskId}`)
+      }
 
       const api = useApi()
       const response = await api.get<{ subtasks: Subtask[] }>(
@@ -184,7 +186,9 @@ export const useSubtasksStore = defineStore('subtasks', () => {
 
       if (newSubtasks.length > 0) {
         subtasks.value = [...subtasks.value, ...newSubtasks]
-        console.log(`[SubtasksStore] ✅ Added ${newSubtasks.length} new subtasks`)
+        if (import.meta.dev) {
+          console.log(`[SubtasksStore] ✅ Added ${newSubtasks.length} new subtasks`)
+        }
       }
 
       // Очищаем кэш дерева для этой задачи
@@ -212,7 +216,9 @@ export const useSubtasksStore = defineStore('subtasks', () => {
     error.value = null
 
     try {
-      console.log(`[SubtasksStore] 📤 Creating subtask for task ${taskId}`, data)
+      if (import.meta.dev) {
+        console.log(`[SubtasksStore] 📤 Creating subtask for task ${taskId}`, data)
+      }
 
       // Проверка максимальной глубины
       if (data.parentId !== null && data.parentId !== undefined) {
@@ -237,7 +243,9 @@ export const useSubtasksStore = defineStore('subtasks', () => {
         throw new Error('Не удалось создать подзадачу: пустой ответ')
       }
 
-      console.log(`[SubtasksStore] ✅ Subtask created: ${response.subtask.id}`)
+      if (import.meta.dev) {
+        console.log(`[SubtasksStore] ✅ Subtask created: ${response.subtask.id}`)
+      }
 
       // ⛔ Не добавляем в store здесь - придёт socket событие
       // Это предотвращает дублирование при быстром сокете
@@ -264,7 +272,9 @@ export const useSubtasksStore = defineStore('subtasks', () => {
     error.value = null
 
     try {
-      console.log(`[SubtasksStore] 📤 Updating subtask ${id}`, data)
+      if (import.meta.dev) {
+        console.log(`[SubtasksStore] 📤 Updating subtask ${id}`, data)
+      }
 
       // Проверка циклической зависимости при смене родителя
       if (data.parentId !== undefined && data.parentId !== null) {
@@ -295,7 +305,9 @@ export const useSubtasksStore = defineStore('subtasks', () => {
         throw new Error('Не удалось обновить подзадачу: пустой ответ')
       }
 
-      console.log(`[SubtasksStore] ✅ Subtask updated: ${response.subtask.id}`)
+      if (import.meta.dev) {
+        console.log(`[SubtasksStore] ✅ Subtask updated: ${response.subtask.id}`)
+      }
 
       // ⛔ Не обновляем в store здесь - придёт socket событие
 
@@ -322,7 +334,9 @@ export const useSubtasksStore = defineStore('subtasks', () => {
     error.value = null
 
     try {
-      console.log(`[SubtasksStore] 📤 Completing subtask ${id}`, { isCompleted, updateChildren })
+      if (import.meta.dev) {
+        console.log(`[SubtasksStore] 📤 Completing subtask ${id}`, { isCompleted, updateChildren })
+      }
 
       const existingSubtask = getSubtaskById.value(id)
       if (!existingSubtask) {
@@ -344,7 +358,9 @@ export const useSubtasksStore = defineStore('subtasks', () => {
         throw new Error('Не удалось изменить статус подзадачи: пустой ответ')
       }
 
-      console.log(`[SubtasksStore] ✅ Subtask completed: ${response.subtask.id}`)
+      if (import.meta.dev) {
+        console.log(`[SubtasksStore] ✅ Subtask completed: ${response.subtask.id}`)
+      }
 
       // ⛔ Не обновляем в store здесь - придёт socket событие
 
@@ -367,14 +383,18 @@ export const useSubtasksStore = defineStore('subtasks', () => {
     error.value = null
 
     try {
-      console.log(`[SubtasksStore] 📤 Deleting subtask ${id}`)
+      if (import.meta.dev) {
+        console.log(`[SubtasksStore] 📤 Deleting subtask ${id}`)
+      }
 
       const api = useApi()
       await api.delete<{ success: boolean; message: string }>(
         `/api/boards/subtasks/${id}`
       )
 
-      console.log(`[SubtasksStore] ✅ Subtask deleted: ${id}`)
+      if (import.meta.dev) {
+        console.log(`[SubtasksStore] ✅ Subtask deleted: ${id}`)
+      }
 
       // ⛔ Не удаляем из store здесь - придёт socket событие
     } catch (err: any) {
@@ -395,7 +415,9 @@ export const useSubtasksStore = defineStore('subtasks', () => {
    * 📡 Вызывается из SocketService
    */
   function handleSubtaskCreated(subtask: Subtask) {
-    console.log(`[SubtasksStore] 📡 Socket: subtask:created ${subtask.id}`)
+    if (import.meta.dev) {
+      console.log(`[SubtasksStore] 📡 Socket: subtask:created ${subtask.id}`)
+    }
 
     const exists = subtasks.value.some(s => s.id === subtask.id)
     if (!exists) {
@@ -404,9 +426,13 @@ export const useSubtasksStore = defineStore('subtasks', () => {
       // Очищаем кэш дерева для этой задачи
       delete treeCache.value[subtask.taskId]
 
-      console.log(`[SubtasksStore] ✅ Added subtask ${subtask.id} to store`)
+      if (import.meta.dev) {
+        console.log(`[SubtasksStore] ✅ Added subtask ${subtask.id} to store`)
+      }
     } else {
-      console.log(`[SubtasksStore] ⚠️ Subtask ${subtask.id} already exists`)
+      if (import.meta.dev) {
+        console.log(`[SubtasksStore] ⚠️ Subtask ${subtask.id} already exists`)
+      }
     }
   }
 
@@ -415,7 +441,9 @@ export const useSubtasksStore = defineStore('subtasks', () => {
    * 📡 Вызывается из SocketService
    */
   function handleSubtaskUpdated(subtask: Subtask) {
-    console.log(`[SubtasksStore] 📡 Socket: subtask:updated ${subtask.id}`)
+    if (import.meta.dev) {
+      console.log(`[SubtasksStore] 📡 Socket: subtask:updated ${subtask.id}`)
+    }
 
     const index = subtasks.value.findIndex(s => s.id === subtask.id)
 
@@ -430,13 +458,17 @@ export const useSubtasksStore = defineStore('subtasks', () => {
       // Очищаем кэш дерева для этой задачи
       delete treeCache.value[subtask.taskId]
 
-      console.log(`[SubtasksStore] ✅ Updated subtask ${subtask.id} in store`)
+      if (import.meta.dev) {
+        console.log(`[SubtasksStore] ✅ Updated subtask ${subtask.id} in store`)
+      }
     } else {
       // Добавляем новую (если пришла но не была в store)
       subtasks.value = [...subtasks.value, subtask]
       delete treeCache.value[subtask.taskId]
 
-      console.log(`[SubtasksStore] ✅ Added subtask ${subtask.id} to store (was missing)`)
+      if (import.meta.dev) {
+        console.log(`[SubtasksStore] ✅ Added subtask ${subtask.id} to store (was missing)`)
+      }
     }
   }
 
@@ -445,7 +477,9 @@ export const useSubtasksStore = defineStore('subtasks', () => {
    * 📡 Вызывается из SocketService
    */
   function handleSubtaskDeleted(subtaskId: number, taskId: number) {
-    console.log(`[SubtasksStore] 📡 Socket: subtask:deleted ${subtaskId}`)
+    if (import.meta.dev) {
+      console.log(`[SubtasksStore] 📡 Socket: subtask:deleted ${subtaskId}`)
+    }
 
     // Собираем все ID для удаления (сама подзадача + все дочерние)
     const collectIds = (id: number): number[] => {
@@ -464,7 +498,9 @@ export const useSubtasksStore = defineStore('subtasks', () => {
     // Очищаем кэш дерева для этой задачи
     delete treeCache.value[taskId]
 
-    console.log(`[SubtasksStore] ✅ Deleted ${beforeCount - subtasks.value.length} subtasks (including children)`)
+    if (import.meta.dev) {
+      console.log(`[SubtasksStore] ✅ Deleted ${beforeCount - subtasks.value.length} subtasks (including children)`)
+    }
   }
 
   // ============================================
@@ -476,11 +512,15 @@ export const useSubtasksStore = defineStore('subtasks', () => {
    */
   function subscribeToBoard(boardId: number) {
     if (subscribedBoardId.value === boardId) {
-      console.log(`[SubtasksStore] ⚠️ Already subscribed to board ${boardId}`)
+      if (import.meta.dev) {
+        console.log(`[SubtasksStore] ⚠️ Already subscribed to board ${boardId}`)
+      }
       return
     }
 
-    console.log(`[SubtasksStore] 🔔 Subscribing to board ${boardId}`)
+    if (import.meta.dev) {
+      console.log(`[SubtasksStore] 🔔 Subscribing to board ${boardId}`)
+    }
     subscribedBoardId.value = boardId
   }
 
@@ -490,7 +530,9 @@ export const useSubtasksStore = defineStore('subtasks', () => {
   function unsubscribeFromBoard() {
     if (subscribedBoardId.value === null) return
 
-    console.log(`[SubtasksStore] 📴 Unsubscribing from board ${subscribedBoardId.value}`)
+    if (import.meta.dev) {
+      console.log(`[SubtasksStore] 📴 Unsubscribing from board ${subscribedBoardId.value}`)
+    }
     subscribedBoardId.value = null
   }
 
@@ -530,7 +572,9 @@ export const useSubtasksStore = defineStore('subtasks', () => {
    * Очистить состояние store
    */
   function clearState() {
-    console.log('[SubtasksStore] 🧹 Clearing state')
+    if (import.meta.dev) {
+      console.log('[SubtasksStore] 🧹 Clearing state')
+    }
     subtasks.value = []
     treeCache.value = {}
     error.value = null
@@ -541,7 +585,9 @@ export const useSubtasksStore = defineStore('subtasks', () => {
    * Очистить подзадачи конкретной задачи
    */
   function clearTaskSubtasks(taskId: number) {
-    console.log(`[SubtasksStore] 🧹 Clearing subtasks for task ${taskId}`)
+    if (import.meta.dev) {
+      console.log(`[SubtasksStore] 🧹 Clearing subtasks for task ${taskId}`)
+    }
     subtasks.value = subtasks.value.filter(s => s.taskId !== taskId)
     delete treeCache.value[taskId]
   }

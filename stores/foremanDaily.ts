@@ -10,6 +10,47 @@ import type {
   SplitMode
 } from '~/types/daily-assignments'
 
+// ── Даты (МСК, детерминированно на сервере и клиенте) ─────────────────────
+/**
+ * Ключ даты «YYYY-MM-DD» по московскому времени.
+ *
+ * ⚠️ Раньше здесь был `toISOString().slice(0, 10)` — это UTC-дата, поэтому
+ * в МСК с 00:00 до 03:00 «сегодня» оставалось вчерашним днём.
+ * `timeZone` указан явно (как в `shared/utils/priceDates.ts`): сервер (UTC)
+ * и браузер (МСК) получают одинаковую строку → нет hydration mismatch.
+ *
+ * Сервер хранит дату подневки как календарную метку (`new Date('YYYY-MM-DD')`
+ * → `toISOString().slice(0, 10)` в daily-assignments.get.ts), поэтому метка
+ * остаётся неизменной при любом часовом поясе клиента.
+ */
+const MOSCOW_DATE_KEY_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  timeZone: 'Europe/Moscow',
+})
+
+function moscowDateKey(date: Date): string {
+  return MOSCOW_DATE_KEY_FORMATTER.format(date)
+}
+
+/** Сдвиг ключа «YYYY-MM-DD» на N дней (арифметика в UTC — без TZ-сюрпризов). */
+function shiftDateKey(key: string, days: number): string {
+  const [y, m, d] = key.split('-').map(Number)
+  return new Date(Date.UTC(y!, m! - 1, d! + days)).toISOString().slice(0, 10)
+}
+
+/** МСК — фиксированный UTC+3 (без перехода на летнее время). */
+const MOSCOW_OFFSET_MS = 3 * 60 * 60 * 1000
+
+/** Миллисекунд до следующей московской полуночи (+1 с запаса). */
+function msUntilNextMoscowMidnight(): number {
+  const moscowNow = Date.now() + MOSCOW_OFFSET_MS
+  const dayMs = 24 * 60 * 60 * 1000
+  const nextMidnight = (Math.floor(moscowNow / dayMs) + 1) * dayMs
+  return nextMidnight - moscowNow + 1000
+}
+
 export const useForemanDailyStore = defineStore('foremanDaily', () => {
   // ── Состояние ──────────────────────────────────────────────────────────
   const assignments = ref<Map<string, DailyAssignment[]>>(new Map())
@@ -24,12 +65,34 @@ export const useForemanDailyStore = defineStore('foremanDaily', () => {
   // ── Даты ───────────────────────────────────────────────────────────────
   const editableDaysLimit = 30
 
-  const now = new Date()
-  const todayStr = ref<string>(now.toISOString().slice(0, 10))
-  
-  const minDate = new Date()
-  minDate.setDate(minDate.getDate() - editableDaysLimit)
-  const minEditableDate = ref<string>(minDate.toISOString().slice(0, 10))
+  /**
+   * «Сегодня» по Москве — реактивный штамп, чтобы даты не застывали при
+   * открытой вкладке (раньше `todayStr`/`minEditableDate` считались один раз
+   * при создании стора и после полуночи оставались вчерашними).
+   */
+  const todayStamp = ref<string>(moscowDateKey(new Date()))
+
+  const todayStr = computed(() => todayStamp.value)
+
+  const minEditableDate = computed(() => shiftDateKey(todayStamp.value, -editableDaysLimit))
+
+  // Пересчёт в московскую полночь. Только клиент и один setTimeout на вкладку.
+  // ⚠️ Не снимаем таймер в clear(): экземпляр стора живёт всё время вкладки,
+  // и после logout/login (resetSessionStores → clear()) даты не должны «застыть».
+  if (process.client) {
+    // Синхронизация с реальной датой клиента: полночь могла пройти между
+    // SSR-рендером и гидратацией — иначе штамп остался бы «вчерашним» до
+    // следующей полуночи.
+    todayStamp.value = moscowDateKey(new Date())
+
+    const scheduleNextDay = () => {
+      setTimeout(() => {
+        todayStamp.value = moscowDateKey(new Date())
+        scheduleNextDay()
+      }, msUntilNextMoscowMidnight())
+    }
+    scheduleNextDay()
+  }
 
   const workersWithDailyRate = computed(() =>
     workers.value.filter(w => w.dailyRate > 0)
@@ -52,7 +115,9 @@ export const useForemanDailyStore = defineStore('foremanDaily', () => {
   async function fetchWorkers() {
     const api = useApi() // 👈 Инициализация useApi внутри функции
     error.value = null
-    console.log('[Store:foremanDaily] Загрузка списка рабочих/мастеров с подневкой...')
+    if (import.meta.dev) {
+      console.log('[Store:foremanDaily] Загрузка списка рабочих/мастеров с подневкой...')
+    }
     try {
       // 👇 GET через useApi — токен и credentials автоматически
       const data = await api.get<DailyWorker[]>('/api/works/daily-work/workers-with-daily-rate')
@@ -60,7 +125,9 @@ export const useForemanDailyStore = defineStore('foremanDaily', () => {
       data.forEach(w => {
         if (w.dailyRate > 0) dailyRates.value.set(w.id, w.dailyRate)
       })
-      console.log(`[Store:foremanDaily] Загружено рабочих: ${workers.value.length}`)
+      if (import.meta.dev) {
+        console.log(`[Store:foremanDaily] Загружено рабочих: ${workers.value.length}`)
+      }
     } catch (e: any) {
       console.error('[Store:foremanDaily] Ошибка загрузки рабочих:', e)
       error.value = e.message || 'Не удалось загрузить список'
@@ -70,11 +137,15 @@ export const useForemanDailyStore = defineStore('foremanDaily', () => {
   async function fetchActiveObjects() {
     const api = useApi() // 👈 Инициализация
     error.value = null
-    console.log('[Store:foremanDaily] Загрузка активных объектов...')
+    if (import.meta.dev) {
+      console.log('[Store:foremanDaily] Загрузка активных объектов...')
+    }
     try {
       const data = await api.get<ActiveObject[]>('/api/works/daily-work/active-objects')
       activeObjects.value = data || []
-      console.log(`[Store:foremanDaily] Загружено объектов: ${activeObjects.value.length}`)
+      if (import.meta.dev) {
+        console.log(`[Store:foremanDaily] Загружено объектов: ${activeObjects.value.length}`)
+      }
     } catch (e: any) {
       console.error('[Store:foremanDaily] Ошибка загрузки объектов:', e)
       error.value = e.message || 'Не удалось загрузить объекты'
@@ -83,7 +154,9 @@ export const useForemanDailyStore = defineStore('foremanDaily', () => {
 
   async function fetchAssignments(workerId: number, contractorType: 'worker' | 'master', from: string, to: string) {
     const api = useApi() // 👈 Инициализация
-    console.log(`[Store:foremanDaily] Загрузка назначений для ${contractorType} #${workerId} с ${from} по ${to}`)
+    if (import.meta.dev) {
+      console.log(`[Store:foremanDaily] Загрузка назначений для ${contractorType} #${workerId} с ${from} по ${to}`)
+    }
     
     try {
       // 👇 Параметры передаются через объект { params: {...} }
@@ -104,7 +177,9 @@ export const useForemanDailyStore = defineStore('foremanDaily', () => {
         vals.sort((a, b) => a.objectId - b.objectId)
         assignments.value.set(key, vals)
       })
-      console.log(`[Store:foremanDaily] Кэшировано ${grouped.size} дней назначений`)
+      if (import.meta.dev) {
+        console.log(`[Store:foremanDaily] Кэшировано ${grouped.size} дней назначений`)
+      }
     } catch (e: any) {
       console.error('[Store:foremanDaily] Ошибка загрузки назначений:', e)
       error.value = e.message || 'Не удалось загрузить историю'
@@ -113,7 +188,9 @@ export const useForemanDailyStore = defineStore('foremanDaily', () => {
 
   async function saveAssignment(payload: DailyAssignment) {
     const api = useApi() // 👈 Инициализация
-    console.log(`[Store:foremanDaily] Сохранение назначения на ${payload.date}`)
+    if (import.meta.dev) {
+      console.log(`[Store:foremanDaily] Сохранение назначения на ${payload.date}`)
+    }
     try {
       // 👇 POST через useApi — body сериализуется автоматически, credentials не нужны
       const res = await api.post<{ id: number } & Omit<DailyAssignment, 'id'>>('/api/works', {
@@ -144,7 +221,9 @@ export const useForemanDailyStore = defineStore('foremanDaily', () => {
       // Сортируем по objectId для консистентного отображения цветов
       current.sort((a, b) => a.objectId - b.objectId)
       assignments.value.set(key, current)
-      console.log('[Store:foremanDaily] Назначение успешно сохранено')
+      if (import.meta.dev) {
+        console.log('[Store:foremanDaily] Назначение успешно сохранено')
+      }
       return res
     } catch (e: any) {
       console.error('[Store:foremanDaily] Ошибка сохранения:', e)
@@ -154,26 +233,41 @@ export const useForemanDailyStore = defineStore('foremanDaily', () => {
 
   async function deleteAssignment(id: number) {
     const api = useApi() // 👈 Инициализация
-    console.log(`[Store:foremanDaily] Удаление записи #${id}`)
+    if (import.meta.dev) {
+      console.log(`[Store:foremanDaily] Удаление записи #${id}`)
+    }
     try {
       // 👇 DELETE через useApi
       await api.delete(`/api/works/${id}`)
-      
-      const updatedMap = new Map<string, DailyAssignment[]>()
-      assignments.value.forEach((arr, key) => {
+
+      // Точечное удаление: правим Map на месте (реактивность Map в Vue 3
+      // инструментирована — set/delete триггерят подписчиков), а не
+      // пересобираем весь кэш назначений.
+      for (const [key, arr] of assignments.value) {
+        let removed = false
         const filtered = arr.filter(a => {
           if (a.id === undefined) return true
-          return a.id !== id
+          if (a.id === id) {
+            removed = true
+            return false
+          }
+          return true
         })
-        if (filtered.length > 0) {
+
+        if (!removed) continue
+
+        if (filtered.length === 0) {
+          assignments.value.delete(key)
+        } else {
           // Сортируем по objectId для консистентного отображения цветов
           filtered.sort((a, b) => a.objectId - b.objectId)
-          updatedMap.set(key, filtered)
+          assignments.value.set(key, filtered)
         }
-      })
-      assignments.value = updatedMap
-      
-      console.log('[Store:foremanDaily] Запись удалена и кэш обновлен')
+      }
+
+      if (import.meta.dev) {
+        console.log('[Store:foremanDaily] Запись удалена и кэш обновлен')
+      }
     } catch (e: any) {
       console.error('[Store:foremanDaily] Ошибка удаления:', e)
       throw e
@@ -182,7 +276,9 @@ export const useForemanDailyStore = defineStore('foremanDaily', () => {
 
   async function applyBulk(payload: BulkAssignmentPayload) {
     const api = useApi() // 👈 Инициализация
-    console.log(`[Store:foremanDaily] Массовое применение на ${payload.dates.length} дней`)
+    if (import.meta.dev) {
+      console.log(`[Store:foremanDaily] Массовое применение на ${payload.dates.length} дней`)
+    }
     loading.value = true
     
     try {
@@ -222,7 +318,9 @@ export const useForemanDailyStore = defineStore('foremanDaily', () => {
         assignments.value.set(key, newAssignments)
       })
 
-      console.log(`[Store:foremanDaily] Массовое применение завершено: ${response.count} записей`)
+      if (import.meta.dev) {
+        console.log(`[Store:foremanDaily] Массовое применение завершено: ${response.count} записей`)
+      }
       
     } catch (e: any) {
       console.error('[Store:foremanDaily] Ошибка массового применения:', e)

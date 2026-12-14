@@ -35,12 +35,15 @@ export default defineNuxtPlugin(() => {
   // ============================================
   /**
    * `service` — уже загруженный синглтон сервиса (`null`, пока модуль не нужен).
-   * `handlersBound` — обработчики событий вешаются ОДИН раз, сразу после
-   * загрузки модуля и ДО `connect()`, иначе первые `connect`/`disconnect`
-   * не долетят до стора.
+   *
+   * ⛔ Обработчики `connect`/`disconnect` здесь НЕ вешаем: единственный владелец
+   * состояния сокета — стор (`stores/socket/index.ts` → `ensureEventHandlers()`).
+   * Плагин лишь гарантирует, что подписки стора навешены ДО `connect()`
+   * (`await socketStore.ensureEventHandlers()` во всех точках входа ниже).
+   * Раньше здесь висел дубль обработчиков, и плагин со стором наперегонки
+   * писали в одни и те же поля (`isConnected`, `error`).
    */
   let service: SocketService | null = null
-  let handlersBound = false
 
   const loadService = async (): Promise<SocketService> => {
     if (!service) {
@@ -48,23 +51,7 @@ export default defineNuxtPlugin(() => {
       service = module.socketService
     }
 
-    // Локальная константа: сужает тип до `SocketService` для замыканий ниже
-    const loaded = service
-
-    if (!handlersBound) {
-      handlersBound = true
-      loaded.on('connect', () => {
-        socketStore.isConnected = true
-        socketStore.error = null
-        console.log('[SocketPlugin] 🟢 Сокет подключён')
-      })
-      loaded.on('disconnect', (reason: string) => {
-        socketStore.isConnected = false
-        console.log(`[SocketPlugin] 🔴 Сокет отключён: ${reason}`)
-      })
-    }
-
-    return loaded
+    return service
   }
 
   // ============================================
@@ -129,8 +116,8 @@ export default defineNuxtPlugin(() => {
           service.disconnect()
         }
         // Сбрасываем состояние стора, чтобы UI сразу отреагировал
-        socketStore.isConnected = false
-        socketStore.userId = null
+        // (единый владелец состояния — стор, см. clearState()).
+        socketStore.clearState()
       }
       // 📍 Токен изменился (перелогин под другим пользователем)
       else if (token && oldToken && token !== oldToken) {
@@ -154,8 +141,10 @@ export default defineNuxtPlugin(() => {
   // ============================================
   // ✅ 4. Обработчики 'connect' / 'disconnect'
   // ============================================
-  // ⚠️ Регистрируются в `loadService()` — ПОСЛЕ загрузки модуля и ДО `connect()`,
-  // иначе первое подключение не долетело бы до стора.
+  // ⛔ P1: здесь больше нет своих обработчиков — плагин со стором дублировали
+  // запись в `isConnected`/`error`. Владелец состояния — стор
+  // (`setupEventHandlers()` в stores/socket/index.ts), он навешивается через
+  // `ensureEventHandlers()` до `connect()` во всех точках входа плагина.
   //
   // ✅ P7: обработчик 'connect_error' здесь больше не регистрируется.
   // Владельцы ответственности:

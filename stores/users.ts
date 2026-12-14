@@ -62,7 +62,9 @@ export const useUsersStore = defineStore('users', () => {
   async function fetchUsers(force = false) {
     // Если данные в кэше и не форсируем обновление — возвращаем кэш
     if (!force && !isCacheExpired() && users.value.length > 0) {
-      console.log('[UsersStore] 📦 Используем кэш пользователей')
+      if (import.meta.dev) {
+        console.log('[UsersStore] 📦 Используем кэш пользователей')
+      }
       return users.value
     }
 
@@ -70,14 +72,18 @@ export const useUsersStore = defineStore('users', () => {
     error.value = null
 
     try {
-      console.log('[UsersStore] 📥 Загрузка списка пользователей из API...')
+      if (import.meta.dev) {
+        console.log('[UsersStore] 📥 Загрузка списка пользователей из API...')
+      }
       const api = useApi()
       const response = await api.get<{ users: User[] }>('/api/users')
 
       users.value = response.users || []
       lastFetch.value = Date.now()
 
-      console.log(`[UsersStore] ✅ Загружено ${users.value.length} пользователей`)
+      if (import.meta.dev) {
+        console.log(`[UsersStore] ✅ Загружено ${users.value.length} пользователей`)
+      }
       return users.value
     } catch (err: any) {
       console.error('[UsersStore] ❌ Ошибка загрузки пользователей:', err)
@@ -98,7 +104,9 @@ export const useUsersStore = defineStore('users', () => {
     if (cached) return cached
 
     try {
-      console.log(`[UsersStore] 📥 Загрузка пользователя ID: ${id}`)
+      if (import.meta.dev) {
+        console.log(`[UsersStore] 📥 Загрузка пользователя ID: ${id}`)
+      }
       const api = useApi()
       const user = await api.get<User>(`/api/users/${id}`)
 
@@ -110,7 +118,9 @@ export const useUsersStore = defineStore('users', () => {
         users.value[existingIndex] = user
       }
 
-      console.log(`[UsersStore] ✅ Пользователь ${id} загружен`)
+      if (import.meta.dev) {
+        console.log(`[UsersStore] ✅ Пользователь ${id} загружен`)
+      }
       return user
     } catch (err: any) {
       console.error(`[UsersStore] ❌ Ошибка загрузки пользователя ${id}:`, err)
@@ -137,7 +147,9 @@ export const useUsersStore = defineStore('users', () => {
     } else {
       users.value.push(user)
     }
-    console.log(`[UsersStore] 🔄 Кэш пользователя ${user.id} обновлён`)
+    if (import.meta.dev) {
+      console.log(`[UsersStore] 🔄 Кэш пользователя ${user.id} обновлён`)
+    }
   }
 
   /**
@@ -147,7 +159,9 @@ export const useUsersStore = defineStore('users', () => {
     users.value = []
     lastFetch.value = null
     error.value = null
-    console.log('[UsersStore] 🧹 Кэш пользователей очищен')
+    if (import.meta.dev) {
+      console.log('[UsersStore] 🧹 Кэш пользователей очищен')
+    }
   }
 
   /**

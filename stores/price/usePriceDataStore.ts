@@ -18,7 +18,7 @@
  */
 
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, toRaw } from 'vue'
 import { useAuthStore } from 'stores/auth'
 import { usePriceUIStore } from './usePriceUIStore'
 import type {
@@ -66,10 +66,17 @@ export const usePriceDataStore = defineStore('price-data', () => {
   // ========================================
 
   /**
-   * Глубокое клонирование объекта (для создания snapshot при оптимистичных обновлениях).
+   * Снапшот дерева прайса для оптимистичных обновлений.
+   *
+   * ⚠️ `structuredClone(works.value)` на реактивном прокси падает с
+   * `DataCloneError` — поэтому сначала `toRaw()`. В отличие от прежнего
+   * `JSON.parse(JSON.stringify(...))`:
+   * - быстрее (нет сериализации в строку и обратно);
+   * - сохраняет `Date` (раньше при откате `createdAt`/`updatedAt` становились
+   *   ISO-строками).
    */
-  function deepClone<T>(obj: T): T {
-    return JSON.parse(JSON.stringify(obj))
+  function snapshotTree(): PriceCategory[] {
+    return structuredClone(toRaw(works.value))
   }
 
   /**
@@ -203,7 +210,7 @@ export const usePriceDataStore = defineStore('price-data', () => {
     apiCall: () => Promise<any>,
     onSuccess?: (result: any) => void,
   ) {
-    const snapshot = deepClone(works.value)
+    const snapshot = snapshotTree()
     // Снимок скаляра даты: оптимистичное создание двигает дату «Обновлено»,
     // и при откате она должна вернуться к прежнему значению (как и дерево).
     const snapshotTreeUpdatedAt = treeUpdatedAt.value
@@ -211,7 +218,9 @@ export const usePriceDataStore = defineStore('price-data', () => {
 
     try {
       const result = await apiCall()
-      console.log(`✅ ${actionName}: успешно`)
+      if (import.meta.dev) {
+        console.log(`✅ ${actionName}: успешно`)
+      }
       if (onSuccess) onSuccess(result)
       return result
     } catch (err: any) {
