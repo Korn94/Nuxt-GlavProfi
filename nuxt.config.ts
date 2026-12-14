@@ -365,6 +365,19 @@ export default defineNuxtConfig({
   // оставались относительными — идентично продакшену. В прод-сборку правило не попадает
   // (Nuxt мержит $development только при NODE_ENV=development). См. .env → NUXT_DEV_UPLOADS_ORIGIN.
   $development: {
+    // ⚠️ `host` нужен не для HMR (HMR идёт через listener Nuxt), а для
+    // @vitejs/devtools: из этого значения @vitejs/devtools берёт host
+    // sidecar-сервера RPC (порт 9777, `ws://<host>:9777/__ws`). Без него sidecar
+    // слушает только loopback, и если открыть стенд по LAN-IP (192.168.x.x:3000),
+    // панель DevTools открывается, но КАЖДЫЙ RPC падает с «refused» — разделы
+    // показывают ошибки. Адрес самого дев-сервера по-прежнему задаёт CLI.
+    // ⚠️ Побочный эффект: DevTools-RPC становится доступен из сети (там есть
+    // доступ к файлам/терминалу), поэтому не оставляйте это в недоверенной сети.
+    vite: {
+      server: {
+        host: '0.0.0.0',
+      },
+    },
     routeRules: {
       '/uploads/**': {
         proxy: `${(process.env.NUXT_DEV_UPLOADS_ORIGIN || 'https://glavprofi.ru').replace(/\/+$/, '')}/uploads/**`,
@@ -461,10 +474,30 @@ export default defineNuxtConfig({
     'services': '~~/services',
   },
 
+  // 🛠️ @nuxt/devtools 4.x — это НЕ старое приложение DevTools, а оболочка над
+  // Vite DevTools (@vitejs/devtools + @devframes/hub + vite-plugin-vue-devtools 9-rc).
+  // Панель = группа «Nuxt» внутри Vite DevTools; сам Nuxt-клиент отдаётся
+  // статикой по /__nuxt_devtools__/client/ (production-сборка @nuxt/devtools-assets).
+  // ⚠️ Host RPC-sidecar'а хаба (порт 9777) берётся из `vite.server.host` —
+  // см. комментарий в `$development` выше (без него DevTools не работает по LAN-IP).
   devtools: {
     enabled: true,
     timeline: {
       enabled: true,
     },
+    // ⚠️ Code Server включён в devtools 4.x ПО УМОЛЧАНИЮ и при первом открытии
+    // вкладки скачивает бинарь code-server (на Windows это чаще всего падает и
+    // засоряет панель ошибками). Для работы с кодом хватает «Open in editor».
+    codeServer: {
+      enabled: false,
+    },
+    // ℹ️ Остальные интеграции оставлены включёнными, но требуют доп. условий:
+    // • viteInspect — нужен peer `vite-plugin-inspect` (не установлен), иначе
+    //   вместо панели показывается лаунчер «Install»;
+    // • Nuxt SEO (nuxtseo-devtools-host) при первом открытии СОБИРАЕТ свой Nuxt-SPA
+    //   дочерним процессом и до готовности показывает заглушку;
+    // • vueDevTools — это vite-plugin-vue-devtools 9.0.0-rc, шумный по определению.
+    // Отключить любую из них: viteInspect: false / dataInspector: false /
+    // componentInspector: false / vueDevTools: false.
   },
 });
