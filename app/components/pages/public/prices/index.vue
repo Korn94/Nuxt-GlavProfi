@@ -257,7 +257,6 @@ import { buildPriceIndex, searchPriceIndex } from '~/utils/priceSearch'
 import { COMPANY } from 'shared/constants/company'
 import {
   formatPriceUpdatedDate,
-  maxPriceTreeUpdatedAt,
   toTimestamp,
 } from 'shared/utils/priceDates'
 import {
@@ -314,12 +313,16 @@ const currentPageId = computed(() => {
  * Сама страница без дерева для бейджа по-прежнему не годится: правки работ
  * её `updated_at` не трогают (см. server/api/price/[entity]/[id].put.ts),
  * поэтому берём максимум из двух источников, а не дату страницы.
+ *
+ * ⚠️ Максимум по дереву — `dataStore.treeUpdatedAt`, а не обход `works`:
+ * `updatedAt` узлов вырезается из payload (app/utils/pricePayload.ts), скаляр
+ * считается на сервере до вырезания и гидратируется вместе со стором.
  */
 const lastUpdated = computed<number>(() => {
   const page = props.categories.find(item => item.slug === props.activeCategory)
 
   return Math.max(
-    maxPriceTreeUpdatedAt(dataStore.works),
+    dataStore.treeUpdatedAt,
     toTimestamp(page?.updatedAt),
   )
 })

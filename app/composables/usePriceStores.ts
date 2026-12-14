@@ -23,6 +23,7 @@ import { usePriceDataStore } from 'stores/price/usePriceDataStore'
 import { usePriceEditStore } from 'stores/price/usePriceEditStore'
 import { useCurrentUser } from '~/composables/useCurrentUser'
 import { stripPricePayload } from '~/utils/pricePayload'
+import { maxPriceTreeUpdatedAt } from 'shared/utils/priceDates'
 import type { ApiPriceListResponse, PricePage } from 'stores/price/types'
 
 export function usePriceStores() {
@@ -128,11 +129,19 @@ export function usePriceStores() {
         // дублируется: стор `price-data` и так сериализуется в `__NUXT_DATA__`
         // плагином @pinia/nuxt (хук `app:rendered`), а вторая копия из
         // `useAsyncData` стоила ~96 КБ несжатого JSON на «Отделочных работах»
-        // (замер по боевому ответу API). Поля-балласт (createdAt, pageId,
-        // metaKeywords) режутся здесь же — см. app/utils/pricePayload.ts.
+        // (замер по боевому ответу API).
+        //
+        // 🪶 Максимум `updatedAt` по дереву считаем ДО `stripPricePayload`:
+        // сами даты узлов вырезаются (447 дат — ~18 КБ), а бейджу «Обновлено»
+        // и `dateModified` в JSON-LD нужен именно максимум. Скаляр живёт в
+        // состоянии `price-data` и гидратируется вместе с деревом. Правило то же,
+        // что у `scripts/check-price-ssr.mjs` и sitemap (shared/utils/priceDates.ts).
+        const treeUpdatedAt = maxPriceTreeUpdatedAt(payload.priceData?.categories)
+
         dataStore.setData({
           priceData: stripPricePayload(payload.priceData),
           isAdminUser: payload.isAdminUser,
+          treeUpdatedAt,
         })
 
         return { isAdminUser: payload.isAdminUser }

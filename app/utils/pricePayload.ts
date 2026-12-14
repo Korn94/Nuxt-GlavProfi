@@ -16,13 +16,19 @@
  *   • `pageId` у категории — тоже не читается: `prices/index.vue` берёт
  *     `currentPageId` из пропа `categories`, а не из дерева;
  *   • `metaKeywords` страницы — тег не учитывается ни Google, ни Яндексом
- *     (см. комментарий в `usePriceSeo.ts`), в UI не выводится.
+ *     (см. комментарий в `usePriceSeo.ts`), в UI не выводится;
+ *   • `updatedAt` узлов дерева — читается ТОЛЬКО как максимум для бейджа
+ *     «Обновлено» и `dateModified` в JSON-LD (`maxPriceTreeUpdatedAt`), поэтому
+ *     в стор вместо 447 дат уходит один скаляр `treeUpdatedAt` (его считает
+ *     `usePriceStores.ts` по сырому ответу API ДО этой функции). `updatedAt`
+ *     самой страницы приходит отдельно из `/api/price/pages` — он не тронут;
+ *   • `subCategoryId` у работы — дублирует вложенность (работа уже лежит внутри
+ *     своей подкатегории) и в UI/сторе не читается.
  *
- * ⚠️ Почему выигрыш есть, хотя строки в devalue дедуплицируются: `createdAt`
- * в боевой БД уникален у каждой записи (проверено: 447 значений на 447 записей
- * в «Отделочных работах»), поэтому каждая дата лежит в payload отдельной
- * строкой и дедупликация её не сжимает. `updatedAt` НЕ трогаем: на нём держатся
- * бейдж «Обновлено», `dateModified` в JSON-LD и `lastmod` в sitemap.
+ * ⚠️ Почему выигрыш есть, хотя строки в devalue дедуплицируются: `createdAt` и
+ * `updatedAt` в боевой БД почти уникальны у каждой записи (проверено: 389
+ * уникальных `updatedAt` на 447 узлов в «Отделочных работах»), поэтому каждая
+ * дата лежит в payload отдельной строкой и дедупликация её не сжимает.
  *
  * `details` / `dopworks` остаются массивами: стор читает их без `?? []`
  * в `findDetail` / `addDetail`, и структуру ответа менять нельзя.
@@ -36,9 +42,9 @@ function omitKeys<T extends object>(node: T, keys: readonly string[]): T {
   return clone as T
 }
 
-const PAGE_OMIT = ['createdAt', 'metaKeywords'] as const
-const CATEGORY_OMIT = ['createdAt', 'pageId'] as const
-const NODE_OMIT = ['createdAt'] as const
+const PAGE_OMIT = ['createdAt', 'metaKeywords', 'updatedAt'] as const
+const CATEGORY_OMIT = ['createdAt', 'pageId', 'updatedAt'] as const
+const NODE_OMIT = ['createdAt', 'updatedAt', 'subCategoryId'] as const
 
 /**
  * Возвращает копию ответа API без полей, которые публичная страница

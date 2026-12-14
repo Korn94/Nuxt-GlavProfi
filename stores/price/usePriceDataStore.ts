@@ -45,6 +45,15 @@ export const usePriceDataStore = defineStore('price-data', () => {
   // ========================================
   /** Реактивное дерево категорий прайса */
   const works = ref<PriceCategory[]>([])
+  /**
+   * Максимум `updatedAt` по дереву (timestamp мс) — для бейджа «Обновлено» и
+   * `dateModified` в JSON-LD.
+   *
+   * ⚠️ Считается на сервере из сырого ответа API до `stripPricePayload`, потому
+   * что сами даты узлов в payload больше не сериализуются (447 дат — ~18 КБ).
+   * Скаляр попадает в состояние стора и гидратируется вместе с деревом.
+   */
+  const treeUpdatedAt = ref(0)
   /** Текущий пользователь — админ/менеджер? */
   const isAdmin = ref(false)
   /** Флаг загрузки */
@@ -96,24 +105,24 @@ export const usePriceDataStore = defineStore('price-data', () => {
   function transformPriceData(data: ApiPriceListResponse | null): PriceCategory[] {
     if (!data?.categories) return []
 
+    /**
+     * ⚠️ `type` и `isCopied` здесь НЕ добавляем: это состояние уходит в payload
+     * (Pinia сериализуется целиком), а на 370 позициях эти поля стоят ~9 КБ.
+     * `type` при гидратации не нужен — `copyToClipboard` различает доп. работы
+     * по форме объекта; `isCopied` — falsy-флаг для UI, ставится при клике.
+     */
     return data.categories.map((category): PriceCategory => ({
       ...category,
       subcategories: (category.subcategories || []).map((subcategory): PriceSubcategory => ({
         ...subcategory,
         items: (subcategory.items || []).map((item): PriceWorkItem => ({
           ...item,
-          type: 'item',
-          isCopied: false,
           details: (item.details || []).map((detail): PriceDetailItem => ({
             ...detail,
             unit: detail.unit || item.unit,
-            type: 'detail',
-            isCopied: false,
           })),
           dopworks: (item.dopworks || []).map((dopwork): PriceDopworkItem => ({
             ...dopwork,
-            type: 'dopwork',
-            isCopied: false,
           })),
         })),
       })),
@@ -128,10 +137,12 @@ export const usePriceDataStore = defineStore('price-data', () => {
     if (payload?.priceData) {
       works.value = transformPriceData(payload.priceData)
       isAdmin.value = payload.isAdminUser
+      treeUpdatedAt.value = payload.treeUpdatedAt ?? 0
     } else {
       // Очищаем данные, если payload сброшен (например, при уходе со страницы)
       works.value = []
       isAdmin.value = false
+      treeUpdatedAt.value = 0
     }
   }
 
@@ -193,6 +204,9 @@ export const usePriceDataStore = defineStore('price-data', () => {
     onSuccess?: (result: any) => void,
   ) {
     const snapshot = deepClone(works.value)
+    // Снимок скаляра даты: оптимистичное создание двигает дату «Обновлено»,
+    // и при откате она должна вернуться к прежнему значению (как и дерево).
+    const snapshotTreeUpdatedAt = treeUpdatedAt.value
     applyOptimistic()
 
     try {
@@ -203,6 +217,7 @@ export const usePriceDataStore = defineStore('price-data', () => {
     } catch (err: any) {
       console.error(`❌ ${actionName}: откат`, err)
       works.value = snapshot
+      treeUpdatedAt.value = snapshotTreeUpdatedAt
       throw err
     }
   }
@@ -404,6 +419,8 @@ export const usePriceDataStore = defineStore('price-data', () => {
           createdAt: new Date(),
           updatedAt: new Date(),
         })
+        // Новая запись меняет дату «Обновлено» — как и раньше через updatedAt узла
+        treeUpdatedAt.value = Date.now()
       },
       () =>
         $fetch<ApiCreateResponse>('/api/price/categories', {
@@ -436,6 +453,7 @@ export const usePriceDataStore = defineStore('price-data', () => {
           createdAt: new Date(),
           updatedAt: new Date(),
         })
+        treeUpdatedAt.value = Date.now()
       },
       () =>
         $fetch<ApiCreateResponse>('/api/price/subcategories', {
@@ -473,6 +491,7 @@ export const usePriceDataStore = defineStore('price-data', () => {
           createdAt: new Date(),
           updatedAt: new Date(),
         })
+        treeUpdatedAt.value = Date.now()
       },
       () =>
         $fetch<ApiCreateResponse>('/api/price/items', {
@@ -515,6 +534,7 @@ export const usePriceDataStore = defineStore('price-data', () => {
           createdAt: new Date(),
           updatedAt: new Date(),
         })
+        treeUpdatedAt.value = Date.now()
       },
       () =>
         $fetch<ApiCreateResponse>('/api/price/details', {
@@ -558,6 +578,7 @@ export const usePriceDataStore = defineStore('price-data', () => {
           createdAt: new Date(),
           updatedAt: new Date(),
         })
+        treeUpdatedAt.value = Date.now()
       },
       () =>
         $fetch<ApiCreateResponse>('/api/price/dopworks', {
@@ -775,12 +796,14 @@ export const usePriceDataStore = defineStore('price-data', () => {
   const copyToClipboard = (
     item: PriceWorkItem | PriceDetailItem | PriceDopworkItem,
   ) => {
+    // ⚠️ Различаем тип по форме объекта, а не по `item.type`: дискриминатор
+    // больше не сериализуется в payload (см. transformPriceData), поэтому после
+    // гидратации он `undefined`. У доп. работы есть поле `dopwork`, у остальных — `name`.
     let textToCopy = ''
-    if (item.type === 'item' || item.type === 'detail') {
+    if ('dopwork' in item) {
+      textToCopy = [item.label, item.dopwork].filter(Boolean).join(' ')
+    } else {
       textToCopy = item.name
-    } else if (item.type === 'dopwork') {
-      const dopItem = item as PriceDopworkItem
-      textToCopy = [dopItem.label, dopItem.dopwork].filter(Boolean).join(' ')
     }
     if (!textToCopy) return
 
@@ -811,6 +834,7 @@ export const usePriceDataStore = defineStore('price-data', () => {
   return {
     // Состояние
     works,
+    treeUpdatedAt,
     isAdmin,
     isLoading,
     errorMessage,

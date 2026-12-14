@@ -30,7 +30,7 @@ import { getPricesHeroContent } from '~/components/pages/public/prices/data/pric
 import { getPricesFaqContent } from '~/components/pages/public/prices/data/pricesFaq'
 import { isStandalonePricedPosition } from 'shared/utils/priceFormat'
 import { htmlToPlainText } from 'shared/utils/htmlText'
-import { maxPriceTreeUpdatedAt, toTimestamp } from 'shared/utils/priceDates'
+import { toTimestamp } from 'shared/utils/priceDates'
 
 /**
  * Год в заголовках и описаниях. Не хардкодим: статичный «2026» через месяц
@@ -224,10 +224,14 @@ export function usePriceSeo(
    * двум источникам, ровно как в бейдже «Обновлено» (prices/index.vue) и в
    * `lastmod` карты сайта (server/api/__sitemap__/urls.get.ts). Расчёт общий —
    * shared/utils/priceDates.ts.
+   *
+   * ⚠️ Максимум по дереву берём из `dataStore.treeUpdatedAt`: `updatedAt` узлов
+   * вырезается из payload (app/utils/pricePayload.ts), а скаляр считается на
+   * сервере до вырезания (`usePriceStores.ts` → `maxPriceTreeUpdatedAt`).
    */
   const dateModified = computed<string | undefined>(() => {
     const latest = Math.max(
-      maxPriceTreeUpdatedAt(priceCategories.value),
+      dataStore.treeUpdatedAt,
       toTimestamp(currentPage.value?.updatedAt),
     )
 

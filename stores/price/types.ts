@@ -39,7 +39,12 @@ export interface PriceCategory {
   order: number
   subcategories: PriceSubcategory[]
   createdAt?: string | Date
-  updatedAt: string | Date
+  /**
+   * ⚠️ В публичном дереве `/prices/<slug>` не приходит: вырезается перед
+   * сериализацией в payload (app/utils/pricePayload.ts). Максимум по дереву
+   * отдаётся отдельным скаляром `treeUpdatedAt` в сторе `price-data`.
+   */
+  updatedAt?: string | Date
 }
 
 /**
@@ -52,7 +57,8 @@ export interface PriceSubcategory {
   order: number
   items: PriceWorkItem[]
   createdAt?: string | Date
-  updatedAt: string | Date
+  /** См. комментарий у `PriceCategory.updatedAt`. */
+  updatedAt?: string | Date
 }
 
 // ========================================
@@ -73,6 +79,7 @@ export interface PriceItemBase {
   price: number | string
   order: number
   createdAt?: string | Date
+  /** См. комментарий у `PriceCategory.updatedAt`: в публичном дереве не приходит. */
   updatedAt?: string | Date
   // Клиентские UI-поля (не приходят с сервера)
   isCopied?: boolean
@@ -82,9 +89,19 @@ export interface PriceItemBase {
  * Основная работа (например, "Демонтаж ламината")
  */
 export interface PriceWorkItem extends PriceItemBase {
-  subCategoryId: number
+  /**
+   * ⚠️ В публичном дереве не приходит (вырезается в app/utils/pricePayload.ts):
+   * принадлежность к подкатегории задаёт сам обход дерева. Поле проставляется
+   * только при оптимистичном создании позиции в `usePriceDataStore`.
+   */
+  subCategoryId?: number
   name: string
-  type: 'item'
+  /**
+   * Дискриминатор типа не приходит с сервера и в payload не сериализуется:
+   * при гидратации он `undefined`, а `copyToClipboard` определяет доп. работу
+   * по форме объекта (`'dopwork' in item`), а не по этому полю.
+   */
+  type?: 'item'
   details: PriceDetailItem[]
   dopworks: PriceDopworkItem[]
 }
@@ -95,7 +112,7 @@ export interface PriceWorkItem extends PriceItemBase {
 export interface PriceDetailItem extends PriceItemBase {
   itemId: number
   name: string
-  type: 'detail'
+  type?: 'detail'
 }
 
 /**
@@ -108,7 +125,7 @@ export interface PriceDopworkItem extends PriceItemBase {
   itemId: number
   label: string | null
   dopwork: string
-  type: 'dopwork'
+  type?: 'dopwork'
 }
 
 /**
@@ -232,4 +249,13 @@ export interface OptimisticResult<T> {
 export interface PricePayload {
   priceData: ApiPriceListResponse | null
   isAdminUser: boolean
+  /**
+   * Максимум `updatedAt` по всему дереву (timestamp мс), посчитанный на сервере
+   * из сырого ответа API до вырезания дат в `stripPricePayload`.
+   *
+   * Зачем скаляр: сами `updatedAt` узлов больше не сериализуются в payload
+   * (447 дат — ~18 КБ), а бейджу «Обновлено» и `dateModified` в JSON-LD нужен
+   * именно максимум. Живёт в состоянии `price-data` и гидратируется вместе с ним.
+   */
+  treeUpdatedAt?: number
 }
