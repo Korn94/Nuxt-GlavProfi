@@ -22,6 +22,8 @@
         </Transition>
       </NuxtPage>
     </main>
+    <!-- ❄️ Временный зимний декор. Удаление: эта строка + папка app/components/ui/Snowfall -->
+    <UiSnowfall />
   </div>
 </template>
 
