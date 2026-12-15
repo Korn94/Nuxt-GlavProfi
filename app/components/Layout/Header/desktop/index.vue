@@ -1,6 +1,67 @@
 <!-- app\components\Layout\Header\desktop\index.vue -->
 <template>
   <header :class="{ scrolled: isScrolled, home: isHomePage }">
+    <!-- ❄️ Новогодний декор: красный узор в правой части шапки (только ПК).
+         Удаление: этот блок + правила .ny-decor в <style>. -->
+    <div class="ny-decor" aria-hidden="true">
+      <svg class="ny-decor__pattern" focusable="false" aria-hidden="true">
+        <defs>
+          <pattern id="ny-header-pattern" width="120" height="120" patternUnits="userSpaceOnUse">
+            <!-- Снежинки -->
+            <g fill="none" stroke="#e53935" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <g transform="translate(30 30)">
+                <path d="M0-13V13M-11.3-6.5L11.3 6.5M-11.3 6.5L11.3-6.5" />
+                <path d="M0-13l-3.4 3.4M0-13l3.4 3.4M0 13l-3.4-3.4M0 13l3.4-3.4" />
+                <path d="M0-13l-3.4 3.4M0-13l3.4 3.4M0 13l-3.4-3.4M0 13l3.4-3.4" transform="rotate(60)" />
+                <path d="M0-13l-3.4 3.4M0-13l3.4 3.4M0 13l-3.4-3.4M0 13l3.4-3.4" transform="rotate(120)" />
+                <circle r="2.6" />
+              </g>
+              <g transform="translate(92 84) scale(.62)">
+                <path d="M0-13V13M-11.3-6.5L11.3 6.5M-11.3 6.5L11.3-6.5" />
+                <path d="M0-13l-3.4 3.4M0-13l3.4 3.4M0 13l-3.4-3.4M0 13l3.4-3.4" />
+                <path d="M0-13l-3.4 3.4M0-13l3.4 3.4M0 13l-3.4-3.4M0 13l3.4-3.4" transform="rotate(60)" />
+                <path d="M0-13l-3.4 3.4M0-13l3.4 3.4M0 13l-3.4-3.4M0 13l3.4-3.4" transform="rotate(120)" />
+              </g>
+              <g transform="translate(76 14) scale(.42)">
+                <path d="M0-13V13M-11.3-6.5L11.3 6.5M-11.3 6.5L11.3-6.5" />
+                <circle r="3" />
+              </g>
+            </g>
+            <!-- Золотые искры -->
+            <g fill="none" stroke="#fab702" stroke-width="1.5" stroke-linecap="round">
+              <path d="M14 72v7M10.5 75.5h7" />
+              <path d="M100 44v6M97 47h6" />
+              <path d="M58 104v5M55.5 106.5h5" />
+            </g>
+            <g fill="#fab702">
+              <circle cx="46" cy="60" r="1.8" />
+              <circle cx="112" cy="106" r="1.7" />
+              <circle cx="8" cy="18" r="1.5" />
+            </g>
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#ny-header-pattern)" />
+      </svg>
+      <!-- Мерцающие искры поверх узора -->
+      <div class="ny-decor__sparkles" aria-hidden="true">
+        <span
+          v-for="i in 7"
+          :key="i"
+          class="ny-decor__sparkle"
+          :style="{ animationDelay: `-${(i * 0.47).toFixed(2)}s` }"
+        />
+      </div>
+    </div>
+    <!-- ❄️ Гирлянда: лампочки свисают с новогодней ленты под шапкой -->
+    <div class="ny-garland" aria-hidden="true">
+      <span
+        v-for="i in 12"
+        :key="i"
+        class="ny-garland__bulb"
+        :class="`ny-garland__bulb--c${(i - 1) % 3}`"
+        :style="{ animationDelay: `-${((i - 1) * 0.31).toFixed(2)}s` }"
+      />
+    </div>
     <div class="container">
       <div class="logo">
         <NuxtLink to="/">
@@ -193,16 +254,11 @@ header {
     background-color: $background-dark;
   }
 
-  // Цвет текста при прокрутке
+  // ТЕМПОРАРНО: шапка при прокрутке остаётся тёмной, а не становится белой —
+  // белый фон мешал новогоднему декору (узору и гирлянде).
   &.scrolled {
-    background-color: $background-light;
+    background-color: $background-dark;
     box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
-
-    p,
-    nav ul li a,
-    .phone p {
-      color: $color-dark;
-    }
   }
 
   p,
@@ -210,6 +266,227 @@ header {
   .phone p {
     color: $text-light;
     margin-bottom: unset;
+  }
+
+  // ❄️ Новогодний декор (временный, только ПК): узор-фон правой части шапки.
+  // Слой лежит под контентом (.container выше по z-index), маска растворяет
+  // узор к центру шапки, поэтому ссылки и телефон остаются читаемыми.
+  .ny-decor {
+    position: absolute;
+    top: 0;
+    right: 0;
+    height: 100%;
+    width: clamp(360px, 54vw, 860px);
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.5) 30%, #000 68%);
+    mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.5) 30%, #000 68%);
+
+    // Мягкое красное свечение у правого края — «подложка» под узором.
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(120% 160% at 100% 50%, rgba(198, 40, 40, 0.35) 0%, transparent 68%);
+      transition: opacity 0.3s ease;
+    }
+
+    &__pattern {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0.45;
+      transition: opacity 0.3s ease;
+    }
+
+    &__sparkles {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    // Мерцающие звёздочки-искры поверх снежинок.
+    &__sparkle {
+      position: absolute;
+      width: 7px;
+      height: 7px;
+      color: #fab702;
+      opacity: 0.7;
+      animation: ny-sparkle 3.6s ease-in-out infinite;
+
+      &::before,
+      &::after {
+        content: '';
+        position: absolute;
+        left: 50%;
+        top: 0;
+        width: 1px;
+        height: 100%;
+        margin-left: -0.5px;
+        border-radius: 1px;
+        background: currentColor;
+      }
+
+      &::after {
+        transform: rotate(90deg);
+      }
+
+      &:nth-child(1) {
+        left: 24%;
+        top: 16%;
+      }
+
+      &:nth-child(2) {
+        left: 35%;
+        top: 62%;
+      }
+
+      &:nth-child(3) {
+        left: 47%;
+        top: 28%;
+      }
+
+      &:nth-child(4) {
+        left: 58%;
+        top: 68%;
+      }
+
+      &:nth-child(5) {
+        left: 70%;
+        top: 22%;
+      }
+
+      &:nth-child(6) {
+        left: 82%;
+        top: 56%;
+      }
+
+      &:nth-child(7) {
+        left: 92%;
+        top: 34%;
+      }
+    }
+
+    // Тонкая новогодняя лента по нижней кромке правой части шапки.
+    &::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2px;
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(198, 40, 40, 0.95) 30%,
+        rgba(250, 183, 2, 0.9) 75%,
+        transparent 100%
+      );
+      opacity: 0.8;
+      transition: opacity 0.3s ease;
+    }
+
+  }
+
+  // ❄️ Гирлянда: свисает с новогодней ленты под шапкой (вне .ny-decor — у него overflow: hidden).
+  .ny-garland {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    z-index: 0;
+    display: flex;
+    justify-content: space-between;
+    box-sizing: border-box;
+    width: clamp(360px, 54vw, 860px);
+    height: 10px;
+    padding: 0 12px 0 8%;
+    pointer-events: none;
+    color: rgba(255, 255, 255, 0.4);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.5) 30%, #000 68%);
+    mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.5) 30%, #000 68%);
+
+    // Лампочки на коротких проводках, свисают с ленты.
+    &__bulb {
+      position: relative;
+      width: 5px;
+      height: 5px;
+      margin-top: 2px;
+      border-radius: 50%;
+      background: #fab702;
+      box-shadow: 0 0 7px 1px rgba(250, 183, 2, 0.85);
+      animation: ny-garland-twinkle 2.8s ease-in-out infinite;
+
+      // Проводок от ленты к лампочке.
+      &::before {
+        content: '';
+        position: absolute;
+        left: 50%;
+        bottom: 100%;
+        width: 1px;
+        height: 5px;
+        margin-left: -0.5px;
+        background: currentColor;
+      }
+
+      &--c1 {
+        background: #7bd88f;
+        box-shadow: 0 0 7px 1px rgba(123, 216, 143, 0.85);
+      }
+
+      &--c2 {
+        background: #e53935;
+        box-shadow: 0 0 7px 1px rgba(229, 57, 53, 0.85);
+      }
+    }
+  }
+
+  @keyframes ny-garland-twinkle {
+    0%,
+    100% {
+      opacity: 0.45;
+      transform: scale(0.8);
+    }
+
+    50% {
+      opacity: 1;
+      transform: scale(1.15);
+    }
+  }
+
+  @keyframes ny-sparkle {
+    0%,
+    100% {
+      opacity: 0.2;
+      transform: scale(0.7);
+    }
+
+    50% {
+      opacity: 1;
+      transform: scale(1.15);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ny-garland__bulb {
+      animation: none;
+      opacity: 0.8;
+    }
+
+    .ny-decor__sparkle {
+      animation: none;
+    }
+  }
+
+  // На прозрачной шапке главной узор немного бледнее, на белой после скролла — тише.
+  &.home .ny-decor__pattern {
+    opacity: 0.4;
+  }
+
+  &.home .ny-decor::before {
+    opacity: 0.85;
   }
 
   nav ul {
@@ -340,6 +617,8 @@ header {
   }
 
   .container {
+    position: relative;
+    z-index: 1;
     display: flex;
     justify-content: space-between;
     align-items: center;
