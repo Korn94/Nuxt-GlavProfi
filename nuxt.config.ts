@@ -429,6 +429,14 @@ export default defineNuxtConfig({
     buildTime: new Date().toISOString(),
     telegramBotToken: process.env.TELEGRAM_BOT_TOKEN,
     telegramChatId: process.env.TELEGRAM_CHAT_ID,
+    // 🔎 DaData (подсказки/реквизиты для модуля счетов).
+    // Токен ТОЛЬКО на сервере: запросы идут через /api/dadata/*.
+    // apiKey — подсказки и findById/party; secretKey — только стандартизация
+    // адресов (cleaner.dadata.ru, платно), для реквизитов не нужен.
+    dadata: {
+      apiKey: process.env.DADATA_API_KEY || '',
+      secretKey: process.env.DADATA_SECRET_KEY || '',
+    },
     email: {
       host: process.env.NUXT_EMAIL_HOST,
       port: Number(process.env.NUXT_EMAIL_PORT) || 465,

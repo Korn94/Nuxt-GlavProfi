@@ -48,6 +48,9 @@ export const {
   objectBudget,
   objectActs,
   objectInvoices,
+  // Счета на оплату (модуль «Счета»)
+  invoices,
+  invoiceItems,
   materials,
   comings,
   expenses,

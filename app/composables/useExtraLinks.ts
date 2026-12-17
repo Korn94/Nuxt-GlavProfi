@@ -116,6 +116,24 @@ export function useExtraLinks() {
         })),
       },
 
+      // ── Документы ─────────────────────────────────────────────────
+      {
+        id: 'documents',
+        title: 'Документы',
+        icon: 'mdi:file-document-multiple-outline',
+        links: [
+          {
+            id: 'invoices',
+            title: 'Счета',
+            description: 'Выставление и печать счетов на оплату',
+            path: '/cabinet/invoices',
+            icon: 'mdi:receipt-text-outline',
+            // Пока RBAC не доделан — только администраторы
+            visible: () => isAdmin,
+          },
+        ],
+      },
+
       // ── Реквизиты ─────────────────────────────────────────────────
       {
         id: 'requisites',

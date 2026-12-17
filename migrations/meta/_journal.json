@@ -281,6 +281,13 @@
       "when": 1796284159542,
       "tag": "0039_tricky_anthem",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "5",
+      "when": 1797428636187,
+      "tag": "0040_lucky_korvac",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 // server/db/schema.ts
-import { mysqlTable, serial, varchar, text, decimal, datetime, int, boolean, bigint, index, json, type AnyMySqlColumn } from 'drizzle-orm/mysql-core'
+import { mysqlTable, serial, varchar, text, decimal, datetime, int, boolean, bigint, index, uniqueIndex, json, type AnyMySqlColumn } from 'drizzle-orm/mysql-core'
 import { sql } from 'drizzle-orm'
 
 // Таблица пользователей
@@ -128,6 +128,106 @@ export const objects = mysqlTable('objects', {
   updatedAt: datetime('updated_at') .default(sql`CURRENT_TIMESTAMP`) .notNull() .$type<Date>()
 }, (table) => ({
   groupIndex: index('objects_group_idx').on(table.groupId)
+}))
+
+// ============================================
+// 🧾 СЧЕТА НА ОПЛАТУ (модуль «Счета» в кабинете)
+// ============================================
+// Отдельный модуль от `object_invoices` (лёгкий чек-лист счетов по объекту).
+// Здесь — полноценный счёт на оплату: номер, дата, снимок реквизитов
+// поставщика/банка/покупателя, позиции, НДС, назначение платежа и статус.
+// Связь с объектом опциональна (objectId + syncWithObject).
+
+export const invoices = mysqlTable('invoices', {
+  id: serial('id').primaryKey(),
+
+  // Номер в формате ДДММГГ/N (161226/1) и дата счёта
+  number: varchar('number', { length: 50 }).notNull(),
+  invoiceDate: datetime('invoice_date', { mode: 'string' }).notNull(),
+
+  // Статус: черновик → выставлен → отправлен → оплачен / отменён
+  status: varchar('status', {
+    length: 20,
+    enum: ['draft', 'issued', 'sent', 'paid', 'cancelled']
+  }).default('draft').notNull(),
+  statusDate: datetime('status_date', { mode: 'string' }),
+  paidAt: datetime('paid_at', { mode: 'string' }),
+
+  // Поставщик (снимок реквизитов на момент выставления)
+  sellerKey: varchar('seller_key', { length: 20 }).notNull(),
+  sellerName: varchar('seller_name', { length: 500 }).notNull(),
+  sellerFullName: varchar('seller_full_name', { length: 1000 }),
+  sellerInn: varchar('seller_inn', { length: 12 }),
+  sellerKpp: varchar('seller_kpp', { length: 9 }),
+  sellerOgrn: varchar('seller_ogrn', { length: 15 }),
+  sellerOgrnLabel: varchar('seller_ogrn_label', { length: 20 }),
+  sellerAddress: text('seller_address'),
+  sellerSignaturePost: varchar('seller_signature_post', { length: 255 }),
+  sellerSignatory: varchar('seller_signatory', { length: 255 }),
+
+  // Банк поставщика (снимок реквизитов)
+  bankKey: varchar('bank_key', { length: 30 }),
+  bankName: varchar('bank_name', { length: 255 }),
+  bankBik: varchar('bank_bik', { length: 9 }),
+  bankAccount: varchar('bank_account', { length: 20 }),
+  bankCorrAccount: varchar('bank_corr_account', { length: 20 }),
+
+  // Покупатель
+  buyerName: varchar('buyer_name', { length: 500 }).notNull(),
+  buyerFullName: varchar('buyer_full_name', { length: 1000 }),
+  buyerInn: varchar('buyer_inn', { length: 12 }),
+  buyerKpp: varchar('buyer_kpp', { length: 9 }),
+  buyerOgrn: varchar('buyer_ogrn', { length: 15 }),
+  buyerType: varchar('buyer_type', { length: 20 }),
+  buyerAddress: text('buyer_address'),
+  buyerStatus: varchar('buyer_status', { length: 30 }),
+
+  // Суммы (цены позиций без НДС, НДС начисляется сверху)
+  subtotal: decimal('subtotal', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  vatEnabled: boolean('vat_enabled').default(false).notNull(),
+  vatRate: decimal('vat_rate', { precision: 5, scale: 2 }).default('20.00').notNull(),
+  vatAmount: decimal('vat_amount', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  total: decimal('total', { precision: 12, scale: 2 }).default('0.00').notNull(),
+
+  // Назначение платежа
+  purposeKind: varchar('purpose_kind', {
+    length: 20,
+    enum: ['advance', 'intermediate', 'final', 'other']
+  }).default('other').notNull(),
+  paymentPurpose: text('payment_purpose'),
+  contractNumber: varchar('contract_number', { length: 100 }),
+  contractDate: datetime('contract_date', { mode: 'string' }),
+  comment: text('comment'),
+
+  // Связь с объектом (опционально). Синхронизация — строка в object_invoices.
+  objectId: bigint('object_id', { mode: 'number', unsigned: true })
+    .references(() => objects.id, { onDelete: 'set null' }),
+  syncWithObject: boolean('sync_with_object').default(false).notNull(),
+
+  createdBy: int('created_by'),
+  createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: datetime('updated_at').default(sql`CURRENT_TIMESTAMP`).notNull().$type<Date>()
+}, (table) => ({
+  numberUnique: uniqueIndex('invoices_number_unique').on(table.number),
+  statusIndex: index('invoices_status_idx').on(table.status),
+  dateIndex: index('invoices_date_idx').on(table.invoiceDate),
+  objectIndex: index('invoices_object_idx').on(table.objectId)
+}))
+
+// Позиции счёта
+export const invoiceItems = mysqlTable('invoice_items', {
+  id: serial('id').primaryKey(),
+  invoiceId: bigint('invoice_id', { mode: 'number', unsigned: true })
+    .notNull()
+    .references(() => invoices.id, { onDelete: 'cascade' }),
+  order: int('order').default(0).notNull(),
+  name: varchar('name', { length: 1000 }).notNull(),
+  unit: varchar('unit', { length: 50 }),
+  quantity: decimal('quantity', { precision: 12, scale: 3 }).default('1.000').notNull(),
+  unitPrice: decimal('unit_price', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  amount: decimal('amount', { precision: 12, scale: 2 }).default('0.00').notNull()
+}, (table) => ({
+  invoiceIndex: index('invoice_items_invoice_idx').on(table.invoiceId)
 }))
 
 // Договора
@@ -317,13 +417,19 @@ export const objectInvoices = mysqlTable('object_invoices', {
   // Порядок отображения
   order: int('order').default(0),
 
+  // Связь с полноценным счётом из модуля «Счета» (если строка создана синхронизацией).
+  // NULL — обычная ручная запись чек-листа объекта.
+  invoiceId: bigint('invoice_id', { mode: 'number', unsigned: true })
+    .references(() => invoices.id, { onDelete: 'set null' }),
+
   // Дата создания
   createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`),
   updatedAt: datetime('updated_at') .default(sql`CURRENT_TIMESTAMP`) .notNull() .$type<Date>()
 }, (table) => ({
   objectIndex: index('object_idx').on(table.objectId),
   statusIndex: index('status_idx').on(table.status),
-  orderIndex: index('order_idx').on(table.objectId, table.order)
+  orderIndex: index('order_idx').on(table.objectId, table.order),
+  invoiceIndex: index('object_invoices_invoice_idx').on(table.invoiceId)
 }))
 
 // Таблица материалов
