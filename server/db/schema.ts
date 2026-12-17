@@ -205,8 +205,9 @@ export const invoices = mysqlTable('invoices', {
   syncWithObject: boolean('sync_with_object').default(false).notNull(),
 
   createdBy: int('created_by'),
-  createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`).notNull(),
-  updatedAt: datetime('updated_at').default(sql`CURRENT_TIMESTAMP`).notNull().$type<Date>()
+  // Даты — строки локального времени ('YYYY-MM-DD HH:MM:SS'), как statusDate/paidAt
+  createdAt: datetime('created_at', { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: datetime('updated_at', { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull()
 }, (table) => ({
   numberUnique: uniqueIndex('invoices_number_unique').on(table.number),
   statusIndex: index('invoices_status_idx').on(table.status),

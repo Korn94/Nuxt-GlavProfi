@@ -101,7 +101,7 @@ export default defineKpData({
 import KpPage from '~/components/pages/public/offers/kp/KpPage.vue'
 import offer from '~/components/pages/public/offers/data/<slug>'
 
-definePageMeta({ layout: 'empy' })
+definePageMeta({ layout: 'header' })
 
 useSeoMeta({
   title: 'Коммерческое предложение — …',

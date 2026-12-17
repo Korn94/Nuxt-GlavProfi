@@ -7,7 +7,7 @@
 import PartnerLanding from '~/components/pages/public/partnerLanding/index.vue'
 
 definePageMeta({
-  layout: 'empy',
+  layout: 'header',
 })
 
 useHead({

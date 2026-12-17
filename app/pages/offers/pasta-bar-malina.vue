@@ -8,7 +8,7 @@ import KpPage from '~/components/pages/public/offers/kp/KpPage.vue'
 import offer from '~/components/pages/public/offers/data/pasta-bar-malina'
 
 definePageMeta({
-  layout: 'empy',
+  layout: 'header',
 })
 
 useSeoMeta({

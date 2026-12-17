@@ -1,7 +1,7 @@
 <!-- app/components/pages/Cabinet/Invoices/List.vue -->
 <template>
   <div class="inv-page">
-    <PageTitle title="Счета" icon="mdi:receipt-text-outline" :badge="invoices.length">
+    <PageTitle title="Счета" icon="mdi:receipt-text-outline" :badge="total">
       <template #actions>
         <button class="crm-btn crm-btn--accent crm-btn--sm" @click="goCreate">
           <Icon name="mdi:plus" size="14" /> Выставить счёт
@@ -35,7 +35,7 @@
           </button>
         </div>
 
-        <select v-model="yearFilter" class="inv-input inv-select" @change="load">
+        <select v-model="yearFilter" class="inv-input inv-select" @change="onYearChange">
           <option value="">Все годы</option>
           <option v-for="y in yearOptions" :key="y" :value="String(y)">{{ y }}</option>
         </select>
@@ -94,6 +94,29 @@
           </tbody>
         </table>
       </div>
+
+      <div v-if="!loading && !error && total > 0" class="inv-pager">
+        <span class="inv-pager__info">Показано {{ rangeFrom }}–{{ rangeTo }} из {{ total }}</span>
+        <div v-if="totalPages > 1" class="inv-pager__controls">
+          <button
+            type="button"
+            class="crm-btn crm-btn--ghost crm-btn--sm"
+            :disabled="page <= 1"
+            @click="goToPage(page - 1)"
+          >
+            ← Назад
+          </button>
+          <span class="inv-pager__page">Стр. {{ page }} из {{ totalPages }}</span>
+          <button
+            type="button"
+            class="crm-btn crm-btn--ghost crm-btn--sm"
+            :disabled="page >= totalPages"
+            @click="goToPage(page + 1)"
+          >
+            Вперёд →
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -119,8 +142,16 @@ const search = ref('')
 const statusFilter = ref<'' | InvoiceStatus>('')
 const yearFilter = ref('')
 
+// Пагинация (сервер отдаёт постранично: limit + offset)
+const total = ref(0)
+const page = ref(1)
+const pageSize = 50
+
 const currentYear = new Date().getFullYear()
 const yearOptions = computed(() => [currentYear, currentYear - 1, currentYear - 2])
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
+const rangeFrom = computed(() => (total.value === 0 ? 0 : (page.value - 1) * pageSize + 1))
+const rangeTo = computed(() => Math.min(page.value * pageSize, total.value))
 
 const statusFilters: Array<{ value: '' | InvoiceStatus; label: string }> = [
   { value: '', label: 'Все' },
@@ -135,25 +166,53 @@ let searchTimer: ReturnType<typeof setTimeout> | null = null
 
 function onSearchInput() {
   if (searchTimer) clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => load(), 300)
+  searchTimer = setTimeout(() => {
+    page.value = 1
+    load()
+  }, 300)
 }
 
 function setStatusFilter(value: '' | InvoiceStatus) {
   statusFilter.value = value
+  page.value = 1
   load()
 }
 
-async function load() {
+function onYearChange() {
+  page.value = 1
+  load()
+}
+
+function goToPage(next: number) {
+  const target = Math.min(Math.max(1, next), totalPages.value)
+  if (target === page.value) return
+  page.value = target
+  load()
+}
+
+async function load(retried = false) {
   loading.value = true
   error.value = ''
   try {
-    const query: Record<string, string> = {}
+    const query: Record<string, string> = {
+      limit: String(pageSize),
+      offset: String((page.value - 1) * pageSize),
+    }
     if (statusFilter.value) query.status = statusFilter.value
     if (yearFilter.value) query.year = yearFilter.value
     if (search.value.trim()) query.q = search.value.trim()
 
-    const res = await api.get<{ invoices: InvoiceListItemDTO[] }>('/api/invoices', { query })
+    const res = await api.get<{ invoices: InvoiceListItemDTO[]; total?: number }>('/api/invoices', { query })
     invoices.value = res.invoices || []
+    total.value = Number(res.total) || invoices.value.length
+
+    // Страница «уехала» за пределы списка (например, удалили последние строки) —
+    // переходим на последнюю страницу (один повтор, без риска зацикливания).
+    if (!invoices.value.length && total.value > 0 && page.value > 1 && !retried) {
+      page.value = Math.max(1, Math.ceil(total.value / pageSize))
+      await load(true)
+      return
+    }
   } catch (e: any) {
     error.value = e?.data?.message || 'Не удалось загрузить список счетов'
   } finally {
@@ -203,8 +262,9 @@ async function deleteInvoice(inv: InvoiceListItemDTO) {
   if (!confirm(`Удалить счёт № ${inv.number}?`)) return
   try {
     await api.delete(`/api/invoices/${inv.id}`)
-    invoices.value = invoices.value.filter(item => item.id !== inv.id)
     notifications.success('Счёт удалён')
+    // Перезагружаем страницу списка (нужен актуальный total и добор строк)
+    await load()
   } catch (e: any) {
     notifications.error(e?.data?.message || 'Не удалось удалить счёт')
   }
@@ -502,6 +562,28 @@ onBeforeUnmount(() => {
   &--danger:hover {
     background: var(--crm-danger-dim);
     color: var(--crm-danger);
+  }
+}
+
+.inv-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: var(--crm-text-xs);
+  color: var(--crm-text-muted);
+
+  &__controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  &__page {
+    font-weight: 600;
+    color: var(--crm-text-secondary);
+    white-space: nowrap;
   }
 }
 </style>

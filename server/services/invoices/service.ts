@@ -10,7 +10,7 @@
  * - статусы: draft → issued → sent → paid / cancelled.
  */
 import { createError } from 'h3'
-import { and, desc, eq, gte, like, lte, or, type SQL } from 'drizzle-orm'
+import { and, count, desc, eq, gte, like, lte, or, type SQL } from 'drizzle-orm'
 import { db } from '../../db'
 import { invoices, invoiceItems, objectInvoices } from '../../db/schema'
 import type {
@@ -62,10 +62,19 @@ function toIsoTimestamp(value: unknown): string | null {
   return String(value)
 }
 
-/** Текущее время сервера в формате MySQL DATETIME */
+/** Текущее время сервера (локальное) в формате MySQL DATETIME */
 function nowDateTime(): string {
   const now = new Date()
   return `${ymdFromDate(now)} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`
+}
+
+/**
+ * Текущее время в UTC в формате MySQL DATETIME.
+ * Нужно только для таблицы `object_invoices`: все существующие её писатели
+ * (server/api/objects/...) хранят `statusDate` в UTC — не смешиваем конвенции.
+ */
+function nowDateTimeUtc(): string {
+  return new Date().toISOString().slice(0, 19).replace('T', ' ')
 }
 
 function cleanText(value: unknown, maxLength = 1000): string | null {
@@ -105,20 +114,37 @@ interface NormalizedItem {
   amount: string
 }
 
-/** Нормализация позиций из запроса: пустые названия отбрасываются */
+/**
+ * Нормализация позиций из запроса.
+ * - Полностью пустые строки (без наименования и без цены) молча пропускаются.
+ * - Строка с ценой, но без наименования — ошибка 400, чтобы строка не «исчезла»
+ *   при сохранении без объяснения пользователю.
+ * - Количество: пусто/не число → 1, отрицательное → 0 (0 допустим).
+ */
 export function normalizeItemInputs(raw: InvoiceInput['items']): NormalizedItem[] {
   if (!Array.isArray(raw)) return []
   const result: NormalizedItem[] = []
 
-  for (const item of raw) {
+  for (let index = 0; index < raw.length; index++) {
+    const item = raw[index]
     if (!item || typeof item !== 'object') continue
-    const name = String(item.name ?? '').trim().slice(0, 1000)
-    if (!name) continue
 
-    const quantityRaw = parseDecimalInput(item.quantity, 1)
+    const name = String(item.name ?? '').trim().slice(0, 1000)
     const priceRaw = parseDecimalInput(item.unitPrice, 0)
-    const quantity = quantityRaw > 0 ? quantityRaw : 1
-    const unitPrice = priceRaw >= 0 ? priceRaw : 0
+    const unitPrice = priceRaw > 0 ? priceRaw : 0
+
+    if (!name) {
+      if (unitPrice > 0) {
+        throw createError({
+          statusCode: 400,
+          message: `Позиция № ${index + 1}: укажите наименование (цена уже заполнена)`,
+        })
+      }
+      continue
+    }
+
+    const quantityRaw = parseDecimalInput(item.quantity, NaN)
+    const quantity = Number.isFinite(quantityRaw) ? Math.max(0, quantityRaw) : 1
     const amount = roundMoney(quantity * unitPrice)
 
     result.push({
@@ -203,6 +229,11 @@ async function assertNumberFree(number: string, exceptId?: number): Promise<void
   }
 }
 
+/** Ошибка уникальности номера (MySQL ER_DUP_ENTRY) */
+function isDuplicateNumberError(error: any): boolean {
+  return error?.code === 'ER_DUP_ENTRY' || String(error?.message || '').includes('Duplicate entry')
+}
+
 // ============================================
 // 🏢 СНИМОК ПОСТАВЩИКА И БАНКА
 // ============================================
@@ -283,7 +314,9 @@ const INVOICE_TO_OBJECT_STATUS: Record<InvoiceStatus, 'prepared' | 'sent' | 'pai
 
 /**
  * Актуализирует строку чек-листа объекта, привязанную к счёту.
- * Если синхронизация выключена / объект не выбран / счёт отменён — строка удаляется.
+ * - Синхронизация выключена / объект не выбран — сгенерированная строка удаляется.
+ * - Счёт отменён — строку НЕ удаляем (сохраняем историю), просто не обновляем;
+ *   если счёт вернут в работу, синхронизация продолжится.
  */
 async function syncObjectInvoice(invoiceId: number, row: InvoiceRow): Promise<void> {
   const [existing] = await db
@@ -292,15 +325,19 @@ async function syncObjectInvoice(invoiceId: number, row: InvoiceRow): Promise<vo
     .where(eq(objectInvoices.invoiceId, invoiceId))
     .limit(1)
 
-  const status = INVOICE_TO_OBJECT_STATUS[row.status as InvoiceStatus] ?? null
-  const shouldSync = Boolean(row.objectId) && Boolean(row.syncWithObject) && Boolean(status)
+  const linked = Boolean(row.objectId) && Boolean(row.syncWithObject)
 
-  if (!shouldSync) {
+  if (!linked) {
     if (existing) {
       await db.delete(objectInvoices).where(eq(objectInvoices.id, existing.id))
     }
     return
   }
+
+  const status = INVOICE_TO_OBJECT_STATUS[row.status as InvoiceStatus] ?? null
+
+  // Отменённый счёт — строку чек-листа оставляем как есть (история не теряется)
+  if (!status) return
 
   const purposeKind = isValidPurposeKind(row.purposeKind) ? row.purposeKind : 'other'
   const payload = {
@@ -316,13 +353,13 @@ async function syncObjectInvoice(invoiceId: number, row: InvoiceRow): Promise<vo
   if (existing) {
     const updates: Record<string, any> = { ...payload, updatedAt: new Date() }
     if (existing.status !== status) {
-      updates.statusDate = nowDateTime()
+      updates.statusDate = nowDateTimeUtc()
     }
     await db.update(objectInvoices).set(updates).where(eq(objectInvoices.id, existing.id))
   } else {
     await db.insert(objectInvoices).values({
       ...payload,
-      statusDate: nowDateTime(),
+      statusDate: nowDateTimeUtc(),
     })
   }
 }
@@ -423,12 +460,41 @@ function mapInvoiceListItem(row: InvoiceRow): InvoiceListItemDTO {
 }
 
 // ============================================
+// 📄 ПАГИНАЦИЯ СПИСКА
+// ============================================
+
+/** Размер страницы списка счетов по умолчанию и максимум */
+const DEFAULT_LIST_LIMIT = 50
+const MAX_LIST_LIMIT = 200
+
+function normalizeListLimit(value: unknown): number {
+  const num = Number(value)
+  if (!Number.isFinite(num) || num <= 0) return DEFAULT_LIST_LIMIT
+  return Math.min(Math.floor(num), MAX_LIST_LIMIT)
+}
+
+function normalizeListOffset(value: unknown): number {
+  const num = Number(value)
+  if (!Number.isFinite(num) || num <= 0) return 0
+  return Math.floor(num)
+}
+
+// ============================================
 // 🧾 СЕРВИС
 // ============================================
 
 export class InvoiceService {
-  /** Список счетов (свежие сверху) с фильтрами по статусу/году/поиску */
-  static async list(params: { status?: string | null; year?: string | null; q?: string | null }): Promise<InvoiceListItemDTO[]> {
+  /**
+   * Список счетов (свежие сверху) с фильтрами по статусу/году/поиску.
+   * Постранично: limit (по умолчанию 50, максимум 200) + offset.
+   */
+  static async list(params: {
+    status?: string | null
+    year?: string | null
+    q?: string | null
+    limit?: number | string | null
+    offset?: number | string | null
+  }): Promise<{ items: InvoiceListItemDTO[]; total: number }> {
     const conditions: SQL[] = []
 
     if (params.status && isValidInvoiceStatus(params.status)) {
@@ -453,13 +519,27 @@ export class InvoiceService {
       if (searchCondition) conditions.push(searchCondition)
     }
 
+    const where = conditions.length ? and(...conditions) : undefined
+    const limit = normalizeListLimit(params.limit)
+    const offset = normalizeListOffset(params.offset)
+
+    const [countRow] = await db
+      .select({ value: count() })
+      .from(invoices)
+      .where(where)
+
     const rows = await db
       .select()
       .from(invoices)
-      .where(conditions.length ? and(...conditions) : undefined)
+      .where(where)
       .orderBy(desc(invoices.invoiceDate), desc(invoices.id))
+      .limit(limit)
+      .offset(offset)
 
-    return rows.map(mapInvoiceListItem)
+    return {
+      items: rows.map(mapInvoiceListItem),
+      total: Number(countRow?.value) || 0,
+    }
   }
 
   /** Полный счёт с позициями */
@@ -497,10 +577,6 @@ export class InvoiceService {
     const vatRate = normalizeVatRate(input.vatRate, 20)
     const totals = calculateInvoiceTotals(items, vatEnabled, vatRate)
 
-    const numberInput = String(input.number ?? '').trim()
-    const number = numberInput || await generateNextInvoiceNumber(invoiceDate)
-    await assertNumberFree(number)
-
     const status: InvoiceStatus =
       input.status && isValidInvoiceStatus(input.status) && ['draft', 'issued'].includes(input.status)
         ? input.status
@@ -514,11 +590,13 @@ export class InvoiceService {
       ? Number(input.objectId)
       : null
 
-    const values = {
-      number,
+    const now = nowDateTime()
+
+    // Поля без номера — номер подставляется при вставке (вручную или автоматически)
+    const baseValues = {
       invoiceDate,
       status,
-      statusDate: nowDateTime(),
+      statusDate: now,
       paidAt: null,
       ...sellerSnapshot,
       buyerName,
@@ -542,24 +620,41 @@ export class InvoiceService {
       objectId,
       syncWithObject: Boolean(input.syncWithObject),
       createdBy: userId ?? null,
+      createdAt: now,
+      updatedAt: now,
     }
 
-    try {
-      await db.insert(invoices).values(values as any)
-    } catch (error: any) {
-      if (error?.code === 'ER_DUP_ENTRY' || String(error?.message || '').includes('Duplicate entry')) {
-        throw createError({ statusCode: 409, message: `Счёт с номером ${number} уже существует` })
+    /** Вставка счёта с номером + чтение созданной строки */
+    const insertInvoice = async (number: string): Promise<InvoiceRow> => {
+      try {
+        await db.insert(invoices).values({ ...baseValues, number } as any)
+      } catch (error: any) {
+        if (isDuplicateNumberError(error)) {
+          throw createError({ statusCode: 409, message: `Счёт с номером ${number} уже существует` })
+        }
+        throw error
       }
-      throw error
+
+      const [created] = await db
+        .select()
+        .from(invoices)
+        .where(eq(invoices.number, number))
+        .limit(1)
+      if (!created) {
+        throw createError({ statusCode: 500, message: 'Не удалось создать счёт' })
+      }
+      return created
     }
 
-    const [created] = await db
-      .select()
-      .from(invoices)
-      .where(eq(invoices.number, number))
-      .limit(1)
-    if (!created) {
-      throw createError({ statusCode: 500, message: 'Не удалось создать счёт' })
+    const numberInput = String(input.number ?? '').trim()
+    let created: InvoiceRow
+
+    if (numberInput) {
+      // Номер задан вручную — проверяем занятость и вставляем
+      await assertNumberFree(numberInput)
+      created = await insertInvoice(numberInput)
+    } else {
+      created = await this.insertWithAutoNumber(insertInvoice, invoiceDate)
     }
 
     const invoiceId = Number(created.id)
@@ -573,6 +668,28 @@ export class InvoiceService {
     const dto = await this.getById(invoiceId)
     if (!dto) throw createError({ statusCode: 500, message: 'Не удалось получить созданный счёт' })
     return dto
+  }
+
+  /**
+   * Подбор свободного авто-номера и вставка счёта.
+   * При гонке (два параллельных создания) номер может успеть занять другой запрос —
+   * тогда номер пересчитывается и попытка повторяется (до 3 раз).
+   */
+  private static async insertWithAutoNumber(
+    insertInvoice: (number: string) => Promise<InvoiceRow>,
+    invoiceDate: string
+  ): Promise<InvoiceRow> {
+    let lastError: any = null
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const nextNumber = await generateNextInvoiceNumber(invoiceDate)
+      try {
+        return await insertInvoice(nextNumber)
+      } catch (error: any) {
+        if (error?.statusCode !== 409) throw error
+        lastError = error
+      }
+    }
+    throw lastError ?? createError({ statusCode: 500, message: 'Не удалось подобрать номер счёта' })
   }
 
   /** Следующий номер для формы (без создания счёта) */
@@ -622,20 +739,28 @@ export class InvoiceService {
       updates.invoiceDate = normalizeYmd(input.invoiceDate) || todayIsoDate()
     }
 
-    // ── Поставщик и банк (снимок из справочника) ───────────────
-    const effectiveSellerKey = input.sellerKey !== undefined ? input.sellerKey : existing.sellerKey
-    const effectiveBankKey = input.bankKey !== undefined ? input.bankKey : existing.bankKey
+    // ── Поставщик и банк ───────────────────────────────────────
+    // Снимок реквизитов пересобираем из справочника ТОЛЬКО при смене поставщика
+    // или банка. Иначе старый счёт сохраняет свои реквизиты: правка справочника
+    // не переписывает уже выставленные счета.
     const sellerChanged = input.sellerKey !== undefined && input.sellerKey !== existing.sellerKey
     const bankChanged = input.bankKey !== undefined && input.bankKey !== existing.bankKey
-    const effectiveBankAccount =
-      input.bankAccount !== undefined
-        ? input.bankAccount
-        : (sellerChanged || bankChanged ? null : existing.bankAccount)
 
-    Object.assign(
-      updates,
-      resolveSellerSnapshot(effectiveSellerKey, effectiveBankKey, effectiveBankAccount)
-    )
+    if (sellerChanged || bankChanged) {
+      const effectiveSellerKey = input.sellerKey !== undefined ? input.sellerKey : existing.sellerKey
+      const effectiveBankKey = input.bankKey !== undefined ? input.bankKey : existing.bankKey
+      const bankAccountOverride = input.bankAccount !== undefined ? input.bankAccount : null
+      Object.assign(
+        updates,
+        resolveSellerSnapshot(effectiveSellerKey, effectiveBankKey, bankAccountOverride)
+      )
+    } else if (input.bankAccount !== undefined) {
+      // Меняется только расчётный счёт (например, вписали вручную для «Точки»)
+      const bankAccount = cleanText(input.bankAccount, 20) || ''
+      if (bankAccount !== (existing.bankAccount || '')) {
+        updates.bankAccount = bankAccount
+      }
+    }
 
     // ── Покупатель ─────────────────────────────────────────────
     if (input.buyerName !== undefined) {
@@ -721,7 +846,7 @@ export class InvoiceService {
       }
     }
 
-    updates.updatedAt = new Date()
+    updates.updatedAt = nowDateTime()
     await db.update(invoices).set(updates).where(eq(invoices.id, id))
 
     const [row] = await db.select().from(invoices).where(eq(invoices.id, id)).limit(1)
@@ -734,7 +859,12 @@ export class InvoiceService {
     return dto
   }
 
-  /** Удаление счёта (вместе с позициями и строкой синхронизации объекта) */
+  /**
+   * Удаление счёта (вместе с позициями).
+   * Строка чек-листа объекта НЕ удаляется: FK `object_invoices.invoice_id`
+   * (ON DELETE SET NULL) отвязывает её от счёта — запись остаётся в объекте
+   * как ручная (история не теряется).
+   */
   static async delete(id: number): Promise<void> {
     const [existing] = await db
       .select({ id: invoices.id })
@@ -745,7 +875,6 @@ export class InvoiceService {
       throw createError({ statusCode: 404, message: 'Счёт не найден' })
     }
 
-    await db.delete(objectInvoices).where(eq(objectInvoices.invoiceId, id))
     await db.delete(invoiceItems).where(eq(invoiceItems.invoiceId, id))
     await db.delete(invoices).where(eq(invoices.id, id))
   }
@@ -771,7 +900,7 @@ export class InvoiceService {
         status,
         statusDate: now,
         paidAt: status === 'paid' ? now : null,
-        updatedAt: new Date(),
+        updatedAt: now,
       })
       .where(eq(invoices.id, id))
 
@@ -815,8 +944,10 @@ export class InvoiceService {
       contractNumber: source.contractNumber,
       contractDate: source.contractDate,
       comment: source.comment,
+      // Объект копируем как контекст, но синхронизацию НЕ включаем:
+      // иначе в чек-листе объекта молча появится вторая строка-дубль.
       objectId: source.objectId,
-      syncWithObject: source.syncWithObject,
+      syncWithObject: false,
       items: source.items.map(item => ({
         name: item.name,
         unit: item.unit,

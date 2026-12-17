@@ -258,8 +258,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import PageTitle from '~/components/pages/Cabinet/ui/layout/PageTitle.vue'
 import type {
   DadataBuyerRequisites,
@@ -366,6 +366,9 @@ const lookupError = ref('')
 const objects = ref<Array<{ id: number; name: string }>>([])
 const purposeTouched = ref(false)
 let numberWasAuto = true
+
+// Снимок последнего сохранённого состояния формы (для предупреждения о несохранённых изменениях)
+const savedSnapshot = ref('')
 
 const BUYER_STATUS_TEXT: Record<string, string> = {
   ACTIVE: 'действующая',
@@ -602,6 +605,49 @@ function buildPayload(): InvoiceInput {
   }
 }
 
+/**
+ * Текущее состояние формы в виде строки — для сравнения с сохранённым.
+ * Количество/цену приводим к строке, чтобы «1» из input и 1 из сервера не считались разными.
+ */
+function currentSnapshot(): string {
+  const payload = buildPayload()
+  return JSON.stringify({
+    ...payload,
+    items: (payload.items || []).map(item => ({
+      name: item.name ?? '',
+      unit: item.unit ?? '',
+      quantity: String(item.quantity ?? ''),
+      unitPrice: String(item.unitPrice ?? ''),
+    })),
+  })
+}
+
+/** Зафиксировать текущее состояние формы как «сохранённое» */
+function markSaved() {
+  savedSnapshot.value = currentSnapshot()
+}
+
+const isDirty = computed(() =>
+  savedSnapshot.value !== '' && currentSnapshot() !== savedSnapshot.value
+)
+
+/** Закрытие/перезагрузка вкладки при несохранённых изменениях */
+function handleBeforeUnload(event: BeforeUnloadEvent) {
+  if (!isDirty.value) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+
+// Уход со страницы (клик по ссылке/меню, кнопка «Назад» в браузере)
+onBeforeRouteLeave(() => {
+  if (!isDirty.value) return true
+  return confirm('В счёте есть несохранённые изменения. Выйти без сохранения?')
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', handleBeforeUnload)
+})
+
 async function save() {
   if (!form.value.buyerName.trim()) {
     notifications.warning('Укажите наименование покупателя')
@@ -616,6 +662,7 @@ async function save() {
       : await api.post<{ invoice: InvoiceDTO }>('/api/invoices', payload)
 
     fillForm(res.invoice)
+    markSaved()
     notifications.success('Счёт сохранён')
 
     if (!props.invoiceId) {
@@ -636,6 +683,7 @@ async function changeStatus(status: InvoiceStatus) {
       { status }
     )
     fillForm(res.invoice)
+    markSaved()
     notifications.success(`Статус счёта: ${INVOICE_STATUS_LABELS[status]}`)
   } catch (e: any) {
     notifications.error(e?.data?.message || 'Не удалось изменить статус счёта')
@@ -651,6 +699,7 @@ function openPrint() {
 }
 
 onMounted(async () => {
+  window.addEventListener('beforeunload', handleBeforeUnload)
   loadObjects()
 
   if (props.invoiceId) {
@@ -667,6 +716,12 @@ onMounted(async () => {
     await loadNextNumber()
     refreshPurposeTemplate()
   }
+
+  // Исходное состояние формы считаем «сохранённым».
+  // nextTick — чтобы watcher шаблона назначения платежа успел дописать поле
+  // (иначе форма сразу после открытия считалась бы «изменённой»).
+  await nextTick()
+  markSaved()
 })
 </script>
 

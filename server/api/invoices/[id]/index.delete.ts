@@ -2,7 +2,8 @@
 /**
  * 🧾 DELETE /api/invoices/:id — удаление счёта.
  *
- * Вместе со счётом удаляются позиции и строка синхронизации в object_invoices.
+ * Вместе со счётом удаляются позиции. Строка чек-листа объекта остаётся:
+ * FK `object_invoices.invoice_id` (ON DELETE SET NULL) отвязывает её от счёта.
  *
  * @returns { message: string, id: number }
  */

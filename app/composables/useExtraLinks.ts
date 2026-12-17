@@ -75,7 +75,7 @@ export function useExtraLinks() {
             path: '/partner',
             icon: 'mdi:bullhorn-outline',
             target: '_blank',
-            // Публичный лендинг (layout empy, noindex) — открываем в новой вкладке
+            // Публичный лендинг (layout header, noindex) — открываем в новой вкладке
             visible: () => true,
           },
         ],

@@ -125,7 +125,7 @@ onMounted(async () => {
     margin: 10mm;
   }
 
-  // Скрываем шапку сайта, кнопки и прочий «хром» (layout empy)
+  // Скрываем кнопки/панели и прочий «хром» (layout empy — без шапки и подвала)
   .header-container,
   .scroll-top,
   .mobile-bottom-nav,
