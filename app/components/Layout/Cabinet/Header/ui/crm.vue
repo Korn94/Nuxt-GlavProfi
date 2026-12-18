@@ -200,6 +200,17 @@ const menuItems: MenuItem[] = [
     roleCheck: 'admin'
   },
 
+  // Аналитика — статистика поисковых запросов Яндекса по страницам сайта.
+  // Права: пока как у «Диагностики» (slug test + только admin).
+  {
+    id: 'analytics',
+    title: 'Аналитика',
+    path: '/cabinet/analytics',
+    icon: 'mdi:chart-line',
+    page: 'test',
+    roleCheck: 'admin'
+  },
+
   // 🗂 «Ещё» — страница со служебными разделами и документами (/cabinet/more).
   // Пока пункт виден только админам. Чтобы открыть остальным — заменить
   // check на проверку прав, например () => hasRole('admin') || can('partners', 'view').

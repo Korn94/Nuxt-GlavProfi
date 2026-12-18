@@ -437,6 +437,16 @@ export default defineNuxtConfig({
       apiKey: process.env.DADATA_API_KEY || '',
       secretKey: process.env.DADATA_SECRET_KEY || '',
     },
+    // 📊 Яндекс Вебмастер (раздел «Аналитика»: расширенная выгрузка поисковых запросов).
+    // Только сервер: токен в браузер не попадает. См. server/services/yandexWebmaster.
+    // regionIds — через запятую; по умолчанию Рязанская область (10776) и Москва с областью (1).
+    yandexWebmaster: {
+      token: process.env.YANDEX_WEBMASTER_TOKEN || '',
+      userId: process.env.YANDEX_WEBMASTER_USER_ID || '',
+      hostId: process.env.YANDEX_WEBMASTER_HOST_ID || '',
+      regionIds: process.env.YANDEX_WEBMASTER_REGION_IDS ?? '10776,1',
+    },
+
     email: {
       host: process.env.NUXT_EMAIL_HOST,
       port: Number(process.env.NUXT_EMAIL_PORT) || 465,

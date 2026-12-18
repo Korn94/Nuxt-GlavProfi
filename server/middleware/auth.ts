@@ -349,6 +349,11 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
   // 🏢 Реквизиты контрагента из DaData — прокси, чтобы токен не попадал в браузер
   '/api/dadata': { type: 'role', value: 'admin' },
 
+  // 📊 Аналитика (Яндекс Вебмастер, страница /cabinet/analytics): пока только администратор.
+  // Префикс покрывает /api/search-analytics/pages, /page, /refresh, /check, /auto.
+  // ⚠️ Не '/api/analytics': этот путь уже занят правилом дашборда выше.
+  '/api/search-analytics': { type: 'role', value: 'admin' },
+
   // ═══════════════════════════════════════════════════════════════
   // 🧪 ТЕСТ / ПАРСИНГ РЕЕСТРА РГР (reestr.rgr.ru)
   // ═══════════════════════════════════════════════════════════════

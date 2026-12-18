@@ -1400,3 +1400,59 @@ export const partnerLeads = mysqlTable('partner_leads', {
   objectIndex: index('partner_lead_object_idx').on(table.objectId)
 }))
 
+
+// ============================================
+// 📊 АНАЛИТИКА ПОИСКОВЫХ ЗАПРОСОВ (Яндекс Вебмастер, расширенная выгрузка)
+// ============================================
+// Сервис: server/services/yandexWebmaster/. Страница кабинета: /cabinet/analytics (только admin).
+
+// Настройки сборщика (key/value): автосбор вкл/выкл, сообщения для UI
+export const analyticsYaSettings = mysqlTable('analytics_ya_settings', {
+  key: varchar('key', { length: 64 }).primaryKey(),
+  value: varchar('value', { length: 500 }).notNull(),
+  updatedAt: datetime('updated_at', { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`)
+})
+
+// Задачи выгрузки: одна задача = одна страница × набор дат (daysCount дней = daysCount единиц лимита)
+export const analyticsYaTasks = mysqlTable('analytics_ya_tasks', {
+  id: serial('id').primaryKey(),
+  taskId: varchar('task_id', { length: 64 }).notNull(), // UUID задачи в Яндексе
+  path: varchar('path', { length: 255 }).notNull(),
+  dates: text('dates').notNull(), // JSON-массив 'YYYY-MM-DD'
+  daysCount: int('days_count').notNull(),
+  status: varchar('status', { length: 20, enum: ['in_progress', 'success', 'failed'] }).default('in_progress').notNull(),
+  source: varchar('source', { length: 10, enum: ['manual', 'auto'] }).default('manual').notNull(),
+  rowsCount: int('rows_count').default(0).notNull(),
+  error: varchar('error', { length: 500 }),
+  createdAt: datetime('created_at', { mode: 'string' }).notNull(), // МСК, задаётся кодом (учёт суточного лимита)
+  finishedAt: datetime('finished_at', { mode: 'string' })
+}, (table) => ({
+  taskIdIndex: uniqueIndex('analytics_ya_tasks_task_id_uq').on(table.taskId),
+  statusIndex: index('analytics_ya_tasks_status_idx').on(table.status),
+  pathIndex: index('analytics_ya_tasks_path_idx').on(table.path),
+  createdIndex: index('analytics_ya_tasks_created_idx').on(table.createdAt)
+}))
+
+// Покрытие: какие дни по каким страницам уже загружены (даже если запросов за день 0)
+export const analyticsYaPageDays = mysqlTable('analytics_ya_page_days', {
+  id: serial('id').primaryKey(),
+  path: varchar('path', { length: 255 }).notNull(),
+  date: varchar('date', { length: 10 }).notNull() // YYYY-MM-DD
+}, (table) => ({
+  pathDateUnique: uniqueIndex('analytics_ya_page_days_uq').on(table.path, table.date)
+}))
+
+// Строки выгрузки: день × страница × поисковый запрос × регион
+export const analyticsYaQueries = mysqlTable('analytics_ya_queries', {
+  id: serial('id').primaryKey(),
+  path: varchar('path', { length: 255 }).notNull(),
+  date: varchar('date', { length: 10 }).notNull(),
+  query: varchar('query', { length: 255 }).notNull(),
+  region: varchar('region', { length: 64 }).default('').notNull(), // как пришло в файле (id или название)
+  clicks: int('clicks').default(0).notNull(),
+  impressions: int('impressions').default(0).notNull(),
+  position: decimal('position', { precision: 8, scale: 2 }).default('0.00').notNull()
+}, (table) => ({
+  rowUnique: uniqueIndex('analytics_ya_queries_uq').on(table.path, table.date, table.query, table.region),
+  pathDateIndex: index('analytics_ya_queries_path_date_idx').on(table.path, table.date)
+}))
