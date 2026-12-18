@@ -347,11 +347,46 @@ function formatVatRate(rate: number): string {
     display: block;
   }
 
+  // Печатный лист = лист превью: ширина A4 и те же поля 14/12 мм.
+  // `width: 100%` (а не 210mm) вместе с `@page { margin: 0 }` (см. print/[id].vue)
+  // даёт ровно ту же геометрию, что и в превью, и не вылезает за страницу,
+  // даже если в диалоге печати заданы собственные поля.
+  // `box-decoration-break: clone` — чтобы поля повторялись на 2-й и следующих
+  // страницах длинного счёта.
   .doc__sheet {
-    width: auto;
+    width: 100%;
+    max-width: none;
     min-height: auto;
-    padding: 0;
+    margin: 0;
+    padding: 14mm 12mm;
     box-shadow: none;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  // Длинный счёт: шапка таблицы повторяется на каждой странице,
+  // строки, итоги и подпись не разрываются посередине.
+  .doc__items {
+    thead {
+      display: table-header-group;
+    }
+
+    tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    td {
+      overflow-wrap: break-word;
+    }
+  }
+
+  .doc__totals,
+  .doc__words,
+  .doc__comment,
+  .doc__sign {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }
 </style>
