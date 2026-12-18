@@ -282,7 +282,9 @@ $bg-color: rgba(255, 255, 255, 0.88);
   }
 }
 
-@media (max-width: 827px) {
+/* 840px — тот же брейкпоинт, что у мобильной шапки (Layout/Header):
+   до него видна плавающая нижняя навигация, с которой кнопка пересекалась бы. */
+@media (max-width: 840px) {
   .scroll-top {
     display: none !important;
   }
