@@ -175,8 +175,25 @@
         <div class="doc__sign-col">
           <div class="doc__sign">
             <span class="doc__sign-post">{{ invoice.sellerSignaturePost }}</span>
-            <span class="doc__sign-line" />
+            <span class="doc__sign-line">
+              <!-- Подпись: лежит поверх пунктирной линии (только в варианте «с подписью и печатью») -->
+              <img
+                v-if="showSignature"
+                class="doc__sign-image"
+                :src="signatureSrc"
+                alt=""
+                aria-hidden="true"
+              >
+            </span>
             <span class="doc__sign-name">/ {{ invoice.sellerSignatory }} /</span>
+            <!-- Печать: перекрывает правую часть линии и ФИО, как на бумажном счёте -->
+            <img
+              v-if="showStamp"
+              class="doc__sign-stamp"
+              :src="stampSrc"
+              alt=""
+              aria-hidden="true"
+            >
           </div>
           <p class="doc__valid">{{ validityText }}</p>
         </div>
@@ -206,7 +223,25 @@ import {
 import { amountInWords } from 'shared/utils/amountInWords'
 import { buildInvoicePaymentQr } from 'shared/utils/invoiceQr'
 
-const props = defineProps<{ invoice: InvoiceDTO }>()
+const props = defineProps<{
+  invoice: InvoiceDTO
+  /**
+   * Подписанный вариант документа (печать/PDF «с подписью и печатью»).
+   * Картинки приходят с сервера (data URL из /api/invoices/print-assets),
+   * в публичном доступе их нет.
+   */
+  signed?: boolean
+  /** data URL подписи */
+  signatureSrc?: string
+  /** data URL печати */
+  stampSrc?: string
+}>()
+
+/** Подпись показываем, только если включён подписанный вариант и картинка загружена */
+const showSignature = computed(() => Boolean(props.signed && props.signatureSrc))
+
+/** Печать — то же условие */
+const showStamp = computed(() => Boolean(props.signed && props.stampSrc))
 
 const words = computed(() => amountInWords(props.invoice.total))
 const validityText = computed(() => invoiceValidityText())
@@ -715,6 +750,7 @@ $accent-deep: #0b7ea8;
   }
 
   &__sign {
+    position: relative;
     display: flex;
     align-items: flex-end;
     gap: 10px;
@@ -726,6 +762,7 @@ $accent-deep: #0b7ea8;
     }
 
     &-line {
+      position: relative;
       flex: 1 1 auto;
       min-width: 80px;
       border-bottom: 1px dashed #98a5b6;
@@ -735,6 +772,40 @@ $accent-deep: #0b7ea8;
     &-name {
       flex: 0 0 auto;
       white-space: nowrap;
+    }
+
+    // Подпись: «стоит» на пунктирной линии по центру.
+    // multiply убирает белый фон PNG (как будто чернила на бумаге);
+    // печать такого же типа — см. &-stamp ниже.
+    &-image {
+      position: absolute;
+      left: 50%;
+      bottom: 1px;
+      transform: translateX(-50%);
+      display: block;
+      height: 11mm;
+      width: auto;
+      max-width: none;
+      mix-blend-mode: multiply;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    // Печать: круг поверх правой части линии и ФИО.
+    // Смещения подобраны так, чтобы не выходить за пределы футера
+    // (высота печати ≈ ширине: 937×960 px).
+    &-stamp {
+      position: absolute;
+      right: 6mm;
+      bottom: -12mm;
+      z-index: 2;
+      display: block;
+      width: 38mm;
+      height: auto;
+      opacity: 0.92;
+      mix-blend-mode: multiply;
+      pointer-events: none;
+      user-select: none;
     }
   }
 

@@ -343,6 +343,8 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
   // ═══════════════════════════════════════════════════════════════
   // Пока RBAC не доделан — доступ только администраторам (роль admin).
   // Когда появится page-slug `invoices`, заменить на type: 'page'.
+  // Префикс покрывает и вложенные пути, в т.ч. /api/invoices/print-assets
+  // (подпись и печать для печатной формы: server/assets/invoices/*.png).
   '/api/invoices': { type: 'role', value: 'admin' },
   // 🏢 Реквизиты контрагента из DaData — прокси, чтобы токен не попадал в браузер
   '/api/dadata': { type: 'role', value: 'admin' },

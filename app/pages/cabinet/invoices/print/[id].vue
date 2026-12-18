@@ -54,15 +54,50 @@
             <Icon name="mdi:content-copy" size="16" />
             <span class="inv-print__btn-text">Реквизиты</span>
           </button>
-          <button
-            v-if="invoice"
-            type="button"
-            class="inv-print__btn inv-print__btn--primary"
-            @click="printPage"
-          >
-            <Icon name="mdi:printer-outline" size="16" />
-            <span>Печать / PDF</span>
-          </button>
+          <!-- «Скачать PDF»: два варианта — чистый бланк и с подписью/печатью -->
+          <div v-if="invoice" ref="pdfMenuRef" class="inv-print__pdf" :class="{ 'is-open': pdfMenuOpen }">
+            <button
+              type="button"
+              class="inv-print__btn inv-print__btn--primary"
+              aria-haspopup="menu"
+              :aria-expanded="pdfMenuOpen"
+              :disabled="printing"
+              @click="togglePdfMenu"
+            >
+              <Icon name="mdi:file-download-outline" size="16" />
+              <span>Скачать PDF</span>
+              <Icon name="mdi:chevron-down" size="16" class="inv-print__pdf-caret" />
+            </button>
+
+            <div v-if="pdfMenuOpen" class="inv-print__pdf-menu" role="menu">
+              <button
+                type="button"
+                class="inv-print__pdf-item"
+                role="menuitem"
+                :disabled="printing"
+                @click="downloadPdf(false)"
+              >
+                <Icon name="mdi:file-pdf-box" size="16" class="inv-print__pdf-item-icon" />
+                <span class="inv-print__pdf-item-body">
+                  <span class="inv-print__pdf-item-title">Без подписи и печати</span>
+                  <span class="inv-print__pdf-item-hint">Чистый бланк счёта</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                class="inv-print__pdf-item"
+                role="menuitem"
+                :disabled="printing"
+                @click="downloadPdf(true)"
+              >
+                <Icon name="mdi:file-certificate-outline" size="16" class="inv-print__pdf-item-icon" />
+                <span class="inv-print__pdf-item-body">
+                  <span class="inv-print__pdf-item-title">С подписью и печатью</span>
+                  <span class="inv-print__pdf-item-hint">Подпись руководителя и печать организации</span>
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </header>
@@ -102,12 +137,18 @@
       </div>
     </div>
 
-    <PagesCabinetInvoicesDocument v-else-if="invoice" :invoice="invoice" />
+    <PagesCabinetInvoicesDocument
+      v-else-if="invoice"
+      :invoice="invoice"
+      :signed="signed"
+      :signature-src="signatureSrc"
+      :stamp-src="stampSrc"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import type { InvoiceDTO } from 'shared/types/invoices'
 import {
@@ -135,15 +176,29 @@ const invoice = ref<InvoiceDTO | null>(null)
 const loading = ref(true)
 const error = ref('')
 
+// ── Меню «Скачать PDF» ─────────────────────────────────────────
+const pdfMenuRef = ref<HTMLElement | null>(null)
+const pdfMenuOpen = ref(false)
+const printing = ref(false)
+
+// ── Вариант «с подписью и печатью» ─────────────────────────────
+// Картинки приходят с сервера (data URL из /api/invoices/print-assets):
+// в публичном доступе их нет, эндпоинт доступен только администратору.
+const signed = ref(false)
+const signatureSrc = ref('')
+const stampSrc = ref('')
+let printAssetsPromise: Promise<void> | null = null
+
 /**
  * Заголовок вкладки = имя PDF: браузер при сохранении страницы в PDF
  * берёт заголовок документа, поэтому после загрузки ставим «Счёт № … от …».
+ * У подписанного варианта — своя пометка, чтобы файлы не путались по имени.
  */
-const pageTitle = computed(() => (
-  invoice.value
-    ? `Счёт № ${invoice.value.number} от ${formatDateRu(invoice.value.invoiceDate)}`
-    : 'Счёт на оплату — печать'
-))
+const pageTitle = computed(() => {
+  if (!invoice.value) return 'Счёт на оплату — печать'
+  const base = `Счёт № ${invoice.value.number} от ${formatDateRu(invoice.value.invoiceDate)}`
+  return signed.value ? `${base} (с подписью и печатью)` : base
+})
 
 useHead({
   meta: [{ name: 'robots', content: 'noindex, nofollow' }],
@@ -171,8 +226,89 @@ const warnings = computed<string[]>(() => {
   return list
 })
 
-function printPage() {
-  window.print()
+/** Открыть/закрыть меню «Скачать PDF» */
+function togglePdfMenu() {
+  pdfMenuOpen.value = !pdfMenuOpen.value
+}
+
+/** Клик вне меню / Esc — закрываем выпадашку */
+function onDocumentPointerDown(event: Event) {
+  if (!pdfMenuOpen.value) return
+  const root = pdfMenuRef.value
+  if (root && event.target instanceof Node && !root.contains(event.target)) {
+    pdfMenuOpen.value = false
+  }
+}
+
+function onDocumentKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') pdfMenuOpen.value = false
+}
+
+/** Ленивая загрузка подписи и печати (один запрос на страницу) */
+async function loadPrintAssets(): Promise<void> {
+  if (signatureSrc.value || stampSrc.value) return
+  if (!printAssetsPromise) {
+    printAssetsPromise = api
+      .get<{ signature: string | null; stamp: string | null }>('/api/invoices/print-assets')
+      .then((res) => {
+        signatureSrc.value = res.signature || ''
+        stampSrc.value = res.stamp || ''
+      })
+      .catch((e: any) => {
+        printAssetsPromise = null
+        throw e
+      })
+  }
+  await printAssetsPromise
+}
+
+/** Включаем вариант «с подписью и печатью» (картинки + перерисовка листа) */
+async function enableSigned(): Promise<void> {
+  await loadPrintAssets()
+  signed.value = true
+  if (!signatureSrc.value && !stampSrc.value) {
+    notifications.warning(
+      'Не удалось загрузить подпись и печать',
+      'Файлы подписи/печати недоступны — счёт будет распечатан без них'
+    )
+  }
+}
+
+/** Ждём декодирования картинок подписи/печати: иначе на печать могут не попасть */
+async function waitForSignatureImages(): Promise<void> {
+  await nextTick()
+  const images = Array.from(
+    document.querySelectorAll<HTMLImageElement>('.doc__sign-image, .doc__sign-stamp')
+  )
+  await Promise.all(
+    images.map((img) => (typeof img.decode === 'function' ? img.decode().catch(() => undefined) : Promise.resolve()))
+  )
+}
+
+/**
+ * «Скачать PDF»: готовим лист (вариант с подписью/печатью или чистый бланк)
+ * и открываем диалог печати — «Сохранить как PDF» в браузере.
+ */
+async function downloadPdf(withSignature: boolean) {
+  if (!invoice.value || printing.value) return
+  pdfMenuOpen.value = false
+  printing.value = true
+  try {
+    if (withSignature) {
+      await enableSigned()
+    } else {
+      signed.value = false
+    }
+    await waitForSignatureImages()
+    window.print()
+  } catch (e: any) {
+    notifications.error(
+      'Не удалось подготовить PDF',
+      e?.data?.message || e?.message || 'Попробуйте ещё раз'
+    )
+  } finally {
+    printing.value = false
+  }
 }
 
 /** Текст реквизитов для вставки в платёжное поручение (как на /requisites-ip) */
@@ -221,7 +357,27 @@ async function load() {
   }
 }
 
-onMounted(load)
+onMounted(async () => {
+  document.addEventListener('mousedown', onDocumentPointerDown)
+  document.addEventListener('keydown', onDocumentKeydown)
+
+  await load()
+
+  // Прямая ссылка на подписанный вариант: /cabinet/invoices/print/123?signed=1
+  const signedQuery = String(route.query.signed || '').toLowerCase()
+  if (invoice.value && (signedQuery === '1' || signedQuery === 'true')) {
+    try {
+      await enableSigned()
+    } catch {
+      // Счёт всё равно открыт — подпись можно включить из меню «Скачать PDF»
+    }
+  }
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('mousedown', onDocumentPointerDown)
+  document.removeEventListener('keydown', onDocumentKeydown)
+})
 </script>
 
 <style lang="scss">
@@ -398,6 +554,95 @@ onMounted(load)
       &:hover {
         background: #1c2c45;
         border-color: #1c2c45;
+      }
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+  }
+
+  // «Скачать PDF»: кнопка + выпадающее меню с вариантами (без подписи / с подписью и печатью)
+  &__pdf {
+    position: relative;
+
+    &.is-open &-caret {
+      transform: rotate(180deg);
+    }
+
+    &-caret {
+      transition: transform 0.15s ease;
+    }
+
+    &-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 252px;
+      padding: 6px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      background: #ffffff;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+    }
+
+    &-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      width: 100%;
+      padding: 9px 10px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: #0f172a;
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+
+      &:hover {
+        background: #f1f5f9;
+      }
+
+      &:active {
+        background: #e2e8f0;
+      }
+
+      &:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+
+      &-icon {
+        flex: 0 0 auto;
+        margin-top: 1px;
+        color: #0b6f92;
+      }
+
+      &-body {
+        min-width: 0;
+      }
+
+      &-title {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.35;
+        white-space: nowrap;
+      }
+
+      &-hint {
+        display: block;
+        margin-top: 1px;
+        color: #5a6678;
+        font-size: 11.5px;
+        line-height: 1.35;
       }
     }
   }
