@@ -75,7 +75,15 @@
                   {{ INVOICE_STATUS_LABELS[inv.status] || inv.status }}
                 </span>
               </td>
-              <td class="cell-object">{{ objectName(inv.objectId) }}</td>
+              <td class="cell-object" @click.stop>
+                <NuxtLink
+                  v-if="inv.objectId"
+                  :to="`/cabinet/objects/${inv.objectId}?tab=documents`"
+                  class="cell-object__link"
+                  title="Открыть объект (вкладка «Документы»)"
+                >{{ objectName(inv.objectId) }}</NuxtLink>
+                <span v-else>—</span>
+              </td>
               <td class="cell-actions" @click.stop>
                 <button type="button" class="icon-btn" title="Печать / PDF" @click="openPrint(inv.id)">
                   <Icon name="mdi:printer-outline" size="15" />
@@ -496,6 +504,16 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--crm-text-muted);
+
+  &__link {
+    color: var(--crm-accent);
+    text-decoration: none;
+    transition: var(--crm-transition);
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
 }
 
 .cell-actions {

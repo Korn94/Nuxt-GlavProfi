@@ -3,8 +3,8 @@
   <div class="inv-editor">
     <PageTitle :title="pageTitle" icon="mdi:receipt-text-outline" :badge="statusLabel">
       <template #actions>
-        <NuxtLink to="/cabinet/invoices" class="crm-btn crm-btn--ghost crm-btn--sm">
-          <Icon name="mdi:arrow-left" size="14" /> К списку
+        <NuxtLink :to="backLink" class="crm-btn crm-btn--ghost crm-btn--sm">
+          <Icon name="mdi:arrow-left" size="14" /> {{ backLabel }}
         </NuxtLink>
         <button v-if="invoiceId" type="button" class="crm-btn crm-btn--ghost crm-btn--sm" @click="openPrint">
           <Icon name="mdi:printer-outline" size="14" /> Печать / PDF
@@ -39,6 +39,22 @@
             Вернуть в черновик
           </button>
         </div>
+      </div>
+
+      <!-- Контекст объекта: счёт привязан к объекту -->
+      <div v-if="form.objectId" class="object-banner">
+        <Icon name="mdi:office-building-outline" size="18" class="object-banner__icon" />
+        <div class="object-banner__body">
+          <div class="object-banner__title">{{ linkedObjectName }}</div>
+          <div class="object-banner__hint">
+            {{ form.syncWithObject
+              ? 'После сохранения счёт появится в разделе «Документы» объекта.'
+              : 'Синхронизация с объектом выключена — в документах объекта счёт не появится.' }}
+          </div>
+        </div>
+        <NuxtLink :to="objectLink" class="crm-btn crm-btn--ghost crm-btn--sm">
+          <Icon name="mdi:arrow-top-right" size="14" /> Открыть объект
+        </NuxtLink>
       </div>
 
       <!-- 1. Реквизиты счёта -->
@@ -93,7 +109,7 @@
             type="button"
             class="crm-btn crm-btn--accent crm-btn--sm"
             :disabled="lookupLoading || !form.buyerInn"
-            @click="lookupBuyer"
+            @click="lookupBuyer()"
           >
             <Icon name="mdi:database-search-outline" size="14" />
             {{ lookupLoading ? 'Ищем…' : 'Найти в DaData' }}
@@ -337,6 +353,7 @@ import type {
   DadataBuyerRequisites,
   InvoiceDTO,
   InvoiceInput,
+  InvoiceObjectPrefill,
   InvoicePurposeKind,
   InvoiceStatus,
 } from 'shared/types/invoices'
@@ -358,8 +375,16 @@ import {
 import { useApi } from '~/composables/useApi'
 import { useNotifications } from '~/composables/useNotifications'
 
-const props = withDefaults(defineProps<{ invoiceId?: number | null }>(), {
+const props = withDefaults(defineProps<{
+  invoiceId?: number | null
+  /** ID объекта, по которому открыт новый счёт (предзаполнение из объекта) */
+  initialObjectId?: number | null
+  /** Куда вернуться (например, карточка объекта) — только внутренние пути кабинета */
+  returnTo?: string | null
+}>(), {
   invoiceId: null,
+  initialObjectId: null,
+  returnTo: null,
 })
 
 const router = useRouter()
@@ -452,6 +477,9 @@ const objects = ref<Array<{ id: number; name: string }>>([])
 const purposeTouched = ref(false)
 let numberWasAuto = true
 
+// Объект из предзаполнения (название нужно для плашки до загрузки списка объектов)
+const objectContext = ref<{ id: number; name: string; address: string | null } | null>(null)
+
 // Снимок последнего сохранённого состояния формы (для предупреждения о несохранённых изменениях)
 const savedSnapshot = ref('')
 
@@ -460,6 +488,26 @@ const statusLabel = computed(() => INVOICE_STATUS_LABELS[form.value.status] || f
 const sellerBanks = computed(() => getSellerProfile(form.value.sellerKey)?.banks ?? [])
 const currentBank = computed(() => getSellerBank(form.value.sellerKey, form.value.bankKey))
 const buyerStatusText = computed(() => BUYER_STATUS_LABELS[form.value.buyerStatus] || form.value.buyerStatus)
+
+/** Куда вернуться после сохранения: только внутренние пути кабинета */
+const safeReturnTo = computed(() => {
+  const value = String(props.returnTo || '')
+  if (!value.startsWith('/cabinet/') || value.startsWith('//')) return ''
+  return value
+})
+const backLink = computed(() => safeReturnTo.value || '/cabinet/invoices')
+const backLabel = computed(() => (safeReturnTo.value ? 'К объекту' : 'К списку'))
+
+/** Объект, к которому привязан счёт (название для плашки) */
+const linkedObjectName = computed(() => {
+  const id = form.value.objectId
+  if (!id) return ''
+  if (objectContext.value && objectContext.value.id === id) return objectContext.value.name
+  return objects.value.find(obj => obj.id === id)?.name || `Объект #${id}`
+})
+const objectLink = computed(() => (
+  form.value.objectId ? `/cabinet/objects/${form.value.objectId}?tab=documents` : '/cabinet/objects'
+))
 
 function round(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100
@@ -585,9 +633,13 @@ watch(
   }
 )
 
-async function lookupBuyer() {
+/**
+ * Подбор реквизитов покупателя в DaData по ИНН/ОГРН.
+ * silent — без тоста об успехе (автоподстановка при открытии счёта по объекту).
+ */
+async function lookupBuyer(options: { silent?: boolean } = {}) {
   const query = String(form.value.buyerInn || '').trim()
-  if (!query) return
+  if (!query) return false
 
   lookupLoading.value = true
   lookupError.value = ''
@@ -602,9 +654,11 @@ async function lookupBuyer() {
     form.value.buyerType = buyer.type || ''
     form.value.buyerAddress = buyer.address || ''
     form.value.buyerStatus = buyer.status || ''
-    notifications.success('Реквизиты покупателя заполнены из DaData')
+    if (!options.silent) notifications.success('Реквизиты покупателя заполнены из DaData')
+    return true
   } catch (e: any) {
     lookupError.value = e?.data?.message || e?.message || 'Не удалось получить реквизиты в DaData'
+    return false
   } finally {
     lookupLoading.value = false
   }
@@ -626,8 +680,64 @@ async function loadObjects() {
   }
 }
 
-function onObjectChange() {
+/**
+ * Подставить данные объекта в счёт:
+ * - объект + синхронизация (строка появится в «Документах» объекта);
+ * - ИНН организации → реквизиты покупателя из DaData (автоматически);
+ * - номер/дата договора объекта → «Договор № / Дата договора»;
+ * - объект в комментарии, чтобы счёт был узнаваем в списке.
+ * Заполняются только пустые поля — введённое пользователем не затираем.
+ */
+async function applyObjectPrefill(objectId: number) {
+  try {
+    const prefill = await api.get<InvoiceObjectPrefill>('/api/invoices/prefill', {
+      query: { objectId: String(objectId) },
+    })
+    const object = prefill.object
+    objectContext.value = { id: object.id, name: object.name, address: object.address }
+
+    form.value.objectId = object.id
+    form.value.syncWithObject = true
+
+    // Если список объектов ещё не загрузился — добавим объект, чтобы select его показал
+    if (!objects.value.some(obj => obj.id === object.id)) {
+      objects.value = [...objects.value, { id: object.id, name: object.name }]
+    }
+
+    // Покупатель: из организации берём только ИНН, остальные реквизиты — из DaData
+    const groupInn = String(prefill.buyer?.inn || '').trim()
+    if (groupInn && !form.value.buyerInn) {
+      form.value.buyerInn = groupInn
+      await lookupBuyer({ silent: true })
+    }
+
+    // Договор объекта → поля счёта
+    if (prefill.contract?.number && !form.value.contractNumber) {
+      form.value.contractNumber = prefill.contract.number
+    }
+    if (prefill.contract?.date && !form.value.contractDate) {
+      form.value.contractDate = prefill.contract.date
+    }
+
+    // Объект в комментарии (если комментарий ещё пуст)
+    if (!form.value.comment) {
+      form.value.comment = object.address
+        ? `Объект: ${object.name} (${object.address})`
+        : `Объект: ${object.name}`
+    }
+  } catch (e: any) {
+    notifications.error(e?.data?.message || 'Не удалось подставить данные объекта')
+  }
+}
+
+async function onObjectChange() {
   form.value.syncWithObject = Boolean(form.value.objectId)
+  const objectId = Number(form.value.objectId)
+  if (!objectId) return
+  // Ручной выбор объекта: если покупатель ещё не заполнен — подставим по организации
+  if (!form.value.buyerName && !form.value.buyerInn) {
+    await applyObjectPrefill(objectId)
+  }
 }
 
 function fillForm(inv: InvoiceDTO) {
@@ -771,7 +881,12 @@ async function save() {
     notifications.success('Счёт сохранён')
 
     if (!props.invoiceId) {
-      await router.replace(`/cabinet/invoices/${res.invoice.id}`)
+      const path = `/cabinet/invoices/${res.invoice.id}`
+      await router.replace(
+        safeReturnTo.value
+          ? { path, query: { returnTo: safeReturnTo.value } }
+          : { path }
+      )
     }
   } catch (e: any) {
     notifications.error(e?.data?.message || e?.message || 'Не удалось сохранить счёт')
@@ -820,6 +935,12 @@ onMounted(async () => {
   } else {
     await loadNextNumber()
     refreshPurposeTemplate()
+
+    // Открыт по объекту (кнопка «Выставить счёт» в документах объекта)
+    const initialObjectId = Number(props.initialObjectId)
+    if (Number.isInteger(initialObjectId) && initialObjectId > 0) {
+      await applyObjectPrefill(initialObjectId)
+    }
   }
 
   // Исходное состояние формы считаем «сохранённым».
@@ -865,6 +986,42 @@ onMounted(async () => {
     display: flex;
     gap: 6px;
     flex-wrap: wrap;
+  }
+}
+
+// Плашка контекста объекта: к какому объекту привязан счёт
+.object-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: var(--crm-accent-dim);
+  border: 1px solid var(--crm-accent-border);
+  border-radius: var(--crm-radius-lg);
+
+  &__icon {
+    color: var(--crm-accent);
+    flex-shrink: 0;
+  }
+
+  &__body {
+    flex: 1;
+    min-width: 180px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__title {
+    font-size: var(--crm-text-sm);
+    font-weight: 600;
+    color: var(--crm-text-primary);
+  }
+
+  &__hint {
+    font-size: var(--crm-text-xs);
+    color: var(--crm-text-secondary);
   }
 }
 

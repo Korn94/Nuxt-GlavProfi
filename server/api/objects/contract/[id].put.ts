@@ -1,10 +1,10 @@
 // server/api/objects/contract/[id].put.ts
 /**
- * Назначение: Обновление данных договора объекта (тип, статус, дата, комментарий)
+ * Назначение: Обновление данных договора объекта (тип, статус, номер, даты, комментарий)
  * ⚠️ Требует право `canEditObjects` (проверяется в мидлваре)
  * 
  * @param {string} id — ID договора (из пути)
- * @body { type?, status?, statusDate?, comment? }
+ * @body { type?, status?, statusDate?, number?, date?, comment? }
  * @returns { Contract } — обновлённый договор
  */
 
@@ -16,13 +16,22 @@ import { eq } from 'drizzle-orm'
 const VALID_TYPES = ['unassigned', 'none', 'edo', 'paper', 'invoice'] as const
 const VALID_STATUSES = ['prepared', 'sent', 'awaiting', 'signed', 'cancelled'] as const
 
+/** 'YYYY-MM-DD' / 'YYYY-MM-DD HH:MM:SS' / пусто → datetime для БД или null */
+function normalizeDate(value: unknown, field: string): string | null {
+  if (value === undefined || value === null || value === '') return null
+  const raw = String(value).trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return `${raw} 00:00:00`
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(raw)) return raw
+  throw createError({ statusCode: 400, message: `Некорректный формат даты (${field})` })
+}
+
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
   const contractId = Number(getRouterParam(event, 'id'))
   if (isNaN(contractId)) throw createError({ statusCode: 400, message: 'Неверный ID договора' })
 
   const body = await readBody(event)
-  const { type, status, statusDate, comment } = body
+  const { type, status, statusDate, number, date, comment } = body
 
   const updateData: Record<string, any> = {}
   let hasChanges = false
@@ -32,18 +41,19 @@ export default defineEventHandler(async (event) => {
   if (status !== undefined && VALID_STATUSES.includes(status as any)) { updateData.status = status; hasChanges = true }
 
   if (statusDate !== undefined) {
-    if (!statusDate) {
-      updateData.statusDate = null
-      hasChanges = true
-    } else if (/^\d{4}-\d{2}-\d{2}$/.test(statusDate)) {
-      updateData.statusDate = `${statusDate} 00:00:00`
-      hasChanges = true
-    } else if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(statusDate)) {
-      updateData.statusDate = statusDate
-      hasChanges = true
-    } else {
-      throw createError({ statusCode: 400, message: 'Некорректный формат даты' })
-    }
+    updateData.statusDate = normalizeDate(statusDate, 'дата статуса')
+    hasChanges = true
+  }
+
+  if (number !== undefined) {
+    const cleaned = number === null ? '' : String(number).trim().slice(0, 100)
+    updateData.number = cleaned || null
+    hasChanges = true
+  }
+
+  if (date !== undefined) {
+    updateData.date = normalizeDate(date, 'дата договора')
+    hasChanges = true
   }
 
   if (comment !== undefined) { updateData.comment = comment === '' ? null : comment; hasChanges = true }

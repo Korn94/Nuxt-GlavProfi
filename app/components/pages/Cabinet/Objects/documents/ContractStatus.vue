@@ -37,6 +37,14 @@
         </span>
       </div>
       <div class="contract__row">
+        <span class="contract__label">Номер</span>
+        <span class="contract__value">{{ contract.number || '—' }}</span>
+      </div>
+      <div class="contract__row">
+        <span class="contract__label">Дата договора</span>
+        <span class="contract__value">{{ formatDate(contract.date) }}</span>
+      </div>
+      <div class="contract__row">
         <span class="contract__label">Дата</span>
         <span class="contract__value">{{ formatDate(contract.statusDate) }}</span>
       </div>
@@ -69,6 +77,16 @@
             <option value="signed">Подписан</option>
             <option value="cancelled">Отменён</option>
           </select>
+        </div>
+        <div class="field-row">
+          <div class="field field--grow">
+            <label class="field__label">Номер договора</label>
+            <input type="text" v-model="form.number" class="field__input" placeholder="161226-1" />
+          </div>
+          <div class="field field--grow">
+            <label class="field__label">Дата договора</label>
+            <input type="date" v-model="form.date" class="field__input" />
+          </div>
         </div>
         <div class="field">
           <label class="field__label">Дата</label>
@@ -109,6 +127,16 @@
             <option value="cancelled">Отменён</option>
           </select>
         </div>
+        <div class="field-row">
+          <div class="field field--grow">
+            <label class="field__label">Номер договора</label>
+            <input type="text" v-model="form.number" class="field__input" placeholder="161226-1" />
+          </div>
+          <div class="field field--grow">
+            <label class="field__label">Дата договора</label>
+            <input type="date" v-model="form.date" class="field__input" />
+          </div>
+        </div>
         <div class="field">
           <label class="field__label">Дата</label>
           <input type="date" v-model="form.statusDate" class="field__input" />
@@ -140,7 +168,7 @@ const contract = ref(props.object.contract || null)
 const isCreateModalOpen = ref(false)
 const isEditModalOpen = ref(false)
 
-const form = ref({ type: '', status: 'prepared', statusDate: '', comment: '' })
+const form = ref({ type: '', status: 'prepared', statusDate: '', number: '', date: '', comment: '' })
 
 watch(() => props.object.contract, v => { contract.value = v || null }, { deep: true })
 
@@ -167,6 +195,8 @@ function openCreateModal() {
     type: '',
     status: 'prepared',
     statusDate: new Date().toISOString().slice(0, 10),
+    number: '',
+    date: '',
     comment: ''
   }
   isCreateModalOpen.value = true
@@ -176,10 +206,14 @@ function openEditModal() {
   if (!contract.value) return
   const raw = (contract.value.statusDate ?? '') as string
   const datePart = raw.split(' ')[0] ?? ''
+  const contractDateRaw = (contract.value.date ?? '') as string
+  const contractDatePart = contractDateRaw.split(' ')[0] ?? ''
   form.value = {
     type: contract.value.type ?? '',
     status: contract.value.status ?? 'prepared',
     statusDate: /^\d{4}-\d{2}-\d{2}$/.test(datePart) ? datePart : '',
+    number: contract.value.number ?? '',
+    date: /^\d{4}-\d{2}-\d{2}$/.test(contractDatePart) ? contractDatePart : '',
     comment: contract.value.comment ?? '',
   }
   isEditModalOpen.value = true
@@ -193,6 +227,8 @@ async function createContract() {
       type: form.value.type,
       status: form.value.status,
       statusDate: form.value.statusDate || null,
+      number: form.value.number.trim() || null,
+      date: form.value.date || null,
       comment: form.value.comment || null
     })
     isCreateModalOpen.value = false
@@ -211,6 +247,8 @@ async function updateContract() {
       type: form.value.type,
       status: form.value.status,
       statusDate: form.value.statusDate || null,
+      number: form.value.number.trim() || null,
+      date: form.value.date || null,
       comment: form.value.comment || null
     })
     isEditModalOpen.value = false
@@ -328,10 +366,21 @@ async function updateContract() {
   gap: 14px;
 }
 
+.field-row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .field {
   display: flex;
   flex-direction: column;
   gap: 5px;
+
+  &--grow {
+    flex: 1;
+    min-width: 140px;
+  }
 
   &__label {
     font-size: var(--crm-text-sm);

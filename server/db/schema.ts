@@ -265,6 +265,10 @@ export const objectContracts = mysqlTable('object_contracts', {
     ]
   }).default('prepared').notNull(),
 
+  // Номер и дата договора (подставляются в счёт: «Договор № … от …»)
+  number: varchar('number', { length: 100 }),
+  date: datetime('date', { mode: 'string' }),
+
   // Дата изменения статуса
   statusDate: datetime('status_date', { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`),
 

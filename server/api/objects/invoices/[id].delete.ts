@@ -3,6 +3,9 @@
  * Назначение: Удаление счёта объекта
  * ⚠️ Требует право `canDeleteRecords` (проверяется в мидлваре)
  * 
+ * Строки, созданные синхронизацией с модулем «Счета» (invoiceId != null),
+ * удалять нельзя — удаляйте сам счёт в модуле «Счета».
+ * 
  * @param {string} id — ID счёта (из пути)
  * @returns { message: string, id: number }
  */
@@ -19,6 +22,12 @@ export default defineEventHandler(async (event) => {
 
   const [deleted] = await db.select().from(objectInvoices).where(eq(objectInvoices.id, id))
   if (!deleted) throw createError({ statusCode: 404, message: 'Счёт не найден' })
+  if (deleted.invoiceId) {
+    throw createError({
+      statusCode: 409,
+      message: 'Счёт создан в модуле «Счета» — удалите его в карточке счёта'
+    })
+  }
 
   await db.delete(objectInvoices).where(eq(objectInvoices.id, id))
 

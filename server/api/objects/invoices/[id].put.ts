@@ -3,6 +3,9 @@
  * Назначение: Обновление данных счёта объекта (статус, сумма, комментарий)
  * ⚠️ Требует право `canEditFinance` (проверяется в мидлваре)
  * 
+ * Строки, созданные синхронизацией с модулем «Счета» (invoiceId != null),
+ * менять нельзя — иначе чек-лист объекта разойдётся с реальным счётом.
+ * 
  * @param {string} id — ID счёта (из пути)
  * @body { name?, amount?, comment?, status?, subtype? }
  * @returns { Invoice & { amount: number } } — обновлённый счёт (с amount как number)
@@ -20,6 +23,15 @@ export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
   const invoiceId = Number(getRouterParam(event, 'id'))
   if (isNaN(invoiceId)) throw createError({ statusCode: 400, message: 'Неверный ID счёта' })
+
+  const [existing] = await db.select().from(objectInvoices).where(eq(objectInvoices.id, invoiceId)).limit(1)
+  if (!existing) throw createError({ statusCode: 404, message: 'Счёт не найден' })
+  if (existing.invoiceId) {
+    throw createError({
+      statusCode: 409,
+      message: 'Счёт создан в модуле «Счета» — редактируйте его в карточке счёта'
+    })
+  }
 
   const body = await readBody(event)
   const { name, amount, comment, status, subtype } = body

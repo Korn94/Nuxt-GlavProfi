@@ -12,7 +12,7 @@
 import { createError } from 'h3'
 import { and, count, desc, eq, gte, like, lte, or, type SQL } from 'drizzle-orm'
 import { db } from '../../db'
-import { invoices, invoiceItems, objectInvoices } from '../../db/schema'
+import { invoices, invoiceItems, objectInvoices, objects } from '../../db/schema'
 import type {
   InvoiceDTO,
   InvoiceInput,
@@ -385,6 +385,21 @@ async function syncObjectInvoice(invoiceId: number, row: InvoiceRow): Promise<vo
   }
 }
 
+/**
+ * Проверка существования объекта перед привязкой счёта.
+ * Иначе при ссылке на несуществующий объект падает FK-ошибка (500).
+ */
+async function assertObjectExists(objectId: number): Promise<void> {
+  const [exists] = await db
+    .select({ id: objects.id })
+    .from(objects)
+    .where(eq(objects.id, objectId))
+    .limit(1)
+  if (!exists) {
+    throw createError({ statusCode: 400, message: 'Объект не найден' })
+  }
+}
+
 // ============================================
 // 🗺️ MAPPING → DTO
 // ============================================
@@ -611,6 +626,7 @@ export class InvoiceService {
     const objectId = input.objectId != null && Number(input.objectId) > 0
       ? Number(input.objectId)
       : null
+    if (objectId != null) await assertObjectExists(objectId)
 
     const now = nowDateTime()
 
@@ -842,9 +858,11 @@ export class InvoiceService {
 
     // ── Связь с объектом ───────────────────────────────────────
     if (input.objectId !== undefined) {
-      updates.objectId = input.objectId != null && Number(input.objectId) > 0
+      const nextObjectId = input.objectId != null && Number(input.objectId) > 0
         ? Number(input.objectId)
         : null
+      if (nextObjectId != null) await assertObjectExists(nextObjectId)
+      updates.objectId = nextObjectId
     }
     if (input.syncWithObject !== undefined) {
       updates.syncWithObject = Boolean(input.syncWithObject)

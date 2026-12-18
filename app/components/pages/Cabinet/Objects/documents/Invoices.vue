@@ -8,9 +8,22 @@
         Счета
         <span v-if="localItems.length" class="docs-card__count">{{ localItems.length }}</span>
       </div>
-      <button v-if="isAdmin" class="crm-btn crm-btn--accent crm-btn--sm" @click="openModal()">
-        <Icon name="mdi:plus" size="14" /> Добавить
-      </button>
+      <div v-if="isAdmin" class="docs-card__actions">
+        <NuxtLink
+          :to="createInvoiceLink"
+          class="crm-btn crm-btn--accent crm-btn--sm"
+          title="Страница счёта с подставленными данными объекта"
+        >
+          <Icon name="mdi:receipt-text-plus" size="14" /> Выставить счёт
+        </NuxtLink>
+        <button
+          class="crm-btn crm-btn--ghost crm-btn--sm"
+          title="Быстрая запись в чек-лист объекта"
+          @click="openModal()"
+        >
+          <Icon name="mdi:plus" size="14" /> Быстрая запись
+        </button>
+      </div>
     </div>
 
     <div v-if="!localItems.length" class="docs-card__empty">
@@ -32,7 +45,17 @@
         </thead>
         <tbody>
           <tr v-for="(item, idx) in localItems" :key="item.id" :class="{ 'tr--alt': idx % 2 === 1 }">
-            <td class="td--name">{{ item.name }}</td>
+            <td class="td--name">
+              <NuxtLink
+                v-if="item.invoiceId"
+                :to="`/cabinet/invoices/${item.invoiceId}`"
+                class="td--link"
+              >{{ item.name }}</NuxtLink>
+              <template v-else>{{ item.name }}</template>
+              <span v-if="item.invoiceId" class="module-badge" title="Счёт из модуля «Счета»">
+                <Icon name="mdi:receipt-text-outline" size="12" />
+              </span>
+            </td>
             <td class="td--amount">{{ formatCurrency(item.amount) }}</td>
             <td>
               <span v-if="item.subtype" class="subtype-badge">
@@ -47,21 +70,36 @@
             </td>
             <td class="td--comment">{{ item.comment || '—' }}</td>
             <td v-if="isAdmin" class="td--actions">
-              <!-- Быстрые действия -->
-              <button v-if="item.status === 'prepared'" class="action-btn action-btn--send"
-                @click="setStatus(item, 'sent')" title="Отправить">
-                <Icon name="mdi:send-outline" size="13" />
-              </button>
-              <button v-if="item.status === 'sent'" class="action-btn action-btn--pay" @click="setStatus(item, 'paid')"
-                title="Оплачено">
-                <Icon name="mdi:check" size="13" />
-              </button>
-              <button class="action-btn" @click="openModal(item)" title="Редактировать">
-                <Icon name="mdi:pencil-outline" size="14" />
-              </button>
-              <button class="action-btn action-btn--danger" @click="confirmDelete(item.id)" title="Удалить">
-                <Icon name="mdi:trash-can-outline" size="14" />
-              </button>
+              <!-- Счёт из модуля «Счета»: редактируется только в карточке счёта -->
+              <template v-if="item.invoiceId">
+                <NuxtLink
+                  :to="`/cabinet/invoices/${item.invoiceId}`"
+                  class="action-btn"
+                  title="Открыть счёт"
+                >
+                  <Icon name="mdi:open-in-new" size="14" />
+                </NuxtLink>
+                <button class="action-btn" title="Печать / PDF" @click="printInvoice(item.invoiceId)">
+                  <Icon name="mdi:printer-outline" size="14" />
+                </button>
+              </template>
+              <template v-else>
+                <!-- Быстрые действия (ручная запись чек-листа) -->
+                <button v-if="item.status === 'prepared'" class="action-btn action-btn--send"
+                  @click="setStatus(item, 'sent')" title="Отправить">
+                  <Icon name="mdi:send-outline" size="13" />
+                </button>
+                <button v-if="item.status === 'sent'" class="action-btn action-btn--pay" @click="setStatus(item, 'paid')"
+                  title="Оплачено">
+                  <Icon name="mdi:check" size="13" />
+                </button>
+                <button class="action-btn" @click="openModal(item)" title="Редактировать">
+                  <Icon name="mdi:pencil-outline" size="14" />
+                </button>
+                <button class="action-btn action-btn--danger" @click="confirmDelete(item.id)" title="Удалить">
+                  <Icon name="mdi:trash-can-outline" size="14" />
+                </button>
+              </template>
             </td>
           </tr>
         </tbody>
@@ -109,7 +147,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch, computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '~/composables/useApi'
 
 const props = defineProps < {
@@ -119,6 +158,8 @@ const props = defineProps < {
 } > ()
 
 const api = useApi()
+const route = useRoute()
+const router = useRouter()
 const emit = defineEmits < {
   add: [item: any]
   update: [item: any]
@@ -129,6 +170,23 @@ const localItems = ref < any[] > (props.invoices || [])
 const isModalOpen = ref(false)
 const editing = ref < any > (null)
 const form = ref({ name: '', amount: '', comment: '', subtype: '' })
+
+/**
+ * Ссылка на страницу создания полноценного счёта с предзаполнением из объекта.
+ * returnTo возвращает в карточку объекта на вкладку «Документы» (включая ?view=all).
+ */
+const createInvoiceLink = computed(() => {
+  const returnQuery: Record<string, any> = { ...route.query, tab: 'documents' }
+  const returnTo = router.resolve({ path: route.path, query: returnQuery }).fullPath
+  return {
+    path: '/cabinet/invoices/new',
+    query: { objectId: String(props.objectId), returnTo },
+  }
+})
+
+function printInvoice(invoiceId: number) {
+  window.open(`/cabinet/invoices/print/${invoiceId}`, '_blank', 'noopener')
+}
 
 watch(() => props.invoices, v => { localItems.value = v || [] }, { deep: true })
 
@@ -204,9 +262,18 @@ async function deleteItem(id: number) {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
     padding: 12px 16px;
     border-bottom: 1px solid var(--crm-border);
     background: var(--crm-bg-elevated);
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
   }
 
   &__title {
@@ -288,6 +355,27 @@ async function deleteItem(id: number) {
   color: var(--crm-text-primary);
 }
 
+.td--link {
+  color: var(--crm-accent);
+  text-decoration: none;
+  transition: var(--crm-transition);
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.module-badge {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: var(--crm-radius-sm);
+  background: var(--crm-accent-dim);
+  color: var(--crm-accent);
+}
+
 .td--amount {
   font-weight: 700;
   color: var(--crm-text-primary);
@@ -359,6 +447,7 @@ async function deleteItem(id: number) {
   border: 1px solid transparent;
   border-radius: var(--crm-radius-sm);
   color: var(--crm-text-muted);
+  text-decoration: none;
   cursor: pointer;
   transition: var(--crm-transition);
 

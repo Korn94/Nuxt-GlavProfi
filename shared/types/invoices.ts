@@ -158,6 +158,30 @@ export interface InvoiceInput {
   items?: InvoiceItemInput[]
 }
 
+/**
+ * Предзаполнение счёта по объекту: GET /api/invoices/prefill?objectId=…
+ * Возвращает только то, что есть в объекте/организации; реквизиты покупателя
+ * (название, КПП, ОГРН, адрес) подтягиваются из DaData по ИНН организации.
+ */
+export interface InvoiceObjectPrefill {
+  object: {
+    id: number
+    name: string
+    address: string | null
+    status: string
+  }
+  buyer: {
+    inn: string | null
+  }
+  contract: {
+    number: string | null
+    /** Дата договора, формат YYYY-MM-DD */
+    date: string | null
+    type: string | null
+    status: string | null
+  } | null
+}
+
 /** Реквизиты покупателя, полученные из DaData */
 export interface DadataBuyerRequisites {
   name: string
