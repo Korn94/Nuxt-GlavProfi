@@ -2,40 +2,106 @@
 <!-- Печатная форма счёта на оплату (открывается в новой вкладке, печать через браузер). -->
 <template>
   <div class="inv-print">
-    <div class="inv-print__toolbar no-print">
-      <div class="inv-print__nav">
-        <NuxtLink to="/cabinet/invoices" class="inv-print__link">
-          ← К списку счетов
-        </NuxtLink>
-        <NuxtLink v-if="invoice" :to="`/cabinet/invoices/${invoice.id}`" class="inv-print__link">
-          Открыть счёт
-        </NuxtLink>
+    <!-- Панель действий: «прилипает» к верху, на печать не идёт -->
+    <header class="inv-print__bar no-print">
+      <div class="inv-print__bar-inner">
+        <div class="inv-print__lead">
+          <NuxtLink
+            to="/cabinet/invoices"
+            class="inv-print__back"
+            title="К списку счетов"
+            aria-label="К списку счетов"
+          >
+            <Icon name="mdi:arrow-left" size="18" />
+            <span class="inv-print__back-text">Счета</span>
+          </NuxtLink>
+
+          <span class="inv-print__divider" aria-hidden="true" />
+
+          <div class="inv-print__doc">
+            <img class="inv-print__logo" src="/favicon.ico" alt="ГлавПрофи" width="26" height="26">
+            <span class="inv-print__doc-title">
+              {{ invoice ? `Счёт № ${invoice.number}` : 'Счёт на оплату' }}
+            </span>
+            <template v-if="invoice">
+              <span class="inv-print__doc-meta">{{ formatDateRu(invoice.invoiceDate) }}</span>
+              <span class="inv-print__status" :class="`inv-print__status--${invoice.status}`">
+                {{ INVOICE_STATUS_LABELS[invoice.status] }}
+              </span>
+            </template>
+          </div>
+        </div>
+
+        <div class="inv-print__actions">
+          <NuxtLink
+            v-if="invoice"
+            :to="`/cabinet/invoices/${invoice.id}`"
+            class="inv-print__btn inv-print__btn--ghost"
+            title="Открыть карточку счёта"
+            aria-label="Открыть карточку счёта"
+          >
+            <Icon name="mdi:open-in-new" size="16" />
+            <span class="inv-print__btn-text">Открыть счёт</span>
+          </NuxtLink>
+          <button
+            v-if="invoice"
+            type="button"
+            class="inv-print__btn inv-print__btn--ghost"
+            title="Скопировать реквизиты"
+            aria-label="Скопировать реквизиты"
+            @click="copyRequisites"
+          >
+            <Icon name="mdi:content-copy" size="16" />
+            <span class="inv-print__btn-text">Реквизиты</span>
+          </button>
+          <button
+            v-if="invoice"
+            type="button"
+            class="inv-print__btn inv-print__btn--primary"
+            @click="printPage"
+          >
+            <Icon name="mdi:printer-outline" size="16" />
+            <span>Печать / PDF</span>
+          </button>
+        </div>
       </div>
-      <div class="inv-print__actions">
-        <button
-          v-if="invoice"
-          type="button"
-          class="inv-print__btn inv-print__btn--ghost"
-          @click="copyRequisites"
-        >
-          <Icon name="mdi:content-copy" size="16" /> Скопировать реквизиты
-        </button>
-        <button v-if="invoice" type="button" class="inv-print__btn" @click="printPage">
-          <Icon name="mdi:printer-outline" size="16" /> Печать / PDF
-        </button>
-      </div>
-    </div>
+    </header>
 
     <!-- Предупреждения о проблемных данных — только на экране, на печать не идут -->
-    <div v-if="warnings.length" class="inv-print__warnings no-print">
-      <div v-for="warning in warnings" :key="warning" class="inv-print__warning">
-        <Icon name="mdi:alert-outline" size="15" />
-        <span>{{ warning }}</span>
+    <div v-if="warnings.length" class="inv-print__warnings no-print" role="status">
+      <div class="inv-print__warnings-head">
+        <Icon name="mdi:alert-outline" size="16" />
+        <span>Проверьте данные перед отправкой</span>
+      </div>
+      <ul class="inv-print__warnings-list">
+        <li v-for="warning in warnings" :key="warning">{{ warning }}</li>
+      </ul>
+    </div>
+
+    <!-- Загрузка: скелетон листа A4 (как у настоящего документа) -->
+    <div v-if="loading" class="inv-print__skeleton no-print" aria-hidden="true">
+      <div class="inv-print__sk inv-print__sk--head" />
+      <div class="inv-print__sk inv-print__sk--block" />
+      <div class="inv-print__sk inv-print__sk--block" />
+      <div class="inv-print__sk inv-print__sk--row" />
+      <div class="inv-print__sk inv-print__sk--row" />
+      <div class="inv-print__sk inv-print__sk--row" />
+      <div class="inv-print__sk inv-print__sk--row" />
+      <div class="inv-print__sk inv-print__sk--total" />
+      <span class="inv-print__sr">Загрузка счёта…</span>
+    </div>
+
+    <div v-else-if="error" class="inv-print__error no-print">
+      <div class="inv-print__error-card">
+        <Icon name="mdi:file-alert-outline" size="34" />
+        <div class="inv-print__error-title">Не удалось открыть счёт</div>
+        <div class="inv-print__error-text">{{ error }}</div>
+        <button type="button" class="inv-print__btn inv-print__btn--primary" @click="load">
+          <Icon name="mdi:refresh" size="16" /> Повторить
+        </button>
       </div>
     </div>
 
-    <div v-if="loading" class="inv-print__state">Загрузка счёта…</div>
-    <div v-else-if="error" class="inv-print__state inv-print__state--error">{{ error }}</div>
     <PagesCabinetInvoicesDocument v-else-if="invoice" :invoice="invoice" />
   </div>
 </template>
@@ -47,6 +113,7 @@ import type { InvoiceDTO } from 'shared/types/invoices'
 import {
   BUYER_STATUS_LABELS,
   INVOICE_STATUS_HINTS,
+  INVOICE_STATUS_LABELS,
   formatAmount,
   formatDateRu,
 } from 'shared/utils/invoiceFormat'
@@ -135,7 +202,10 @@ async function copyRequisites() {
   }
 }
 
-onMounted(async () => {
+/** Загрузка счёта (вынесена в функцию — кнопка «Повторить» при ошибке) */
+async function load() {
+  loading.value = true
+  error.value = ''
   try {
     const id = Number(route.params.id)
     if (!Number.isFinite(id) || id <= 0) {
@@ -144,34 +214,106 @@ onMounted(async () => {
     const res = await api.get<{ invoice: InvoiceDTO }>(`/api/invoices/${id}`)
     invoice.value = res.invoice
   } catch (e: any) {
+    invoice.value = null
     error.value = e?.data?.message || e?.message || 'Не удалось загрузить счёт'
   } finally {
     loading.value = false
   }
-})
+}
+
+onMounted(load)
 </script>
 
 <style lang="scss">
+// Страница печати счёта: светлая подложка, липкая панель действий,
+// сам документ — в Document.vue. CRM-токены тут недоступны (layout empy
+// не подключает crm-theme.scss), поэтому цвета — палитрой бренда.
 .inv-print {
   min-height: 100vh;
-  background: #e9edf2;
-  padding: 16px 16px 32px;
+  box-sizing: border-box;
+  padding: 0 16px 40px;
+  background: linear-gradient(180deg, #eef2f7 0%, #e2e8f0 100%);
 
-  &__toolbar {
+  &__bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    margin: 0 -16px;
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  }
+
+  &__bar-inner {
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    justify-content: space-between;
     flex-wrap: wrap;
     gap: 10px;
     max-width: 210mm;
-    margin: 0 auto 12px;
+    margin: 0 auto;
+    padding: 10px 0;
   }
 
-  &__nav {
+  &__lead {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  &__back {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 10px 6px 7px;
+    border-radius: 8px;
+    color: #33404f;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 0.15s ease, color 0.15s ease;
+
+    &:hover {
+      background: rgba(15, 23, 42, 0.06);
+      color: #0f172a;
+    }
+  }
+
+  &__divider {
+    width: 1px;
+    height: 24px;
+    background: rgba(15, 23, 42, 0.1);
+  }
+
+  &__doc {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 16px;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  &__logo {
+    flex: 0 0 auto;
+    display: block;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+  }
+
+  &__doc-title {
+    color: #0f172a;
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  &__doc-meta {
+    color: #5a6678;
+    font-size: 13px;
+    white-space: nowrap;
   }
 
   &__actions {
@@ -179,84 +321,253 @@ onMounted(async () => {
     align-items: center;
     flex-wrap: wrap;
     gap: 8px;
+    margin-left: auto;
   }
 
-  &__link {
-    color: #0f5c8c;
-    font-size: 14px;
-    text-decoration: none;
+  // Чип статуса счёта — только на экране, в печать не идёт
+  &__status {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #eef2f7;
+    color: #5a6678;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.55;
+    white-space: nowrap;
 
-    &:hover {
-      text-decoration: underline;
+    &--issued {
+      background: #e6f7fd;
+      color: #0b6f92;
+    }
+
+    &--sent {
+      background: #e8f1fe;
+      color: #2a5db0;
+    }
+
+    &--paid {
+      background: #e6f7ee;
+      color: #1b7a45;
+    }
+
+    &--cancelled {
+      background: #fdecec;
+      color: #b3261e;
     }
   }
 
   &__btn {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
-    padding: 9px 16px;
-    border: none;
+    padding: 8px 14px;
+    border: 1px solid transparent;
     border-radius: 8px;
-    background: #0f172a;
-    color: #ffffff;
-    font-size: 14px;
+    font-family: inherit;
+    font-size: 13px;
     font-weight: 600;
+    line-height: 1.4;
+    text-decoration: none;
+    white-space: nowrap;
     cursor: pointer;
-    transition: background-color 0.2s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 
-    &:hover {
-      background: #1e3a52;
+    &:active {
+      transform: translateY(1px);
     }
 
     &--ghost {
       background: #ffffff;
+      border-color: #cbd5e1;
       color: #0f172a;
-      border: 1px solid #c6d0db;
 
       &:hover {
-        background: #f2f6fa;
+        background: #f1f5f9;
+        border-color: #b6c2d2;
+      }
+    }
+
+    &--primary {
+      background: #0f172a;
+      border-color: #0f172a;
+      color: #ffffff;
+
+      &:hover {
+        background: #1c2c45;
+        border-color: #1c2c45;
       }
     }
   }
 
+  // Предупреждения о проблемных данных: одна карточка со списком
   &__warnings {
     max-width: 210mm;
-    margin: 0 auto 12px;
+    margin: 14px auto 0;
+    padding: 10px 14px;
+    border: 1px solid #f2d49b;
+    border-radius: 10px;
+    background: #fff8ec;
+    color: #7a4a00;
+  }
+
+  &__warnings-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 5px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  &__warnings-list {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 12.5px;
+    line-height: 1.5;
+
+    li + li {
+      margin-top: 2px;
+    }
+  }
+
+  // Скелетон листа A4 на время загрузки
+  &__skeleton {
+    width: 210mm;
+    max-width: 100%;
+    min-height: 297mm;
+    box-sizing: border-box;
+    margin: 16px auto 0;
+    padding: 14mm 12mm 12mm;
+    border-radius: 6px;
+    background: #ffffff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 14px 36px rgba(15, 23, 42, 0.16);
+    overflow: hidden;
+  }
+
+  &__sk {
+    border-radius: 6px;
+    background: linear-gradient(90deg, #eef2f7 25%, #f6f9fc 37%, #eef2f7 63%);
+    background-size: 400% 100%;
+    animation: inv-print-shimmer 1.4s ease infinite;
+
+    &--head {
+      width: 42%;
+      height: 26px;
+      margin-bottom: 24px;
+    }
+
+    &--block {
+      height: 74px;
+      margin-bottom: 10px;
+    }
+
+    &--row {
+      height: 22px;
+      margin-top: 8px;
+    }
+
+    &--total {
+      width: 45%;
+      height: 44px;
+      margin: 26px 0 0 auto;
+    }
+  }
+
+  &__error {
+    display: flex;
+    justify-content: center;
+    padding: 48px 16px;
+  }
+
+  &__error-card {
     display: flex;
     flex-direction: column;
+    align-items: center;
     gap: 6px;
-  }
-
-  &__warning {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 8px 12px;
-    border-radius: 8px;
-    background: #fff4e5;
-    border: 1px solid #f0c48a;
-    color: #8a5300;
-    font-size: 13px;
-    line-height: 1.35;
-  }
-
-  &__state {
-    max-width: 210mm;
-    margin: 0 auto;
-    padding: 40px 16px;
+    max-width: 380px;
+    padding: 28px 28px 24px;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-radius: 14px;
+    background: #ffffff;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+    color: #b3261e;
     text-align: center;
-    color: #4a5568;
-    font-size: 14px;
 
-    &--error {
-      color: #c62828;
+    .inv-print__btn {
+      margin-top: 8px;
+    }
+  }
+
+  &__error-title {
+    color: #0f172a;
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  &__error-text {
+    color: #5a6678;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  // Текст для скринридеров: не виден, но озвучивается
+  &__sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+@keyframes inv-print-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+
+// Узкие экраны: вторичные кнопки — только иконки, панель компактнее
+@media screen and (max-width: 640px) {
+  .inv-print {
+    padding: 0 10px 24px;
+
+    &__bar {
+      margin: 0 -10px;
+    }
+
+    &__bar-inner {
+      gap: 8px;
+      padding: 8px 10px;
+    }
+
+    &__divider,
+    &__back-text,
+    &__btn-text {
+      display: none;
+    }
+
+    &__doc-title {
+      font-size: 13px;
+    }
+
+    &__doc-meta {
+      font-size: 12px;
+    }
+
+    &__btn {
+      padding: 8px 10px;
     }
   }
 }
 
 @media print {
-  // Поля страницы задаёт сам лист счёта (.doc__sheet, 14/12 мм — как в превью),
+  // Поля страницы задаёт сам лист счёта (.doc__sheet, 14/12/12 мм — как в превью),
   // поэтому поля @page обнуляем: иначе они складываются с полями листа,
   // контент вылезает за A4 и правая часть документа обрезается.
   @page {

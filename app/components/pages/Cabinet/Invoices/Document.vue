@@ -1,13 +1,26 @@
 <!-- app/components/pages/Cabinet/Invoices/Document.vue -->
+<!--
+  Печатная форма счёта на оплату: лист A4 (210×297 мм) одинаково выглядит
+  в предпросмотре на экране и на печати/в PDF. Данные и юридически значимые
+  блоки не меняются — оформление только визуальное.
+-->
 <template>
   <div class="doc">
     <div class="doc__sheet">
       <!-- Водяной знак: отменённый счёт нельзя принять за действующий документ -->
       <div v-if="watermark" class="doc__watermark" aria-hidden="true">{{ watermark }}</div>
 
-      <h1 class="doc__title">
-        Счёт на оплату № {{ invoice.number }} от {{ formatDateRu(invoice.invoiceDate) }} г.
-      </h1>
+      <!-- Шапка: логотип слева, название и номер документа справа -->
+      <header class="doc__head">
+        <img class="doc__logo" src="/favicon.ico" alt="ГлавПрофи" width="48" height="48">
+        <div class="doc__heading">
+          <div class="doc__eyebrow">Счёт на оплату</div>
+          <h1 class="doc__title">
+            № {{ invoice.number }}
+            <span class="doc__title-date">от {{ formatDateRu(invoice.invoiceDate) }} г.</span>
+          </h1>
+        </div>
+      </header>
 
       <!-- Банковские реквизиты поставщика -->
       <table class="doc__grid doc__bank">
@@ -15,12 +28,12 @@
           <tr>
             <td rowspan="2" class="doc__bank-label">Банк получателя</td>
             <td class="doc__bank-key">БИК</td>
-            <td class="doc__bank-val doc__mono">{{ invoice.bankBik || '—' }}</td>
+            <td class="doc__bank-val doc__num">{{ invoice.bankBik || '—' }}</td>
             <td rowspan="2" class="doc__bank-name">{{ invoice.bankName || '—' }}</td>
           </tr>
           <tr>
             <td class="doc__bank-key">Сч. №</td>
-            <td class="doc__bank-val doc__mono">{{ invoice.bankCorrAccount || '—' }}</td>
+            <td class="doc__bank-val doc__num">{{ invoice.bankCorrAccount || '—' }}</td>
           </tr>
         </tbody>
       </table>
@@ -29,9 +42,9 @@
         <tbody>
           <tr>
             <td class="doc__bank-key">ИНН</td>
-            <td class="doc__bank-val doc__mono">{{ invoice.sellerInn || '—' }}</td>
+            <td class="doc__bank-val doc__num">{{ invoice.sellerInn || '—' }}</td>
             <td class="doc__bank-key">КПП</td>
-            <td class="doc__bank-val doc__mono">{{ invoice.sellerKpp || '—' }}</td>
+            <td class="doc__bank-val doc__num">{{ invoice.sellerKpp || '—' }}</td>
           </tr>
           <tr>
             <td class="doc__bank-key">Получатель</td>
@@ -39,37 +52,44 @@
           </tr>
           <tr>
             <td class="doc__bank-key">Сч. №</td>
-            <td colspan="3" class="doc__bank-val doc__mono">{{ invoice.bankAccount || '—' }}</td>
+            <td colspan="3" class="doc__bank-val doc__num">{{ invoice.bankAccount || '—' }}</td>
           </tr>
         </tbody>
       </table>
 
-      <!-- Полные реквизиты поставщика: в банковском блоке — краткое имя, как в банке -->
-      <div v-if="sellerDetails.length" class="doc__seller">
-        <div v-for="row in sellerDetails" :key="row.label" class="doc__seller-row">
-          <span class="doc__party-label">{{ row.label }}:</span>
-          <span>{{ row.value }}</span>
-        </div>
-      </div>
+      <!-- Поставщик и покупатель: две карточки в одном стиле —
+           краткое имя, полное наименование, ИНН/КПП/ОГРН и адрес -->
+      <div class="doc__parties">
+        <section class="doc__card">
+          <h2 class="doc__card-title">Поставщик</h2>
+          <div class="doc__card-value doc__card-value--lead">{{ sellerShortName }}</div>
+          <div v-if="sellerFullNameExtra" class="doc__card-note">{{ sellerFullNameExtra }}</div>
+          <div v-if="sellerMeta.length" class="doc__card-meta">
+            <span v-for="item in sellerMeta" :key="item">{{ item }}</span>
+          </div>
+          <div v-if="invoice.sellerAddress" class="doc__card-row">
+            <div class="doc__card-label">Адрес</div>
+            <div class="doc__card-value">{{ invoice.sellerAddress }}</div>
+          </div>
+        </section>
 
-      <!-- Покупатель -->
-      <div class="doc__party">
-        <div class="doc__party-line">
-          <span class="doc__party-label">Покупатель:</span>
-          <span class="doc__party-value">{{ buyerShortName }}</span>
-        </div>
-        <div v-if="buyerFullNameExtra" class="doc__party-full">{{ buyerFullNameExtra }}</div>
-        <div v-if="buyerMeta.length" class="doc__party-meta">
-          <span v-for="item in buyerMeta" :key="item">{{ item }}</span>
-        </div>
-        <div v-if="invoice.buyerAddress" class="doc__party-meta">
-          <span>Адрес: {{ invoice.buyerAddress }}</span>
-        </div>
+        <section class="doc__card">
+          <h2 class="doc__card-title">Покупатель</h2>
+          <div class="doc__card-value doc__card-value--lead">{{ buyerShortName }}</div>
+          <div v-if="buyerFullNameExtra" class="doc__card-note">{{ buyerFullNameExtra }}</div>
+          <div v-if="buyerMeta.length" class="doc__card-meta">
+            <span v-for="item in buyerMeta" :key="item">{{ item }}</span>
+          </div>
+          <div v-if="invoice.buyerAddress" class="doc__card-row">
+            <div class="doc__card-label">Адрес</div>
+            <div class="doc__card-value">{{ invoice.buyerAddress }}</div>
+          </div>
+        </section>
       </div>
 
       <!-- Основание (договор) -->
       <p v-if="basisText" class="doc__basis">
-        <span class="doc__party-label">Основание:</span>
+        <span class="doc__basis-label">Основание:</span>
         {{ basisText }}
       </p>
 
@@ -104,38 +124,40 @@
         Цены и суммы позиций указаны без НДС.
       </p>
 
-      <!-- Итоги -->
+      <!-- Итоги: суммы справа, «Всего к оплате» — выделенной плашкой -->
       <div class="doc__totals">
         <div class="doc__totals-row">
-          <span>Итого:</span>
+          <span>Итого</span>
           <span class="doc__totals-val">{{ formatAmount(invoice.subtotal) }} ₽</span>
         </div>
         <div v-if="invoice.vatEnabled" class="doc__totals-row">
-          <span>В том числе НДС {{ formatVatRate(invoice.vatRate) }}:</span>
+          <span>В том числе НДС {{ formatVatRate(invoice.vatRate) }}</span>
           <span class="doc__totals-val">{{ formatAmount(invoice.vatAmount) }} ₽</span>
         </div>
         <div v-else class="doc__totals-row">
-          <span>НДС:</span>
+          <span>НДС</span>
           <span class="doc__totals-val">Без НДС</span>
         </div>
         <div class="doc__totals-row doc__totals-row--grand">
-          <span>Всего к оплате:</span>
+          <span>Всего к оплате</span>
           <span class="doc__totals-val">{{ formatAmount(invoice.total) }} ₽</span>
         </div>
       </div>
 
-      <p class="doc__words">
-        <span class="doc__party-label">Сумма прописью:</span>
-        {{ words }}
-      </p>
-
-      <p v-if="invoice.paymentPurpose" class="doc__purpose">
-        <span class="doc__party-label">Назначение платежа:</span>
-        {{ invoice.paymentPurpose }}
-      </p>
+      <!-- Сумма прописью и назначение платежа — инфо-блоки в едином стиле -->
+      <div class="doc__notes">
+        <div class="doc__note">
+          <div class="doc__note-label">Сумма прописью</div>
+          <div class="doc__note-text">{{ words }}</div>
+        </div>
+        <div v-if="invoice.paymentPurpose" class="doc__note">
+          <div class="doc__note-label">Назначение платежа</div>
+          <div class="doc__note-text">{{ invoice.paymentPurpose }}</div>
+        </div>
+      </div>
 
       <!-- Подпись, срок действия счёта и QR для оплаты -->
-      <div class="doc__footer">
+      <footer class="doc__footer">
         <div class="doc__sign-col">
           <div class="doc__sign">
             <span class="doc__sign-post">{{ invoice.sellerSignaturePost }}</span>
@@ -148,9 +170,12 @@
         <!-- SVG генерируется локально из реквизитов счёта (uqr), v-html безопасен -->
         <aside v-if="qrSvg" class="doc__qr">
           <div class="doc__qr-code" v-html="qrSvg" />
-          <div class="doc__qr-caption">Для оплаты отсканируйте QR-код в приложении банка</div>
+          <div class="doc__qr-caption">
+            <span class="doc__qr-title">Оплата по QR-коду</span>
+            Отсканируйте в приложении банка
+          </div>
         </aside>
-      </div>
+      </footer>
     </div>
   </div>
 </template>
@@ -178,26 +203,22 @@ const watermark = computed(() => (props.invoice.status === 'cancelled' ? 'ОТМ
 /** В банковском блоке — краткое имя (как в банке), полное — строкой ниже */
 const recipientName = computed(() => props.invoice.sellerName || props.invoice.sellerFullName || '—')
 
-interface DetailRow {
-  label: string
-  value: string
-}
+const sellerShortName = computed(() => props.invoice.sellerName || props.invoice.sellerFullName || '—')
 
-/** Полные реквизиты поставщика (полное имя — если отличается от краткого, ОГРН/ОГРНИП, адрес) */
-const sellerDetails = computed<DetailRow[]>(() => {
-  const { sellerFullName, sellerName, sellerOgrn, sellerOgrnLabel, sellerAddress } = props.invoice
-  const rows: DetailRow[] = []
+/** Полное наименование поставщика — отдельной строкой, только если отличается от краткого */
+const sellerFullNameExtra = computed(() => {
+  const full = props.invoice.sellerFullName
+  if (!full || full === props.invoice.sellerName) return ''
+  return full
+})
 
-  if (sellerFullName && sellerFullName !== sellerName) {
-    rows.push({ label: 'Полное наименование', value: sellerFullName })
-  }
-  if (sellerOgrn) {
-    rows.push({ label: sellerOgrnLabel || 'ОГРН', value: sellerOgrn })
-  }
-  if (sellerAddress) {
-    rows.push({ label: 'Адрес', value: sellerAddress })
-  }
-  return rows
+const sellerMeta = computed<string[]>(() => {
+  const { sellerInn, sellerKpp, sellerOgrn, sellerOgrnLabel } = props.invoice
+  const items: string[] = []
+  if (sellerInn) items.push(`ИНН ${sellerInn}`)
+  if (sellerKpp) items.push(`КПП ${sellerKpp}`)
+  if (sellerOgrn) items.push(`${sellerOgrnLabel || 'ОГРН'} ${sellerOgrn}`)
+  return items
 })
 
 const buyerShortName = computed(() => props.invoice.buyerName || props.invoice.buyerFullName || '—')
@@ -253,6 +274,17 @@ function formatVatRate(rate: number): string {
 </script>
 
 <style lang="scss" scoped>
+// Палитра листа: тёмный текст, приглушённые подписи, мягкие линии, акцент бренда
+$ink: #10151c;
+$ink-soft: #33404f;
+$muted: #5a6678;
+$faint: #7a8698;
+$line: #cfd8e4;
+$line-soft: #e2e8f0;
+$panel: #f6f9fc;
+$accent: #00c3f5;
+$accent-deep: #0b7ea8;
+
 .doc {
   display: flex;
   justify-content: center;
@@ -264,13 +296,26 @@ function formatVatRate(rate: number): string {
     max-width: 100%;
     min-height: 297mm;
     box-sizing: border-box;
-    padding: 14mm 12mm;
+    padding: 14mm 12mm 12mm;
     background: #ffffff;
-    color: #111111;
-    font-family: Arial, Helvetica, sans-serif;
+    color: $ink;
+    font-family: 'Rubik', Arial, Helvetica, sans-serif;
     font-size: 12px;
-    line-height: 1.45;
-    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+    line-height: 1.5;
+    border-radius: 6px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 14px 36px rgba(15, 23, 42, 0.16);
+
+    // Фирменная полоса по верхнему краю листа (печатается: print-color-adjust exact)
+    &::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      right: 0;
+      left: 0;
+      height: 4px;
+      border-radius: 6px 6px 0 0;
+      background: linear-gradient(90deg, $accent 0%, $accent-deep 100%);
+    }
   }
 
   // Водяной знак «ОТМЕНЁН»: бледный, чтобы не мешал читать,
@@ -285,26 +330,68 @@ function formatVatRate(rate: number): string {
     font-weight: 800;
     letter-spacing: 0.08em;
     line-height: 1;
-    color: rgba(17, 17, 17, 0.09);
+    color: rgba(16, 21, 28, 0.08);
     white-space: nowrap;
     pointer-events: none;
     user-select: none;
   }
 
-  &__title {
-    margin: 0 0 18px;
-    font-size: 18px;
+  // Шапка: логотип слева, «Счёт на оплату» + номер и дата справа
+  &__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid $line-soft;
+  }
+
+  &__logo {
+    flex: 0 0 auto;
+    display: block;
+    width: 48px;
+    height: 48px;
+    border-radius: 8px;
+  }
+
+  &__heading {
+    min-width: 0;
+    text-align: right;
+  }
+
+  &__eyebrow {
+    margin-bottom: 2px;
+    color: $accent-deep;
+    font-size: 10.5px;
     font-weight: 700;
-    text-align: left;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  &__title {
+    margin: 0;
+    color: $ink;
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  &__title-date {
+    margin-left: 6px;
+    color: $muted;
+    font-size: 13px;
+    font-weight: 400;
+    white-space: nowrap;
   }
 
   &__grid {
     width: 100%;
     border-collapse: collapse;
-    margin-bottom: 12px;
+    margin-bottom: 8px;
 
     td {
-      border: 1px solid #111111;
+      border: 1px solid $line;
       padding: 5px 8px;
       vertical-align: middle;
     }
@@ -312,25 +399,33 @@ function formatVatRate(rate: number): string {
 
   &__bank-label {
     width: 22%;
+    background: $panel;
+    color: $muted;
+    font-size: 10.5px;
     font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1.35;
     text-align: center;
-    vertical-align: middle;
+    text-transform: uppercase;
   }
 
   &__bank-key {
-    width: 12%;
+    background: $panel;
+    color: $muted;
+    font-size: 10.5px;
     font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
     white-space: nowrap;
   }
 
   &__bank-val {
-    width: 32%;
     white-space: nowrap;
   }
 
   &__bank-name {
     width: 34%;
-    font-weight: 700;
+    font-weight: 600;
     text-align: center;
   }
 
@@ -338,132 +433,212 @@ function formatVatRate(rate: number): string {
     font-weight: 700;
   }
 
-  &__mono {
-    font-family: 'Courier New', Courier, monospace;
+  &__num {
     font-size: 12px;
-    letter-spacing: 0.01em;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
   }
 
-  &__party {
-    margin: 12px 0 8px;
+  // Ширины колонок банковского блока и блока получателя
+  &__bank {
+    .doc__bank-key { width: 14%; }
+    .doc__bank-val { width: 30%; }
   }
 
-  &__party-line {
-    margin-bottom: 3px;
+  &__recipient {
+    .doc__bank-key { width: 14%; }
   }
 
-  &__party-label {
+  // Поставщик и покупатель — две карточки рядом (на узком месте сложатся в колонку)
+  &__parties {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 8px;
+    margin: 10px 0 8px;
+  }
+
+  &__card {
+    padding: 8px 11px 9px;
+    border: 1px solid $line-soft;
+    border-radius: 8px;
+    background: $panel;
+  }
+
+  &__card-title {
+    margin: 0 0 3px;
+    color: $muted;
+    font-size: 10px;
     font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
   }
 
-  &__party-value {
-    font-weight: 600;
+  &__card-row {
+    margin-top: 4px;
   }
 
-  &__party-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 16px;
-    color: #333333;
+  &__card-label {
+    margin-bottom: 1px;
+    color: $faint;
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  &__card-value {
+    color: $ink;
     font-size: 11.5px;
+    line-height: 1.45;
+
+    &--lead {
+      margin-top: 2px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
   }
 
-  &__party-full {
-    margin: -1px 0 3px;
-    color: #333333;
-    font-size: 11.5px;
-  }
-
-  // Полные реквизиты поставщика (полное наименование, ОГРН/ОГРНИП, адрес)
-  &__seller {
-    margin: 0 0 10px;
-    font-size: 11.5px;
+  &__card-note {
+    margin-top: 2px;
+    color: $ink-soft;
+    font-size: 11px;
     line-height: 1.45;
   }
 
-  &__seller-row {
-    margin-bottom: 1px;
+  &__card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    margin-top: 5px;
+    color: $ink-soft;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
   }
 
   &__basis {
-    margin: 6px 0 12px;
+    margin: 0 0 10px;
+    color: $ink-soft;
     font-size: 12px;
   }
 
-  &__purpose {
-    margin: 6px 0 14px;
-    padding: 6px 8px;
-    background: #f5f5f5;
-    border-left: 3px solid #999999;
+  &__basis-label {
+    color: $muted;
+    font-weight: 700;
   }
 
   &__items {
     width: 100%;
     border-collapse: collapse;
-    margin-top: 6px;
+    margin-top: 4px;
 
     th,
     td {
-      border: 1px solid #111111;
-      padding: 5px 7px;
+      border: 1px solid $line;
+      padding: 6px 8px;
       vertical-align: top;
     }
 
     th {
-      background: #f2f2f2;
+      background: #eef4fa;
+      border-bottom: 1.5px solid #b9c8d8;
+      color: $ink-soft;
+      font-size: 10.5px;
       font-weight: 700;
+      letter-spacing: 0.03em;
+      line-height: 1.35;
       text-align: center;
-      font-size: 11.5px;
     }
 
     td {
       font-size: 12px;
     }
+
+    tbody tr:nth-child(even) td {
+      background: #fafcfe;
+    }
   }
 
   &__empty {
     text-align: center;
-    color: #777777;
+    color: $faint;
   }
 
+  // Итоги: компактный блок справа, «Всего к оплате» — выделенной плашкой
   &__totals {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 4px;
-    margin-top: 12px;
+    width: 330px;
+    max-width: 100%;
+    margin: 10px 0 0 auto;
+    padding-top: 7px;
+    border-top: 1px solid $line-soft;
 
     &-row {
       display: flex;
+      align-items: baseline;
       justify-content: space-between;
-      gap: 24px;
-      min-width: 280px;
+      gap: 20px;
+      padding: 2px 0;
+      color: $ink-soft;
       font-size: 12.5px;
 
       &--grand {
-        margin-top: 4px;
-        padding-top: 5px;
-        border-top: 1px solid #111111;
-        font-size: 14px;
+        align-items: center;
+        margin-top: 6px;
+        padding: 8px 11px;
+        border: 1px solid #b9e4f5;
+        border-radius: 8px;
+        background: #e6f7fd;
+        color: #0b3a4d;
+        font-size: 15px;
         font-weight: 700;
+
+        .doc__totals-val {
+          color: inherit;
+        }
       }
     }
 
     &-val {
+      color: $ink;
       font-weight: 700;
+      font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
   }
 
   &__vat-note {
-    margin: 6px 0 0;
-    color: #444444;
-    font-size: 11px;
+    margin: 4px 0 0;
+    color: $muted;
+    font-size: 10.5px;
   }
 
-  &__words {
-    margin: 12px 0 0;
+  // Сумма прописью и назначение платежа — инфо-блоки с акцентной полосой слева
+  &__notes {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 10px;
+  }
+
+  &__note {
+    padding: 7px 11px;
+    border: 1px solid $line-soft;
+    border-left: 3px solid $accent;
+    border-radius: 8px;
+    background: $panel;
+  }
+
+  &__note-label {
+    margin-bottom: 2px;
+    color: $muted;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+  }
+
+  &__note-text {
+    color: $ink;
     font-size: 12px;
+    line-height: 1.5;
   }
 
   // Подвал: подпись и срок действия слева, QR для оплаты справа
@@ -472,7 +647,7 @@ function formatVatRate(rate: number): string {
     align-items: flex-end;
     justify-content: space-between;
     gap: 16px;
-    margin-top: 30px;
+    margin-top: 16px;
   }
 
   &__sign-col {
@@ -494,8 +669,8 @@ function formatVatRate(rate: number): string {
     &-line {
       flex: 1 1 auto;
       min-width: 80px;
-      border-bottom: 1px solid #111111;
-      margin-bottom: 2px;
+      border-bottom: 1px dashed #98a5b6;
+      margin-bottom: 3px;
     }
 
     &-name {
@@ -506,19 +681,24 @@ function formatVatRate(rate: number): string {
 
   &__valid {
     margin: 10px 0 0;
-    color: #333333;
-    font-size: 11px;
+    color: $muted;
+    font-size: 10.5px;
   }
 
   // QR по ГОСТ Р 56042-2014 (СТ QR) для оплаты в приложении банка
   &__qr {
     flex: 0 0 auto;
-    width: 30mm;
+    width: 34mm;
+    padding: 6px 6px 5px;
+    border: 1px solid $line-soft;
+    border-radius: 10px;
+    background: #ffffff;
     text-align: center;
 
     &-code {
-      width: 30mm;
-      height: 30mm;
+      width: 28mm;
+      height: 28mm;
+      margin: 0 auto;
 
       // SVG из v-html не получает scoped-атрибут — пробиваем через :deep
       :deep(svg) {
@@ -529,19 +709,28 @@ function formatVatRate(rate: number): string {
     }
 
     &-caption {
-      margin-top: 3px;
-      color: #333333;
-      font-size: 8.5px;
-      line-height: 1.25;
+      margin-top: 4px;
+      color: $muted;
+      font-size: 8px;
+      line-height: 1.3;
+    }
+
+    &-title {
+      display: block;
+      margin-bottom: 1px;
+      color: $ink;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
     }
   }
 }
 
 .col-num { width: 44px; text-align: center; }
-.col-unit { width: 60px; text-align: center; }
-.col-qty { width: 76px; text-align: right; white-space: nowrap; }
-.col-price { width: 100px; text-align: right; white-space: nowrap; }
-.col-sum { width: 110px; text-align: right; white-space: nowrap; }
+.col-unit { width: 68px; text-align: center; }
+.col-qty { width: 80px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.col-price { width: 104px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.col-sum { width: 118px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 // Узкие экраны: лист A4 не сжимаем (иначе мелко и нечитаемо) — горизонтальный скролл
 @media screen and (max-width: 900px) {
@@ -565,7 +754,7 @@ function formatVatRate(rate: number): string {
     display: block;
   }
 
-  // Печатный лист = лист превью: ширина A4 и те же поля 14/12 мм.
+  // Печатный лист = лист превью: ширина A4 и те же поля 16/12/14 мм.
   // `width: 100%` (а не 210mm) вместе с `@page { margin: 0 }` (см. print/[id].vue)
   // даёт ровно ту же геометрию, что и в превью, и не вылезает за страницу,
   // даже если в диалоге печати заданы собственные поля.
@@ -576,14 +765,19 @@ function formatVatRate(rate: number): string {
     max-width: none;
     min-height: auto;
     margin: 0;
-    padding: 14mm 12mm;
+    padding: 14mm 12mm 12mm;
+    border-radius: 0;
     box-shadow: none;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
-    // Печатаем фоны (шапка таблицы, назначение платежа, водяной знак) —
+    // Печатаем фоны (полоса-акцент, шапка таблицы, плашка итога, водяной знак) —
     // свойство наследуется всеми потомками листа.
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+
+    &::before {
+      border-radius: 0;
+    }
   }
 
   // Длинный счёт: шапка таблицы повторяется на каждой странице,
@@ -603,9 +797,10 @@ function formatVatRate(rate: number): string {
     }
   }
 
+  .doc__head,
+  .doc__card,
+  .doc__note,
   .doc__totals,
-  .doc__words,
-  .doc__purpose,
   .doc__basis,
   .doc__footer {
     break-inside: avoid;
