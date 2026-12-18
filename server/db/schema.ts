@@ -226,7 +226,9 @@ export const invoiceItems = mysqlTable('invoice_items', {
   unit: varchar('unit', { length: 50 }),
   quantity: decimal('quantity', { precision: 12, scale: 3 }).default('1.000').notNull(),
   unitPrice: decimal('unit_price', { precision: 12, scale: 2 }).default('0.00').notNull(),
-  amount: decimal('amount', { precision: 12, scale: 2 }).default('0.00').notNull()
+  amount: decimal('amount', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  // Заголовок раздела: строка-подпись в списке позиций (суммы и нумерацию не затрагивает)
+  isHeading: boolean('is_heading').default(false).notNull()
 }, (table) => ({
   invoiceIndex: index('invoice_items_invoice_idx').on(table.invoiceId)
 }))

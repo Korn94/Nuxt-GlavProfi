@@ -1,0 +1,1 @@
+ALTER TABLE `invoice_items` ADD `is_heading` boolean DEFAULT false NOT NULL;

@@ -288,6 +288,13 @@
       "when": 1797428636187,
       "tag": "0040_lucky_korvac",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "5",
+      "when": 1797584964216,
+      "tag": "0041_rapid_madrox",
+      "breakpoints": true
     }
   ]
 }

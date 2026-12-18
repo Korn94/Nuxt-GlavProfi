@@ -112,6 +112,7 @@ interface NormalizedItem {
   quantity: string
   unitPrice: string
   amount: string
+  isHeading: boolean
 }
 
 /**
@@ -120,6 +121,8 @@ interface NormalizedItem {
  * - Строка с ценой, но без наименования — ошибка 400, чтобы строка не «исчезла»
  *   при сохранении без объяснения пользователю.
  * - Количество: пусто/не число → 1, отрицательное → 0 (0 допустим).
+ * - Заголовок раздела (`isHeading`): берётся только наименование, количество и
+ *   цены обнуляются; пустой заголовок молча пропускается (без ошибки 400).
  */
 export function normalizeItemInputs(raw: InvoiceInput['items']): NormalizedItem[] {
   if (!Array.isArray(raw)) return []
@@ -130,6 +133,23 @@ export function normalizeItemInputs(raw: InvoiceInput['items']): NormalizedItem[
     if (!item || typeof item !== 'object') continue
 
     const name = String(item.name ?? '').trim().slice(0, 1000)
+    const isHeading = Boolean(item.isHeading)
+
+    if (isHeading) {
+      // Заголовок — только подпись: единицу, количество и цену игнорируем
+      if (!name) continue
+      result.push({
+        order: result.length,
+        name,
+        unit: null,
+        quantity: '0.000',
+        unitPrice: '0.00',
+        amount: '0.00',
+        isHeading: true,
+      })
+      continue
+    }
+
     const priceRaw = parseDecimalInput(item.unitPrice, 0)
     const unitPrice = priceRaw > 0 ? priceRaw : 0
 
@@ -154,6 +174,7 @@ export function normalizeItemInputs(raw: InvoiceInput['items']): NormalizedItem[
       quantity: quantity.toFixed(3),
       unitPrice: unitPrice.toFixed(2),
       amount: amount.toFixed(2),
+      isHeading: false,
     })
   }
 
@@ -377,6 +398,7 @@ function mapItemRow(row: InvoiceItemRow): InvoiceItemDTO {
     quantity: Number(row.quantity) || 0,
     unitPrice: Number(row.unitPrice) || 0,
     amount: Number(row.amount) || 0,
+    isHeading: Boolean(row.isHeading),
   }
 }
 
@@ -953,6 +975,7 @@ export class InvoiceService {
         unit: item.unit,
         quantity: item.quantity,
         unitPrice: item.unitPrice,
+        isHeading: item.isHeading,
       })),
     }, userId)
   }

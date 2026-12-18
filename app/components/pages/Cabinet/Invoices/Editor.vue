@@ -132,9 +132,14 @@
       <section class="card">
         <div class="card__head">
           <h2 class="card__title">Позиции счёта</h2>
-          <button type="button" class="crm-btn crm-btn--ghost crm-btn--sm" @click="addItem">
-            <Icon name="mdi:plus" size="14" /> Добавить позицию
-          </button>
+          <div class="card__head-actions">
+            <button type="button" class="crm-btn crm-btn--ghost crm-btn--sm" @click="addHeading">
+              <Icon name="mdi:format-header-pound" size="14" /> Добавить заголовок
+            </button>
+            <button type="button" class="crm-btn crm-btn--ghost crm-btn--sm" @click="addItem">
+              <Icon name="mdi:plus" size="14" /> Добавить позицию
+            </button>
+          </div>
         </div>
 
         <div class="items">
@@ -146,16 +151,83 @@
             <span>Сумма, ₽</span>
             <span></span>
           </div>
-          <div v-for="(item, index) in form.items" :key="index" class="items__row">
-            <input v-model="item.name" class="input" type="text" placeholder="Например: Отделочные работы" />
-            <input v-model="item.unit" class="input" type="text" placeholder="м²" />
-            <input v-model="item.quantity" class="input input--num" type="number" step="0.001" min="0" />
-            <input v-model="item.unitPrice" class="input input--num" type="number" step="0.01" min="0" />
-            <span class="items__amount">{{ formatAmount(itemAmount(index)) }}</span>
-            <button type="button" class="icon-btn icon-btn--danger" title="Удалить позицию" @click="removeItem(index)">
-              <Icon name="mdi:trash-can-outline" size="15" />
-            </button>
-          </div>
+          <template v-for="(item, index) in form.items" :key="index">
+            <!-- Заголовок раздела: только подпись, без количества, цены и суммы -->
+            <div v-if="item.isHeading" class="items__row items__row--heading">
+              <span class="items__heading-tag">
+                <Icon name="mdi:format-header-pound" size="13" /> Заголовок
+              </span>
+              <input
+                v-model="item.name"
+                class="input items__heading-input"
+                type="text"
+                placeholder="Например: Работы"
+              />
+              <div class="items__actions">
+                <button
+                  type="button"
+                  class="icon-btn"
+                  title="Переместить выше"
+                  :disabled="index === 0"
+                  @click="moveItem(index, -1)"
+                >
+                  <Icon name="mdi:arrow-up" size="15" />
+                </button>
+                <button
+                  type="button"
+                  class="icon-btn"
+                  title="Переместить ниже"
+                  :disabled="index === form.items.length - 1"
+                  @click="moveItem(index, 1)"
+                >
+                  <Icon name="mdi:arrow-down" size="15" />
+                </button>
+                <button
+                  type="button"
+                  class="icon-btn icon-btn--danger"
+                  title="Удалить заголовок"
+                  @click="removeItem(index)"
+                >
+                  <Icon name="mdi:trash-can-outline" size="15" />
+                </button>
+              </div>
+            </div>
+            <div v-else class="items__row">
+              <input v-model="item.name" class="input" type="text" placeholder="Например: Отделочные работы" />
+              <input v-model="item.unit" class="input" type="text" placeholder="м²" />
+              <input v-model="item.quantity" class="input input--num" type="number" step="0.001" min="0" />
+              <input v-model="item.unitPrice" class="input input--num" type="number" step="0.01" min="0" />
+              <span class="items__amount">{{ formatAmount(itemAmount(index)) }}</span>
+              <div class="items__actions">
+                <button
+                  type="button"
+                  class="icon-btn"
+                  title="Переместить выше"
+                  :disabled="index === 0"
+                  @click="moveItem(index, -1)"
+                >
+                  <Icon name="mdi:arrow-up" size="15" />
+                </button>
+                <button
+                  type="button"
+                  class="icon-btn"
+                  title="Переместить ниже"
+                  :disabled="index === form.items.length - 1"
+                  @click="moveItem(index, 1)"
+                >
+                  <Icon name="mdi:arrow-down" size="15" />
+                </button>
+                <button
+                  type="button"
+                  class="icon-btn icon-btn--danger"
+                  title="Удалить позицию"
+                  @click="removeItem(index)"
+                >
+                  <Icon name="mdi:trash-can-outline" size="15" />
+                </button>
+              </div>
+            </div>
+          </template>
         </div>
 
         <div class="totals">
@@ -299,6 +371,18 @@ interface EditorItem {
   unit: string
   quantity: number | string
   unitPrice: number | string
+  /** Заголовок раздела: строка-подпись без количества и цены */
+  isHeading: boolean
+}
+
+/** Пустая позиция (не заголовок) */
+function createEmptyItem(): EditorItem {
+  return { name: '', unit: '', quantity: 1, unitPrice: '', isHeading: false }
+}
+
+/** Пустой заголовок раздела */
+function createEmptyHeading(): EditorItem {
+  return { name: '', unit: '', quantity: 0, unitPrice: '', isHeading: true }
 }
 
 interface EditorForm {
@@ -355,7 +439,7 @@ function createEmptyForm(): EditorForm {
     comment: '',
     objectId: null,
     syncWithObject: false,
-    items: [{ name: '', unit: '', quantity: 1, unitPrice: '' }],
+    items: [createEmptyItem()],
   }
 }
 
@@ -384,6 +468,8 @@ function round(value: number): number {
 function itemAmount(index: number): number {
   const item = form.value.items[index]
   if (!item) return 0
+  // Заголовок раздела в суммах не участвует
+  if (item.isHeading) return 0
   const qty = Number(String(item.quantity).replace(',', '.')) || 0
   const price = Number(String(item.unitPrice).replace(',', '.')) || 0
   return round(qty * price)
@@ -415,12 +501,31 @@ function onBankChange() {
 }
 
 function addItem() {
-  form.value.items.push({ name: '', unit: '', quantity: 1, unitPrice: '' })
+  form.value.items.push(createEmptyItem())
 }
 
+function addHeading() {
+  form.value.items.push(createEmptyHeading())
+}
+
+/**
+ * Удаление строки (позиции или заголовка).
+ * Если строк больше нет — оставляем одну пустую позицию, чтобы форма не «схлопнулась».
+ */
 function removeItem(index: number) {
-  if (form.value.items.length <= 1) return
   form.value.items.splice(index, 1)
+  if (!form.value.items.length) {
+    form.value.items.push(createEmptyItem())
+  }
+}
+
+/** Перемещение строки на одну позицию вверх (-1) или вниз (1) */
+function moveItem(index: number, delta: number) {
+  const target = index + delta
+  if (target < 0 || target >= form.value.items.length) return
+  const items = form.value.items
+  const [row] = items.splice(index, 1)
+  if (row) items.splice(target, 0, row)
 }
 
 function refreshPurposeTemplate() {
@@ -556,8 +661,9 @@ function fillForm(inv: InvoiceDTO) {
           unit: item.unit,
           quantity: item.quantity,
           unitPrice: item.unitPrice,
+          isHeading: Boolean(item.isHeading),
         }))
-      : [{ name: '', unit: '', quantity: 1, unitPrice: '' }],
+      : [createEmptyItem()],
   }
   purposeTouched.value = Boolean(inv.paymentPurpose)
   numberWasAuto = false
@@ -593,6 +699,7 @@ function buildPayload(): InvoiceInput {
       unit: item.unit,
       quantity: item.quantity,
       unitPrice: item.unitPrice,
+      isHeading: item.isHeading,
     })),
   }
 }
@@ -605,12 +712,18 @@ function currentSnapshot(): string {
   const payload = buildPayload()
   return JSON.stringify({
     ...payload,
-    items: (payload.items || []).map(item => ({
-      name: item.name ?? '',
-      unit: item.unit ?? '',
-      quantity: String(item.quantity ?? ''),
-      unitPrice: String(item.unitPrice ?? ''),
-    })),
+    items: (payload.items || []).map(item => (
+      item.isHeading
+        // У заголовка значимо только название: единицу, количество и цену сервер обнуляет
+        ? { isHeading: true, name: item.name ?? '' }
+        : {
+            isHeading: false,
+            name: item.name ?? '',
+            unit: item.unit ?? '',
+            quantity: String(item.quantity ?? ''),
+            unitPrice: String(item.unitPrice ?? ''),
+          }
+    )),
   })
 }
 
@@ -769,6 +882,14 @@ onMounted(async () => {
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  &__head-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
   }
 
   &__title {
@@ -939,7 +1060,7 @@ onMounted(async () => {
   &__head,
   &__row {
     display: grid;
-    grid-template-columns: minmax(180px, 1fr) 70px 100px 120px 120px 32px;
+    grid-template-columns: minmax(180px, 1fr) 70px 100px 120px 120px 96px;
     gap: 6px;
     align-items: center;
   }
@@ -961,6 +1082,40 @@ onMounted(async () => {
     font-size: var(--crm-text-sm);
   }
 
+  // Кнопки строки: переместить выше/ниже, удалить
+  &__actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+  }
+
+  // Заголовок раздела: плашка + название на всю ширину + кнопки
+  &__row--heading {
+    grid-template-columns: auto minmax(180px, 1fr) 96px;
+    padding: 4px;
+    background: var(--crm-bg-elevated);
+    border: 1px dashed var(--crm-border-hover);
+    border-radius: var(--crm-radius-md);
+  }
+
+  &__heading-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: var(--crm-radius-sm);
+    background: var(--crm-accent-dim);
+    color: var(--crm-accent);
+    font-size: var(--crm-text-xs);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  &__heading-input {
+    font-weight: 600;
+  }
+
   @media (max-width: 780px) {
     &__head {
       display: none;
@@ -974,6 +1129,14 @@ onMounted(async () => {
 
       & > :first-child {
         grid-column: 1 / -1;
+      }
+    }
+
+    &__row--heading {
+      grid-template-columns: 1fr;
+
+      & > :first-child {
+        grid-column: auto;
       }
     }
   }
@@ -1088,6 +1251,12 @@ onMounted(async () => {
     background: var(--crm-bg-overlay);
     border-color: var(--crm-border-hover);
     color: var(--crm-text-primary);
+  }
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: default;
+    pointer-events: none;
   }
 
   &--danger:hover {

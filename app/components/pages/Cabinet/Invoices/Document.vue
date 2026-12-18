@@ -120,15 +120,21 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(item, idx) in invoice.items" :key="item.id">
-            <td class="col-num">{{ idx + 1 }}</td>
-            <td>{{ item.name }}</td>
-            <td class="col-unit">{{ item.unit || '—' }}</td>
-            <td class="col-qty">{{ formatQty(item.quantity) }}</td>
-            <td class="col-price">{{ formatAmount(item.unitPrice) }}</td>
-            <td class="col-sum">{{ formatAmount(item.amount) }}</td>
-          </tr>
-          <tr v-if="!invoice.items.length">
+          <template v-for="row in itemRows" :key="row.item.id">
+            <!-- Заголовок раздела: строка на всю ширину таблицы, без номера -->
+            <tr v-if="row.item.isHeading" class="doc__items-heading">
+              <td colspan="6">{{ row.item.name }}</td>
+            </tr>
+            <tr v-else>
+              <td class="col-num">{{ row.number }}</td>
+              <td>{{ row.item.name }}</td>
+              <td class="col-unit">{{ row.item.unit || '—' }}</td>
+              <td class="col-qty">{{ formatQty(row.item.quantity) }}</td>
+              <td class="col-price">{{ formatAmount(row.item.unitPrice) }}</td>
+              <td class="col-sum">{{ formatAmount(row.item.amount) }}</td>
+            </tr>
+          </template>
+          <tr v-if="!hasRealItems">
             <td colspan="6" class="doc__empty">Позиции не добавлены</td>
           </tr>
         </tbody>
@@ -245,6 +251,21 @@ const showStamp = computed(() => Boolean(props.signed && props.stampSrc))
 
 const words = computed(() => amountInWords(props.invoice.total))
 const validityText = computed(() => invoiceValidityText())
+
+/**
+ * Строки таблицы позиций: заголовки разделов идут без номера,
+ * реальные позиции нумеруются сквозным порядком (1, 2, 3…).
+ */
+const itemRows = computed(() => {
+  let number = 0
+  return props.invoice.items.map(item => ({
+    item,
+    number: item.isHeading ? null : ++number,
+  }))
+})
+
+/** Есть ли в счёте хотя бы одна реальная позиция (заголовки не считаются) */
+const hasRealItems = computed(() => props.invoice.items.some(item => !item.isHeading))
 
 /** Пометка «не действующий документ» — только для отменённого счёта */
 const watermark = computed(() => (props.invoice.status === 'cancelled' ? 'ОТМЕНЁН' : ''))
@@ -641,6 +662,17 @@ $accent-deep: #0b7ea8;
 
     tbody tr:nth-child(even) td {
       background: #fafcfe;
+    }
+
+    // Заголовок раздела: подпись на всю ширину, без «зебры» и сумм
+    tbody tr.doc__items-heading td {
+      background: #eef4fa;
+      border-top: 1px solid #b9c8d8;
+      color: $ink;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      text-align: left;
     }
   }
 

@@ -23,6 +23,8 @@ export interface InvoiceItemInput {
   unit?: string | null
   quantity?: number | string | null
   unitPrice?: number | string | null
+  /** Заголовок раздела: строка-подпись, не участвует в суммах и нумерации */
+  isHeading?: boolean | null
 }
 
 /** Позиция счёта (DTO) */
@@ -34,6 +36,8 @@ export interface InvoiceItemDTO {
   quantity: number
   unitPrice: number
   amount: number
+  /** Заголовок раздела (не участвует в итогах и нумерации печатной формы) */
+  isHeading: boolean
 }
 
 /** Полный счёт (DTO) */
