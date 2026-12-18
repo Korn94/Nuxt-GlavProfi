@@ -97,23 +97,6 @@
               Услуги
             </nuxt-link>
           </li>
-          <!-- <li class="dropdown">
-            <nuxt-link to="/remont-pomescheniy" :class="{ active: isServiceActive }">Услуги</nuxt-link>
-            <ul class="dropdown-menu">
-              <li>
-                <nuxt-link to="/remont-pomescheniy" :class="{ active: route.path === '/remont-pomescheniy' }" @click.prevent="navigateTo('/remont-pomescheniy')">
-                  <Icon name="mdi:home-edit-outline" size="24px" class="icon" />
-                  Ремонт помещений
-                </nuxt-link>
-              </li>
-              <li>
-                <nuxt-link to="/otdelochnye-i-stroitelnye-raboty" :class="{ active: route.path === '/otdelochnye-i-stroitelnye-raboty' }" @click.prevent="navigateTo('/otdelochnye-i-stroitelnye-raboty')">
-                  <Icon name="" size="24px" class="icon" />
-                  Отделочные и строительные работы
-                </nuxt-link>
-              </li>
-            </ul>
-          </li> -->
           <li>
             <nuxt-link
               to="/prices/otdelochnye-raboty"
@@ -179,24 +162,8 @@ const isHomePage = computed(() => {
   return route.path === "/";
 });
 
-// Состояние для активности раздела "Услуги"
-const isServiceActive = computed(() => {
-  return (
-    route.path.startsWith("/services/repair") ||
-    route.path.startsWith("/services/decoration")
-  );
-});
-
 // Состояние для активности кнопки "Цены"
 const isPricesActive = ref(false);
-
-// Метод для плавной прокрутки
-const scrollToSection = (sectionId) => {
-  const element = document.getElementById(sectionId);
-  if (element) {
-    element.scrollIntoView({ behavior: "smooth" });
-  }
-};
 
 // Обработчик прокрутки для выделения активного раздела
 const handleScroll = () => {

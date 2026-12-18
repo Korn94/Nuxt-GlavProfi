@@ -19,18 +19,18 @@
     <nav>
       <ul>
         <li :class="{ active: !isMenuActive && currentRoute === 'index' }">
-          <nuxt-link to="/" @click.native="closeMenus">
+          <nuxt-link to="/" @click="closeMenus">
             <Icon name="mdi:home" size="22px" />
             <span class="label">Главная</span>
           </nuxt-link>
         </li>
         <li :class="{ active: !isMenuActive && isPriceRoute }">
-          <nuxt-link to="/prices/otdelochnye-raboty" @click.native="closeMenus">
+          <nuxt-link to="/prices/otdelochnye-raboty" @click="closeMenus">
             <Icon name="mdi:tag" size="22px" />
             <span class="label">Прайс-лист</span>
           </nuxt-link>
         </li>
-        <li :class="{ active: !isMenuActive && currentRoute === 'contacts' }">
+        <li>
           <a href="tel:+79109096947" @click="closeMenus">
             <Icon name="mdi:phone" size="22px" />
             <span class="label">Заказать</span>
@@ -88,26 +88,26 @@
           </div>
         </div>
         <ul>
-          <li :class="{ active: currentRoute === 'index' }">
-            <nuxt-link to="/" @click.native="closeMenus">Главная</nuxt-link>
+          <li :class="{ active: currentRoute === 'index' && !isFeedbackActive }">
+            <nuxt-link to="/" @click="closeMenus">Главная</nuxt-link>
           </li>
           <li :class="{ active: isServiceActive }">
-            <nuxt-link to="/remont-pomescheniy" @click.native="closeMenus">Услуги</nuxt-link>
+            <nuxt-link to="/remont-pomescheniy" @click="closeMenus">Услуги</nuxt-link>
           </li>
-          <li :class="{ active: currentRoute === 'projects' }">
-            <nuxt-link to="/projects" @click.native="closeMenus">Портфолио</nuxt-link>
+          <li :class="{ active: isProjectsRoute }">
+            <nuxt-link to="/projects" @click="closeMenus">Портфолио</nuxt-link>
           </li>
-          <li :class="{ active: currentRoute === 'prices' }">
-            <nuxt-link to="/prices/otdelochnye-raboty" @click.native="closeMenus">Цены</nuxt-link>
+          <li :class="{ active: isPriceRoute }">
+            <nuxt-link to="/prices/otdelochnye-raboty" @click="closeMenus">Цены</nuxt-link>
           </li>
-          <li :class="{ active: currentRoute === 'feedback' }">
-            <nuxt-link to="/#feedback" @click.native="closeMenus">Отзывы</nuxt-link>
+          <li :class="{ active: isFeedbackActive }">
+            <nuxt-link to="/#feedback" @click="closeMenus">Отзывы</nuxt-link>
           </li>
           <li :class="{ active: currentRoute === 'about' }">
-            <nuxt-link to="/about" @click.native="closeMenus">О нас</nuxt-link>
+            <nuxt-link to="/about" @click="closeMenus">О нас</nuxt-link>
           </li>
           <li :class="{ active: currentRoute === 'contacts' }">
-            <nuxt-link to="/contacts" @click.native="closeMenus">Контакты</nuxt-link>
+            <nuxt-link to="/contacts" @click="closeMenus">Контакты</nuxt-link>
           </li>
         </ul>
       </div>
@@ -136,6 +136,21 @@ const isMenuActive = computed(() => {
 // Проверка, является ли текущий маршрут частью /prices/
 const isPriceRoute = computed(() => {
   return route.path.startsWith('/prices/');
+});
+
+// Проверка, является ли текущий маршрут частью /projects (/projects и /projects/[slug])
+const isProjectsRoute = computed(() => {
+  return route.path.startsWith('/projects');
+});
+
+// Проверка, является ли текущий маршрут разделом "Услуги" (/remont-pomescheniy и подстраницы)
+const isServiceActive = computed(() => {
+  return route.path.startsWith('/remont-pomescheniy');
+});
+
+// Проверка активности пункта "Отзывы" (якорь #feedback на главной)
+const isFeedbackActive = computed(() => {
+  return route.path === '/' && route.hash === '#feedback';
 });
 
 // Отслеживание изменения маршрута
