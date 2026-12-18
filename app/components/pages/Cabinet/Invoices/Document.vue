@@ -10,9 +10,15 @@
       <!-- Водяной знак: отменённый счёт нельзя принять за действующий документ -->
       <div v-if="watermark" class="doc__watermark" aria-hidden="true">{{ watermark }}</div>
 
-      <!-- Шапка: логотип слева, название и номер документа справа -->
+      <!-- Шапка: логотип с названием компании слева, название и номер документа справа -->
       <header class="doc__head">
-        <img class="doc__logo" src="/favicon.ico" alt="ГлавПрофи" width="48" height="48">
+        <div class="doc__brand">
+          <img class="doc__logo" src="/favicon.ico" alt="ГлавПрофи" width="48" height="48">
+          <div class="doc__brand-text">
+            <div class="doc__brand-name">ГлавПрофи</div>
+            <div class="doc__brand-tagline">Ремонт коммерческих помещений</div>
+          </div>
+        </div>
         <div class="doc__heading">
           <div class="doc__eyebrow">Счёт на оплату</div>
           <h1 class="doc__title">
@@ -58,31 +64,39 @@
       </table>
 
       <!-- Поставщик и покупатель: две карточки в одном стиле —
-           краткое имя, полное наименование, ИНН/КПП/ОГРН и адрес -->
+           залитая шапка (роль + имя), ниже полное наименование, ИНН/КПП/ОГРН и адрес -->
       <div class="doc__parties">
         <section class="doc__card">
-          <h2 class="doc__card-title">Поставщик</h2>
-          <div class="doc__card-value doc__card-value--lead">{{ sellerShortName }}</div>
-          <div v-if="sellerFullNameExtra" class="doc__card-note">{{ sellerFullNameExtra }}</div>
-          <div v-if="sellerMeta.length" class="doc__card-meta">
-            <span v-for="item in sellerMeta" :key="item">{{ item }}</span>
+          <div class="doc__card-head">
+            <h2 class="doc__card-title">Поставщик</h2>
+            <div class="doc__card-value doc__card-value--lead">{{ sellerShortName }}</div>
           </div>
-          <div v-if="invoice.sellerAddress" class="doc__card-row">
-            <div class="doc__card-label">Адрес</div>
-            <div class="doc__card-value">{{ invoice.sellerAddress }}</div>
+          <div class="doc__card-body">
+            <div v-if="sellerFullNameExtra" class="doc__card-note">{{ sellerFullNameExtra }}</div>
+            <div v-if="sellerMeta.length" class="doc__card-meta">
+              <span v-for="item in sellerMeta" :key="item">{{ item }}</span>
+            </div>
+            <div v-if="invoice.sellerAddress" class="doc__card-row">
+              <div class="doc__card-label">Адрес</div>
+              <div class="doc__card-value">{{ invoice.sellerAddress }}</div>
+            </div>
           </div>
         </section>
 
         <section class="doc__card">
-          <h2 class="doc__card-title">Покупатель</h2>
-          <div class="doc__card-value doc__card-value--lead">{{ buyerShortName }}</div>
-          <div v-if="buyerFullNameExtra" class="doc__card-note">{{ buyerFullNameExtra }}</div>
-          <div v-if="buyerMeta.length" class="doc__card-meta">
-            <span v-for="item in buyerMeta" :key="item">{{ item }}</span>
+          <div class="doc__card-head">
+            <h2 class="doc__card-title">Покупатель</h2>
+            <div class="doc__card-value doc__card-value--lead">{{ buyerShortName }}</div>
           </div>
-          <div v-if="invoice.buyerAddress" class="doc__card-row">
-            <div class="doc__card-label">Адрес</div>
-            <div class="doc__card-value">{{ invoice.buyerAddress }}</div>
+          <div class="doc__card-body">
+            <div v-if="buyerFullNameExtra" class="doc__card-note">{{ buyerFullNameExtra }}</div>
+            <div v-if="buyerMeta.length" class="doc__card-meta">
+              <span v-for="item in buyerMeta" :key="item">{{ item }}</span>
+            </div>
+            <div v-if="invoice.buyerAddress" class="doc__card-row">
+              <div class="doc__card-label">Адрес</div>
+              <div class="doc__card-value">{{ invoice.buyerAddress }}</div>
+            </div>
           </div>
         </section>
       </div>
@@ -144,16 +158,16 @@
         </div>
       </div>
 
-      <!-- Сумма прописью и назначение платежа — инфо-блоки в едином стиле -->
-      <div class="doc__notes">
-        <div class="doc__note">
-          <div class="doc__note-label">Сумма прописью</div>
-          <div class="doc__note-text">{{ words }}</div>
-        </div>
-        <div v-if="invoice.paymentPurpose" class="doc__note">
-          <div class="doc__note-label">Назначение платежа</div>
-          <div class="doc__note-text">{{ invoice.paymentPurpose }}</div>
-        </div>
+      <!-- Сумма прописью — обычной строкой, без плашки -->
+      <p class="doc__words">
+        <span class="doc__words-label">Сумма прописью:</span>
+        {{ words }}
+      </p>
+
+      <!-- Назначение платежа — инфо-блок с акцентной полосой слева -->
+      <div v-if="invoice.paymentPurpose" class="doc__note">
+        <div class="doc__note-label">Назначение платежа</div>
+        <div class="doc__note-text">{{ invoice.paymentPurpose }}</div>
       </div>
 
       <!-- Подпись, срок действия счёта и QR для оплаты -->
@@ -347,12 +361,38 @@ $accent-deep: #0b7ea8;
     border-bottom: 1px solid $line-soft;
   }
 
+  // Бренд слева: иконка + «ГлавПрофи» и подпись в две строки
+  &__brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
   &__logo {
     flex: 0 0 auto;
     display: block;
     width: 48px;
     height: 48px;
     border-radius: 8px;
+  }
+
+  &__brand-text {
+    min-width: 0;
+  }
+
+  &__brand-name {
+    color: $ink;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  &__brand-tagline {
+    margin-top: 1px;
+    color: $muted;
+    font-size: 11px;
+    line-height: 1.3;
   }
 
   &__heading {
@@ -457,15 +497,27 @@ $accent-deep: #0b7ea8;
     margin: 10px 0 8px;
   }
 
+  // Карточка: скруглённые углы, без заливки; overflow скрывает углы шапки
   &__card {
-    padding: 8px 11px 9px;
-    border: 1px solid $line-soft;
+    border: 1px solid $line;
     border-radius: 8px;
-    background: $panel;
+    background: #ffffff;
+    overflow: hidden;
+  }
+
+  // Шапка карточки с заливкой (как шапка таблицы позиций): роль + имя
+  &__card-head {
+    padding: 6px 11px 7px;
+    background: #eef4fa;
+    border-bottom: 1px solid $line;
+  }
+
+  &__card-body {
+    padding: 8px 11px 9px;
   }
 
   &__card-title {
-    margin: 0 0 3px;
+    margin: 0 0 1px;
     color: $muted;
     font-size: 10px;
     font-weight: 700;
@@ -491,7 +543,7 @@ $accent-deep: #0b7ea8;
     line-height: 1.45;
 
     &--lead {
-      margin-top: 2px;
+      margin-top: 0;
       font-size: 12.5px;
       font-weight: 700;
     }
@@ -610,15 +662,22 @@ $accent-deep: #0b7ea8;
     font-size: 10.5px;
   }
 
-  // Сумма прописью и назначение платежа — инфо-блоки с акцентной полосой слева
-  &__notes {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin-top: 10px;
+  // Сумма прописью — обычной строкой, без плашки
+  &__words {
+    margin: 10px 0 0;
+    color: $ink;
+    font-size: 12px;
+    line-height: 1.5;
   }
 
+  &__words-label {
+    color: $muted;
+    font-weight: 700;
+  }
+
+  // Назначение платежа — инфо-блок с акцентной полосой слева
   &__note {
+    margin-top: 8px;
     padding: 7px 11px;
     border: 1px solid $line-soft;
     border-left: 3px solid $accent;
@@ -726,7 +785,7 @@ $accent-deep: #0b7ea8;
   }
 }
 
-.col-num { width: 44px; text-align: center; }
+.col-num { width: 54px; text-align: center; white-space: nowrap; }
 .col-unit { width: 68px; text-align: center; }
 .col-qty { width: 80px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .col-price { width: 104px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -800,6 +859,7 @@ $accent-deep: #0b7ea8;
   .doc__head,
   .doc__card,
   .doc__note,
+  .doc__words,
   .doc__totals,
   .doc__basis,
   .doc__footer {
