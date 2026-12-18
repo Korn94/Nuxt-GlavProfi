@@ -112,3 +112,33 @@ export function buildPaymentPurposeTemplate(params: {
 
   return base
 }
+
+/** Срок действия счёта (банковских дней с даты выставления) */
+export const INVOICE_VALID_DAYS = 5
+
+/** Склонение «банковский день» в родительном падеже (после «в течение») */
+function bankDaysGenitive(days: number): string {
+  const mod100 = days % 100
+  const mod10 = days % 10
+  if (mod100 >= 11 && mod100 <= 19) return 'банковских дней'
+  if (mod10 === 1) return 'банковского дня'
+  return 'банковских дней'
+}
+
+/** Текст о сроке действия счёта для печатной формы */
+export function invoiceValidityText(days: number = INVOICE_VALID_DAYS): string {
+  return `Счёт действителен к оплате в течение ${days} ${bankDaysGenitive(days)} с даты выставления.`
+}
+
+/**
+ * Статусы контрагента из DaData (поле buyerStatus) — человекочитаемые подписи.
+ * Используются в редакторе счёта и в предупреждениях печатной формы.
+ */
+export const BUYER_STATUS_LABELS: Record<string, string> = {
+  ACTIVE: 'действующая',
+  LIQUIDATING: 'в процессе ликвидации',
+  LIQUIDATED: 'ликвидирована',
+  BANKRUPT: 'банкрот',
+  REORGANIZING: 'в процессе реорганизации',
+  UNKNOWN: 'неизвестен',
+}

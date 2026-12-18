@@ -276,6 +276,7 @@ import {
   getSellerProfile,
 } from 'shared/constants/sellers'
 import {
+  BUYER_STATUS_LABELS,
   INVOICE_STATUS_LABELS,
   buildPaymentPurposeTemplate,
   formatAmount,
@@ -370,20 +371,11 @@ let numberWasAuto = true
 // Снимок последнего сохранённого состояния формы (для предупреждения о несохранённых изменениях)
 const savedSnapshot = ref('')
 
-const BUYER_STATUS_TEXT: Record<string, string> = {
-  ACTIVE: 'действующая',
-  LIQUIDATING: 'в процессе ликвидации',
-  LIQUIDATED: 'ликвидирована',
-  BANKRUPT: 'банкрот',
-  REORGANIZING: 'в процессе реорганизации',
-  UNKNOWN: 'неизвестен',
-}
-
 const pageTitle = computed(() => (props.invoiceId ? `Счёт № ${form.value.number || '—'}` : 'Новый счёт'))
 const statusLabel = computed(() => INVOICE_STATUS_LABELS[form.value.status] || form.value.status)
 const sellerBanks = computed(() => getSellerProfile(form.value.sellerKey)?.banks ?? [])
 const currentBank = computed(() => getSellerBank(form.value.sellerKey, form.value.bankKey))
-const buyerStatusText = computed(() => BUYER_STATUS_TEXT[form.value.buyerStatus] || form.value.buyerStatus)
+const buyerStatusText = computed(() => BUYER_STATUS_LABELS[form.value.buyerStatus] || form.value.buyerStatus)
 
 function round(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100
