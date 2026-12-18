@@ -73,7 +73,7 @@
           <li>
             <nuxt-link
               to="/"
-              :class="{ active: route.path === '/' }"
+              :class="{ active: isHomeActive }"
               @click.prevent="navigateTo('/')"
             >
               Главная
@@ -82,7 +82,7 @@
           <li>
             <nuxt-link
               to="/projects"
-              :class="{ active: route.path === '/projects' }"
+              :class="{ active: isProjectsActive }"
               @click.prevent="navigateTo('/projects')"
             >
               Портфолио
@@ -91,7 +91,7 @@
           <li>
             <nuxt-link
               to="/remont-pomescheniy"
-              :class="{ active: route.path === '/remont-pomescheniy' }"
+              :class="{ active: isServiceActive }"
               @click.prevent="navigateTo('/remont-pomescheniy')"
             >
               Услуги
@@ -100,7 +100,7 @@
           <li>
             <nuxt-link
               to="/prices/otdelochnye-raboty"
-              :class="{ active: route.path === '/prices/otdelochnye-raboty' || isPricesActive }"
+              :class="{ active: isPriceRoute || isPricesSectionActive }"
               @click.prevent="navigateTo('/prices/otdelochnye-raboty')"
             >
               Цены
@@ -109,7 +109,7 @@
           <li>
             <nuxt-link
             to="/about"
-            :class="{ active: route.path === '/about' }"
+            :class="{ active: matchesSection(currentPath, '/about') }"
             @click.prevent="navigateTo('/about')"
             >
             О нас
@@ -118,7 +118,7 @@
         <li>
           <nuxt-link
             to="/#feedback"
-            :class="{ active: route.path === '/#feedback' }"
+            :class="{ active: isFeedbackActive }"
             @click.prevent="navigateTo('/#feedback')"
           >
             Отзывы
@@ -127,7 +127,7 @@
         <li>
           <nuxt-link
             to="/contacts"
-            :class="{ active: route.path === '/contacts' }"
+            :class="{ active: matchesSection(currentPath, '/contacts') }"
             @click.prevent="navigateTo('/contacts')"
           >
             Контакты
@@ -154,16 +154,60 @@ import { trackVisitorEvent } from "~/composables/useVisitorTracker";
 const route = useRoute();
 const router = useRouter();
 
+// Путь без hash/query и хвостового слэша ('/prices/plumbing/?x=1' → '/prices/plumbing').
+// Hash в route.path не попадает, нормализация защищает от хвостовых слэшей и query.
+const normalizePath = (path) => {
+  const base = (path || "").split("#")[0].split("?")[0].trim();
+  if (!base || base === "/") return "/";
+  const withSlash = base.startsWith("/") ? base : `/${base}`;
+  return withSlash.replace(/\/+$/, "") || "/";
+};
+
+// Совпадение пути с разделом по границе сегмента ('/prices-new' ≠ '/prices')
+const matchesSection = (path, prefix) => path === prefix || path.startsWith(`${prefix}/`);
+
+// Нормализованный путь текущего маршрута
+const currentPath = computed(() => normalizePath(route.path));
+
+// Проверка, является ли текущий маршрут главной страницей
+const isHomePage = computed(() => {
+  return currentPath.value === "/";
+});
+
 // Состояние для скролла
 const isScrolled = ref(false);
 
-// Состояние для главной страницы
-const isHomePage = computed(() => {
-  return route.path === "/";
+// Проверка, является ли текущий маршрут частью /prices/ (любая категория прайса)
+const isPriceRoute = computed(() => matchesSection(currentPath.value, "/prices"));
+
+// Проверка, является ли текущий маршрут частью /projects (/projects и /projects/[slug])
+const isProjectsActive = computed(() => matchesSection(currentPath.value, "/projects"));
+
+// Проверка, является ли текущий маршрут разделом «Услуги»:
+// /remont-pomescheniy (+ страницы типов помещений: /remont-pomescheniy/banki …) и
+// /vidy-rabot/* — виды работ являются подстраницами раздела (их хлебные крошки
+// ведут на /remont-pomescheniy).
+const isServiceActive = computed(() => {
+  return (
+    matchesSection(currentPath.value, "/remont-pomescheniy") ||
+    matchesSection(currentPath.value, "/vidy-rabot")
+  );
 });
 
-// Состояние для активности кнопки "Цены"
+// Проверка активности пункта «Отзывы» (якорь #feedback на главной)
+const isFeedbackActive = computed(() => {
+  return isHomePage.value && route.hash === "#feedback";
+});
+
+// Пункт «Главная» активен на главной, кроме позиции «Отзывы» (#feedback)
+const isHomeActive = computed(() => isHomePage.value && !isFeedbackActive.value);
+
+// Состояние для активности кнопки "Цены" (секция #prices на главной при прокрутке)
 const isPricesActive = ref(false);
+
+// Секция #prices на главной: флаг живёт только на главной — иначе после ухода
+// со страницы он остался бы «залипшим» и подсвечивал «Цены» на других разделах.
+const isPricesSectionActive = computed(() => isHomePage.value && isPricesActive.value);
 
 // Обработчик прокрутки для выделения активного раздела
 const handleScroll = () => {

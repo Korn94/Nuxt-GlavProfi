@@ -12,7 +12,7 @@
           <NuxtLink
             to="/"
             class="mobile-bar__item"
-            :class="{ 'is-active': !isMenuOpen && currentRoute === 'index' }"
+            :class="{ 'is-active': !isMenuOpen && isHomeActive }"
             @click="closeMenus(false)"
           >
             <span class="mobile-bar__icon"><Icon name="mdi:home" size="22" /></span>
@@ -45,7 +45,7 @@
             ref="menuBtnRef"
             type="button"
             class="mobile-bar__item mobile-bar__item--burger"
-            :class="{ 'is-active': isMenuOpen }"
+            :class="{ 'is-active': isBurgerActive }"
             :aria-expanded="isMenuOpen"
             aria-controls="mobile-nav-sheet"
             aria-label="Меню"
@@ -150,6 +150,7 @@
                     :to="item.to"
                     class="mobile-sheet__link"
                     :class="{ 'is-active': item.active }"
+                    :aria-current="item.active ? 'page' : undefined"
                     @click="closeMenus(false)"
                   >
                     <span class="mobile-sheet__icon"><Icon :name="item.icon" size="20" /></span>
@@ -197,9 +198,6 @@ import { useRoute } from "vue-router";
 
 const route = useRoute();
 
-// Текущий маршрут
-const currentRoute = ref(route.name);
-
 // Состояние шторки «Меню»
 const isMenuOpen = ref(false);
 
@@ -214,24 +212,43 @@ let restoreFocusOnClose = true;
 // Сохранённое значение overflow у body до блокировки скролла
 let prevBodyOverflow = "";
 
+// Путь без hash/query и хвостового слэша ('/prices/plumbing/?x=1' → '/prices/plumbing').
+// Hash в route.path не попадает, нормализация защищает от хвостовых слэшей и query.
+const normalizePath = (path) => {
+  const base = (path || "").split("#")[0].split("?")[0].trim();
+  if (!base || base === "/") return "/";
+  const withSlash = base.startsWith("/") ? base : `/${base}`;
+  return withSlash.replace(/\/+$/, "") || "/";
+};
+
+// Совпадение пути с разделом по границе сегмента ('/prices-new' ≠ '/prices')
+const matchesSection = (path, prefix) => path === prefix || path.startsWith(`${prefix}/`);
+
+// Нормализованный путь текущего маршрута
+const currentPath = computed(() => normalizePath(route.path));
+
 // Проверка, является ли текущий маршрут частью /prices/
-const isPriceRoute = computed(() => {
-  return route.path.startsWith("/prices/");
-});
+const isPriceRoute = computed(() => matchesSection(currentPath.value, "/prices"));
 
 // Проверка, является ли текущий маршрут частью /projects (/projects и /projects/[slug])
-const isProjectsRoute = computed(() => {
-  return route.path.startsWith("/projects");
+const isProjectsRoute = computed(() => matchesSection(currentPath.value, "/projects"));
+
+// Проверка, является ли текущий маршрут разделом «Услуги»:
+// /remont-pomescheniy (+ страницы типов помещений) и /vidy-rabot/* —
+// виды работ являются подстраницами раздела (их хлебные крошки ведут на /remont-pomescheniy).
+const isServiceActive = computed(() => {
+  return (
+    matchesSection(currentPath.value, "/remont-pomescheniy") ||
+    matchesSection(currentPath.value, "/vidy-rabot")
+  );
 });
 
-// Проверка, является ли текущий маршрут разделом «Услуги» (/remont-pomescheniy и подстраницы)
-const isServiceActive = computed(() => {
-  return route.path.startsWith("/remont-pomescheniy");
-});
+// Проверка, является ли текущий маршрут главной страницей
+const isHomeActive = computed(() => currentPath.value === "/");
 
 // Проверка активности пункта «Отзывы» (якорь #feedback на главной)
 const isFeedbackActive = computed(() => {
-  return route.path === "/" && route.hash === "#feedback";
+  return isHomeActive.value && route.hash === "#feedback";
 });
 
 // Пункты меню шторки
@@ -240,7 +257,7 @@ const navItems = computed(() => [
     to: "/",
     label: "Главная",
     icon: "mdi:home-outline",
-    active: currentRoute.value === "index" && !isFeedbackActive.value,
+    active: isHomeActive.value && !isFeedbackActive.value,
   },
   {
     to: "/remont-pomescheniy",
@@ -270,15 +287,28 @@ const navItems = computed(() => [
     to: "/about",
     label: "О нас",
     icon: "mdi:information-outline",
-    active: currentRoute.value === "about",
+    active: matchesSection(currentPath.value, "/about"),
   },
   {
     to: "/contacts",
     label: "Контакты",
     icon: "mdi:map-marker-outline",
-    active: currentRoute.value === "contacts",
+    active: matchesSection(currentPath.value, "/contacts"),
   },
 ]);
+
+// Активен ли пункт нижней панели («Главная» / «Прайс-лист»)
+const hasBarSectionActive = computed(() => isHomeActive.value || isPriceRoute.value);
+
+// Активен ли раздел, который живёт только в шторке (Услуги, Портфолио, О нас, Контакты…)
+const hasSheetSectionActive = computed(() => navItems.value.some((item) => item.active));
+
+// Кнопка «Меню» в нижней панели: активна, пока шторка открыта, и когда текущий
+// раздел находится внутри шторки — иначе в нижней панели не подсвечено ничего
+// и меню выглядит «потерявшимся» (например, на /remont-pomescheniy/ofisy).
+const isBurgerActive = computed(() => {
+  return isMenuOpen.value || (!hasBarSectionActive.value && hasSheetSectionActive.value);
+});
 
 // Открытие/закрытие шторки «Меню»
 const toggleMenu = () => {
@@ -441,11 +471,11 @@ onBeforeUnmount(() => {
   document.removeEventListener("keydown", handleDocumentKeydown);
 });
 
-// Отслеживание изменения маршрута
+// Отслеживание изменения маршрута (включая hash — переход к «Отзывам» на главной):
+// шторка закрывается при любом переходе.
 watch(
-  () => route.name,
-  (newRoute) => {
-    currentRoute.value = newRoute;
+  () => route.fullPath,
+  () => {
     closeMenus(false);
   }
 );
