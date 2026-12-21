@@ -3,34 +3,48 @@
      и оплаты по объектам (ждут доплату; объекты в работе — сколько приходов ещё предстоит).
      Прибыль = приход + материалы клиента − материалы − работы.
      У объектов, ждущих доплату (смета > фактического прихода), цветная часть бара — прибыль по факту,
-     серый хвост — недоплаченная часть (остаток по смете). -->
+     серый хвост — недоплаченная часть (остаток по смете).
+     Тумблер «Учитывать ЗП» переключает на расчёт с распределённой ЗП (прораб объекта, офис и мастера
+     на ЗП); без него показывается прежний расчёт — сервер отдаёт оба варианта сразу. -->
 <template>
   <PagesCabinetUiCardsCard title="Прибыльность объектов" flush>
     <template #icon><Icon name="mdi:chart-bar" size="18" /></template>
+    <template #actions>
+      <label class="pr-toggle" :title="salaryToggleTitle">
+        <input v-model="withSalary" type="checkbox" class="pr-toggle__cb">
+        <span class="pr-toggle__track" />
+        <span class="pr-toggle__text">Учитывать ЗП</span>
+      </label>
+    </template>
 
     <div v-if="hasData" class="pr">
+      <div v-if="withSalary" class="pr__hint">
+        ЗП: прораб — по своим объектам, офис и мастера на ЗП — по всем объектам,
+        пропорционально дням ведения объекта в месяце выплаты
+      </div>
       <div class="pr__cols">
 
         <!-- Левая колонка: прибыльность завершённых объектов -->
         <div class="pr__col">
           <div v-if="rows.length" class="pr__section">
             <div class="pr__section-head">
-              <Icon name="mdi:chart-bar" size="14" /> Топ по прибыли после доплаты
+              <Icon name="mdi:chart-bar" size="14" /> Топ по прибыли после доплаты{{ withSalary ? ' (с ЗП)' : '' }}
             </div>
-            <PagesCabinetDashboardsAdminDashChart :build="buildChart" :height="chartHeight" />
+            <!-- Стрелка: новая ссылка на каждом рендере — график перерисовывается при переключении «Учитывать ЗП» -->
+            <PagesCabinetDashboardsAdminDashChart :build="c => buildChart(c)" :height="chartHeight" />
           </div>
 
           <div v-if="worst.length" class="pr__section">
             <div class="pr__warn-head"><Icon name="mdi:trending-down" size="14" /> Убыточные объекты</div>
             <NuxtLink v-for="o in worst" :key="o.id" :to="`/cabinet/objects/${o.id}`" class="pr__row" :title="profitTitle(o)">
               <span class="pr__name">{{ o.name }}</span>
-              <span class="pr__val pr__val--neg">{{ dashMoney(o.expectedProfit) }}</span>
+              <span class="pr__val pr__val--neg">{{ dashMoney(profitValue(o)) }}</span>
             </NuxtLink>
           </div>
 
           <div v-if="perMonth.length" class="pr__section">
             <div class="pr__section-head">
-              <Icon name="mdi:calendar-clock" size="14" /> Топ по прибыли в месяц
+              <Icon name="mdi:calendar-clock" size="14" /> Топ по прибыли в месяц{{ withSalary ? ' (с ЗП)' : '' }}
             </div>
             <NuxtLink
               v-for="o in perMonth"
@@ -40,9 +54,9 @@
               :title="perMonthTitle(o)"
             >
               <span class="pr__name">{{ o.name }}</span>
-              <span class="pr__pm-val">{{ dashMoney(o.profitPerMonth) }}/мес</span>
+              <span class="pr__pm-val">{{ dashMoney(perMonthValue(o)) }}/мес</span>
               <span class="pr__pm-margin">
-                {{ o.marginPerMonth === null ? '—' : `${o.marginPerMonth.toLocaleString('ru-RU')}%/мес` }}
+                {{ perMonthMarginText(o) }}
               </span>
             </NuxtLink>
             <div class="pr__hint">
@@ -108,12 +122,19 @@
     </div>
     <PagesCabinetDashboardsAdminStateBlock v-else icon="mdi:chart-bar" text="Пока нет завершённых объектов с приходом и объектов в работе со сметой" />
 
-    <template #footer>Завершённые объекты · серым — недоплаченная часть (смета − приход)</template>
+    <template #footer>
+      <span v-if="withSalary">
+        С ЗП: распределено {{ dashMoney(salaryInfo.totalAllocated) }} из {{ dashMoney(salaryInfo.totalPayments) }}<template
+          v-if="salaryInfo.unallocated > 0"
+        > · не распределено {{ dashMoney(salaryInfo.unallocated) }}</template>
+      </span>
+      <span v-else>Завершённые объекты · серым — недоплаченная часть (смета − приход) · ЗП не учтена</span>
+    </template>
   </PagesCabinetUiCardsCard>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { EChartsOption } from 'echarts'
 import type {
   AdminDashboardData, DashChartColors, DashProfitRow,
@@ -124,10 +145,27 @@ const props = defineProps<{ data: AdminDashboardData }>()
 
 const BAR_COLOR = '#3dd68c'
 const BAR_AWAITING_COLOR = '#8a94a6'
+const STORAGE_KEY = 'glavprofi.dashboard.profitability.withSalary'
 
-const best = computed(() => props.data.profitability.best)
-const worst = computed(() => props.data.profitability.worst)
-const perMonth = computed(() => props.data.profitability.perMonth)
+/** Тумблер «Учитывать ЗП»: по умолчанию выключен — показываем прежний расчёт (без ЗП) */
+function readStoredSalaryMode(): boolean {
+  if (import.meta.server) return false
+  try { return localStorage.getItem(STORAGE_KEY) === '1' } catch { return false }
+}
+const withSalary = ref<boolean>(readStoredSalaryMode())
+watch(withSalary, (value) => {
+  if (import.meta.server) return
+  try { localStorage.setItem(STORAGE_KEY, value ? '1' : '0') } catch { /* localStorage недоступен */ }
+})
+
+const salaryInfo = computed(() => props.data.profitability.withSalary)
+const salaryToggleTitle = 'Прибыльность с учётом ЗП: прораб (по своим объектам), офис и мастера на ЗП (по всем объектам). ' +
+  'ЗП за месяц делится между объектами пропорционально дням ведения в этом месяце'
+
+const source = computed(() => (withSalary.value ? props.data.profitability.withSalary : props.data.profitability))
+const best = computed(() => source.value.best)
+const worst = computed(() => source.value.worst)
+const perMonth = computed(() => source.value.perMonth)
 const awaiting = computed(() => props.data.payments.awaiting)
 const inWork = computed(() => props.data.payments.inWork)
 const rows = computed(() => [...best.value].reverse()) // на горизонтальной диаграмме первый — снизу
@@ -155,22 +193,59 @@ const inWorkMore = computed(() => {
   }
 })
 
+/** Прибыль после доплаты в выбранном режиме: без ЗП или с ЗП */
+function profitValue(r: DashProfitRow): number {
+  return withSalary.value ? r.expectedProfitWithSalary : r.expectedProfit
+}
+
+/** Маржа в выбранном режиме: без ЗП или с ЗП */
+function marginValue(r: DashProfitRow): number | null {
+  return withSalary.value ? r.marginWithSalary : r.margin
+}
+
+/** Прибыль в месяц в выбранном режиме: без ЗП или с ЗП */
+function perMonthValue(r: DashProfitPerMonthRow): number {
+  return withSalary.value ? r.profitPerMonthWithSalary : r.profitPerMonth
+}
+
+/** Маржа в месяц в выбранном режиме (строка для списка) */
+function perMonthMarginText(r: DashProfitPerMonthRow): string {
+  const m = withSalary.value ? r.marginPerMonthWithSalary : r.marginPerMonth
+  return m === null ? '—' : `${m.toLocaleString('ru-RU')}%/мес`
+}
+
+/** Расшифровка ЗП объекта: прораб / офис / мастера на ЗП */
+function salaryBreakdown(r: DashProfitRow): string {
+  const parts: string[] = []
+  if (r.salaryForeman > 0) parts.push(`прораб ${dashMoney(r.salaryForeman)}`)
+  if (r.salaryOffice > 0) parts.push(`офис ${dashMoney(r.salaryOffice)}`)
+  if (r.salaryMaster > 0) parts.push(`мастера на ЗП ${dashMoney(r.salaryMaster)}`)
+  return parts.join(', ')
+}
+
 /** Текстовая расшифровка прибыли для title/тултипа (плоский текст) */
 function profitTitle(r: DashProfitRow): string {
   const parts = [`Прибыль по факту: ${dashMoney(r.profit)}`]
   if (r.receivable > 0) parts.push(`Ждём доплату: ${dashMoney(r.receivable)}`)
   parts.push(`После доплаты: ${dashMoney(r.expectedProfit)}`)
   if (r.budget > 0) parts.push(`Смета: ${dashMoney(r.budget)}`)
+  if (r.salary > 0) {
+    parts.push(`ЗП объекта: ${dashMoney(r.salary)} (${salaryBreakdown(r)})`)
+    parts.push(`После доплаты с ЗП: ${dashMoney(r.expectedProfitWithSalary)}`)
+  }
   return parts.join(' · ')
 }
 
 /** Расшифровка строки «Топ по прибыли в месяц» */
 function perMonthTitle(r: DashProfitPerMonthRow): string {
-  const margin = r.margin === null ? '—' : `${r.margin.toLocaleString('ru-RU')}%`
-  const marginPm = r.marginPerMonth === null ? '—' : `${r.marginPerMonth.toLocaleString('ru-RU')}%/мес`
+  const m = marginValue(r)
+  const margin = m === null ? '—' : `${m.toLocaleString('ru-RU')}%`
+  const mpm = withSalary.value ? r.marginPerMonthWithSalary : r.marginPerMonth
+  const marginPm = mpm === null ? '—' : `${mpm.toLocaleString('ru-RU')}%/мес`
   const months = r.months.toLocaleString('ru-RU', { maximumFractionDigits: 1 })
+  const mode = withSalary.value ? ' с ЗП' : ''
   return `${profitTitle(r)} · Длительность: ${months} мес.` +
-    ` · Прибыль в месяц: ${dashMoney(r.profitPerMonth)} · Маржа в месяц: ${marginPm} · Маржа: ${margin}`
+    ` · Прибыль в месяц${mode}: ${dashMoney(perMonthValue(r))} · Маржа в месяц: ${marginPm} · Маржа: ${margin}`
 }
 
 /** Расшифровка строки «В работе» */
@@ -184,8 +259,9 @@ function inWorkTitle(r: DashExpectedPaymentRow): string {
  * бар целиком серый — вся прибыль ещё не получена.
  */
 function barParts(r: DashProfitRow): { paid: number; unpaid: number } {
-  const unpaid = Math.min(r.receivable, r.expectedProfit)
-  return { paid: r.expectedProfit - unpaid, unpaid }
+  const expected = profitValue(r)
+  const unpaid = Math.min(r.receivable, expected)
+  return { paid: expected - unpaid, unpaid }
 }
 
 function buildChart(c: DashChartColors): EChartsOption {
@@ -195,16 +271,26 @@ function buildChart(c: DashChartColors): EChartsOption {
       axisPointer: { type: 'shadow' },
       formatter: (params: any) => {
         const r = rows.value[params[0].dataIndex]!
-        const margin = r.margin === null ? '—' : `${r.margin.toLocaleString('ru-RU')}%`
+        const m = marginValue(r)
+        const margin = m === null ? '—' : `${m.toLocaleString('ru-RU')}%`
         const finished = r.completedDate ? `<br/>Завершён: ${dashDate(r.completedDate)}` : ''
+        const salary = r.salary > 0
+          ? `<br/>ЗП объекта: ${dashMoney(r.salary)} <span style="opacity:.7">(${salaryBreakdown(r)})</span>`
+          : ''
+        const noSalary = r.salary > 0 ? `<br/>Без ЗП: ${dashMoney(r.expectedProfit)}` : ''
+        const salaryMode = withSalary.value
         if (r.receivable > 0) {
           return `<b>${r.name}</b>` +
             `<br/>Прибыль по факту: ${dashMoney(r.profit)}` +
             `<br/>Ждём доплату: <b>${dashMoney(r.receivable)}</b>` +
-            `<br/>После доплаты: <b>${dashMoney(r.expectedProfit)}</b>` +
+            `<br/>${salaryMode ? 'После доплаты с ЗП' : 'После доплаты'}: <b>${dashMoney(profitValue(r))}</b>` +
+            salary + noSalary +
             `<br/>Приход: ${dashMoney(r.income)}<br/>Смета: ${dashMoney(r.budget)}<br/>Маржа: ${margin}${finished}`
         }
-        return `<b>${r.name}</b><br/>Прибыль: <b>${dashMoney(r.expectedProfit)}</b><br/>Приход: ${dashMoney(r.income)}<br/>Маржа: ${margin}${finished}`
+        return `<b>${r.name}</b>` +
+          `<br/>${salaryMode ? 'Прибыль с ЗП' : 'Прибыль'}: <b>${dashMoney(profitValue(r))}</b>` +
+          salary + noSalary +
+          `<br/>Приход: ${dashMoney(r.income)}<br/>Маржа: ${margin}${finished}`
       }
     },
     grid: { left: 4, right: 70, top: 4, bottom: 4, containLabel: true },
@@ -235,7 +321,7 @@ function buildChart(c: DashChartColors): EChartsOption {
           // Подпись итога рисует правый (серый) сегмент; у полностью оплаченных — этот
           formatter: (p: any) => {
             const r = rows.value[p.dataIndex]!
-            return r.receivable > 0 ? '' : dashMoneyShort(r.expectedProfit)
+            return r.receivable > 0 ? '' : dashMoneyShort(profitValue(r))
           }
         }
       },
@@ -255,7 +341,7 @@ function buildChart(c: DashChartColors): EChartsOption {
           show: true, position: 'right', color: c.text, fontSize: 11,
           formatter: (p: any) => {
             const r = rows.value[p.dataIndex]!
-            return r.receivable > 0 ? dashMoneyShort(r.expectedProfit) : ''
+            return r.receivable > 0 ? dashMoneyShort(profitValue(r)) : ''
           }
         }
       }
@@ -376,6 +462,54 @@ function buildChart(c: DashChartColors): EChartsOption {
   font-size: var(--crm-text-sm);
   font-weight: 700;
   color: var(--crm-text-primary);
+}
+
+// Тумблер «Учитывать ЗП» в шапке карточки
+.pr-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  font-size: var(--crm-text-sm);
+  color: var(--crm-text-secondary);
+  user-select: none;
+
+  &__cb { display: none; }
+
+  &__track {
+    position: relative;
+    display: inline-block;
+    width: 28px;
+    height: 16px;
+    background: var(--crm-bg-elevated);
+    border: 1px solid var(--crm-border-hover);
+    border-radius: 999px;
+    transition: var(--crm-transition);
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 1px;
+      left: 1px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--crm-text-muted);
+      transition: var(--crm-transition);
+    }
+  }
+
+  &__cb:checked + &__track {
+    background: var(--crm-accent-dim);
+    border-color: var(--crm-accent-border);
+
+    &::after {
+      transform: translateX(12px);
+      background: var(--crm-accent);
+    }
+  }
+
+  &__text { white-space: nowrap; }
 }
 
 .pr__pm-margin {

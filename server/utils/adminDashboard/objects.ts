@@ -2,10 +2,12 @@
 /**
  * Сводка по объектам: статусы, просроченные и ближайшие по сроку, документы, прибыльность.
  * Всё считается одним проходом по спискам из БД (без N+1, без выгрузки смет/операций).
+ * Прибыльность отдаётся в двух вариантах: как раньше (без ЗП) и с распределённой ЗП
+ * (прораб объекта, офис и мастера на ЗП — см. allocateSalary).
  */
 import { eq, sql } from 'drizzle-orm'
 import { db } from '../../db'
-import { objects, objectContracts, objectInvoices, objectActs, objectBudget, materials, foremans } from '../../db/schema'
+import { objects, objectContracts, objectInvoices, objectActs, objectBudget, materials, comings, expenses, works, foremans } from '../../db/schema'
 import { DAY_MS, isInternalObject, num } from './shared'
 
 const UPCOMING_DAYS = 14
@@ -45,9 +47,13 @@ export function computeObjectProfitability(d: {
 /** Средняя длина месяца для пересчёта длительности объекта */
 export const DAYS_PER_MONTH = 30.44
 
-/** Timestamp начала дня из строки даты БД ('YYYY-MM-DD' или 'YYYY-MM-DD HH:mm:ss') */
-const dayStartMs = (value?: string | null): number => {
+/** Timestamp начала дня из даты БД ('YYYY-MM-DD…', 'YYYY-MM-DD HH:mm:ss' или Date) */
+const dayStartMs = (value?: string | Date | null): number => {
   if (!value) return NaN
+  if (value instanceof Date) {
+    const t = value.getTime()
+    return Number.isNaN(t) ? NaN : new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime()
+  }
   const t = new Date(`${String(value).slice(0, 10)}T00:00:00`).getTime()
   return Number.isNaN(t) ? NaN : t
 }
@@ -89,8 +95,169 @@ export function profitabilityPerMonth(d: {
   }
 }
 
+/** Границы месяца выплаты (по локальным дням): первый и последний день месяца */
+export function monthBounds(date: Date | string): { startMs: number; endMs: number } {
+  const d = date instanceof Date ? date : new Date(date)
+  const y = d.getFullYear()
+  const m = d.getMonth()
+  return {
+    startMs: new Date(y, m, 1).getTime(),
+    endMs: new Date(y, m + 1, 0).getTime()
+  }
+}
+
+/**
+ * Окно ведения объекта: от начала до завершения.
+ * - start = min(дата начала, самая ранняя операция объекта);
+ * - end = max(фактическая дата завершения, дата смены статуса, самая поздняя операция).
+ * У многих старых объектов нет startDate/completedDate — тогда опираемся на даты операций.
+ * null — если дат нет вовсе или окно пустое.
+ */
+export function objectActivityWindow(d: {
+  startDate?: string | Date | null
+  completedDate?: string | Date | null
+  statusDate?: string | Date | null
+  /** Самая ранняя операция объекта (дата или уже timestamp начала дня в мс) */
+  opsMin?: string | Date | number | null
+  /** Самая поздняя операция объекта (дата или уже timestamp начала дня в мс) */
+  opsMax?: string | Date | number | null
+}): { startMs: number; endMs: number } | null {
+  const toMs = (v?: string | Date | number | null): number =>
+    typeof v === 'number' ? (Number.isFinite(v) ? v : NaN) : dayStartMs(v)
+  const starts = [toMs(d.startDate), toMs(d.opsMin)].filter(Number.isFinite)
+  const ends = [toMs(d.completedDate), toMs(d.statusDate), toMs(d.opsMax)].filter(Number.isFinite)
+  if (!starts.length || !ends.length) return null
+  const startMs = Math.min(...starts)
+  const endMs = Math.max(...ends)
+  return endMs >= startMs ? { startMs, endMs } : null
+}
+
+/** Категории ЗП, которые распределяются по объектам (расходы expenseType = 'Зарплата') */
+export type SalaryCategory = 'foreman' | 'office' | 'master'
+
+export interface SalaryPayment {
+  category: SalaryCategory
+  contractorId: number
+  amount: number
+  date: Date | string | null
+}
+
+export interface SalaryObjectRef {
+  id: number
+  name?: string | null
+  foremanId?: number | null
+  status?: string | null
+  windowStartMs?: number | null
+  windowEndMs?: number | null
+}
+
+export interface SalaryAllocation {
+  foreman: number
+  office: number
+  master: number
+  total: number
+}
+
+export interface SalaryAllocationResult {
+  /** Распределённая ЗП по объектам */
+  byObject: Map<number, SalaryAllocation>
+  /** Всего выплат по категориям */
+  totals: Record<SalaryCategory, number>
+  /** Не распределено (в месяце выплаты нет подходящих объектов / у прораба нет объектов) */
+  unallocated: Record<SalaryCategory, number>
+}
+
+/**
+ * Распределение ЗП по объектам — по месяцам выплат:
+ *  - прораб → только объекты, где он указан прорабом (objects.foremanId);
+ *  - офис и мастера на ЗП → все объекты (служебные «ГлавПрофи»/«Рыба» исключаем);
+ *  - ЗП за месяц делится между объектами, чьё окно ведения пересекается с этим месяцем,
+ *    пропорционально числу дней пересечения;
+ *  - нет подходящих объектов — сумма попадает в unallocated.
+ * Активные и отменённые объекты тоже получатели: они забирают свою долю ЗП за свои месяцы
+ * и не перекладывают её на завершённые объекты.
+ */
+export function allocateSalary(payments: SalaryPayment[], objects: SalaryObjectRef[]): SalaryAllocationResult {
+  const empty = (): Record<SalaryCategory, number> => ({ foreman: 0, office: 0, master: 0 })
+  const totals = empty()
+  const unallocated = empty()
+  const byObject = new Map<number, SalaryAllocation>()
+
+  const candidates = objects.filter(o =>
+    !isInternalObject(o.name) &&
+    Number.isFinite(o.windowStartMs) && Number.isFinite(o.windowEndMs) &&
+    (o.windowEndMs as number) >= (o.windowStartMs as number)
+  )
+
+  const add = (id: number, category: SalaryCategory, value: number) => {
+    let entry = byObject.get(id)
+    if (!entry) {
+      entry = { foreman: 0, office: 0, master: 0, total: 0 }
+      byObject.set(id, entry)
+    }
+    entry[category] += value
+    entry.total += value
+  }
+
+  for (const payment of payments) {
+    const amount = num(payment.amount)
+    if (amount <= 0) continue
+    totals[payment.category] += amount
+
+    const date = payment.date instanceof Date ? payment.date : (payment.date ? new Date(payment.date) : null)
+    if (!date || Number.isNaN(date.getTime())) {
+      unallocated[payment.category] += amount
+      continue
+    }
+    const { startMs, endMs } = monthBounds(date)
+
+    const weights: Array<{ id: number; days: number }> = []
+    let weightSum = 0
+    for (const o of candidates) {
+      if (payment.category === 'foreman' && Number(o.foremanId ?? 0) !== Number(payment.contractorId)) continue
+      const from = Math.max(o.windowStartMs as number, startMs)
+      const to = Math.min(o.windowEndMs as number, endMs)
+      if (to < from) continue
+      const days = Math.round((to - from) / DAY_MS) + 1
+      if (days <= 0) continue
+      weights.push({ id: o.id, days })
+      weightSum += days
+    }
+
+    if (weightSum <= 0) {
+      unallocated[payment.category] += amount
+      continue
+    }
+    for (const w of weights) add(w.id, payment.category, (amount * w.days) / weightSum)
+  }
+
+  return { byObject, totals, unallocated }
+}
+
+/**
+ * Прибыль объекта с учётом распределённой ЗП: profit − salary (после доплаты — аналогично).
+ * Маржа пересчитывается от прихода; без прихода — null.
+ */
+export function applySalaryToProfit(d: {
+  profit: number
+  expectedProfit: number
+  income: number
+  salary: number
+}): { profitWithSalary: number; expectedProfitWithSalary: number; marginWithSalary: number | null } {
+  const salary = Math.max(0, Math.round(num(d.salary)))
+  const profitWithSalary = Math.round(d.profit - salary)
+  const expectedProfitWithSalary = Math.round(d.expectedProfit - salary)
+  const marginWithSalary = d.income > 0
+    ? Math.round((profitWithSalary / d.income) * 1000) / 10
+    : null
+  return { profitWithSalary, expectedProfitWithSalary, marginWithSalary }
+}
+
 export async function getObjectsBlock() {
-  const [objectRows, foremanRows, contractRows, invoiceRows, actRows, materialRows, budgetRows] = await Promise.all([
+  const [
+    objectRows, foremanRows, contractRows, invoiceRows, actRows, materialRows, budgetRows,
+    salaryRows, comingOpsRows, workOpsRows, expenseOpsRows
+  ] = await Promise.all([
     db.select({
       id: objects.id,
       name: objects.name,
@@ -119,13 +286,38 @@ export async function getObjectsBlock() {
     db.select({
       objectId: materials.objectId,
       type: materials.type,
-      total: sql<string>`COALESCE(SUM(${materials.amount}), 0)`
+      total: sql<string>`COALESCE(SUM(${materials.amount}), 0)`,
+      minOp: sql<string>`MIN(${materials.operationDate})`,
+      maxOp: sql<string>`MAX(${materials.operationDate})`
     }).from(materials).groupBy(materials.objectId, materials.type),
     // Смета объекта (итог по object_budget) — для расчёта остатка к доплате
     db.select({
       objectId: objectBudget.objectId,
       total: sql<string>`COALESCE(SUM(${objectBudget.amount}), 0)`
-    }).from(objectBudget).groupBy(objectBudget.objectId)
+    }).from(objectBudget).groupBy(objectBudget.objectId),
+    // Зарплаты для распределения по объектам: прораб / офис / мастера на ЗП
+    db.select({
+      category: expenses.contractorType,
+      contractorId: expenses.contractorId,
+      amount: expenses.amount,
+      date: expenses.operationDate
+    }).from(expenses).where(eq(expenses.expenseType, 'Зарплата')),
+    // Даты операций по объектам — окно ведения (у многих объектов нет startDate/completedDate)
+    db.select({
+      objectId: comings.objectId,
+      minOp: sql<string>`MIN(${comings.operationDate})`,
+      maxOp: sql<string>`MAX(${comings.operationDate})`
+    }).from(comings).groupBy(comings.objectId),
+    db.select({
+      objectId: works.objectId,
+      minOp: sql<string>`MIN(${works.operationDate})`,
+      maxOp: sql<string>`MAX(${works.operationDate})`
+    }).from(works).groupBy(works.objectId),
+    db.select({
+      objectId: expenses.objectId,
+      minOp: sql<string>`MIN(${expenses.operationDate})`,
+      maxOp: sql<string>`MAX(${expenses.operationDate})`
+    }).from(expenses).groupBy(expenses.objectId)
   ])
 
   const foremanName = new Map(foremanRows.map(f => [Number(f.id), f.name]))
@@ -138,6 +330,54 @@ export async function getObjectsBlock() {
     (r.type === 'incoming' ? matIn : matOut).set(Number(r.objectId), num(r.total))
   }
   const budgetByObject = new Map(budgetRows.map(r => [Number(r.objectId), num(r.total)]))
+
+  // Окно ведения объекта: у многих старых объектов нет startDate/completedDate,
+  // поэтому дополнительно берём границы дат операций (приходы/работы/расходы/материалы)
+  const opsMin = new Map<number, number>()
+  const opsMax = new Map<number, number>()
+  const mergeOps = (objectId: unknown, minOp: unknown, maxOp: unknown) => {
+    if (objectId === null || objectId === undefined) return
+    const id = Number(objectId)
+    const minMs = dayStartMs(minOp as string | Date | null)
+    const maxMs = dayStartMs(maxOp as string | Date | null)
+    if (Number.isFinite(minMs) && (opsMin.get(id) === undefined || minMs < (opsMin.get(id) as number))) opsMin.set(id, minMs)
+    if (Number.isFinite(maxMs) && (opsMax.get(id) === undefined || maxMs > (opsMax.get(id) as number))) opsMax.set(id, maxMs)
+  }
+  for (const r of materialRows) mergeOps(r.objectId, r.minOp, r.maxOp)
+  for (const r of comingOpsRows) mergeOps(r.objectId, r.minOp, r.maxOp)
+  for (const r of workOpsRows) mergeOps(r.objectId, r.minOp, r.maxOp)
+  for (const r of expenseOpsRows) mergeOps(r.objectId, r.minOp, r.maxOp)
+
+  // Распределение ЗП (прораб объекта / офис / мастера на ЗП) — по месяцам выплат
+  const salaryObjects: SalaryObjectRef[] = objectRows
+    .filter(o => !isInternalObject(o.name))
+    .map(o => {
+      const id = Number(o.id)
+      const window = objectActivityWindow({
+        startDate: o.startDate,
+        completedDate: o.completedDate,
+        statusDate: o.statusDate,
+        opsMin: opsMin.get(id) ?? null,
+        opsMax: opsMax.get(id) ?? null
+      })
+      return {
+        id,
+        name: o.name,
+        foremanId: o.foremanId != null ? Number(o.foremanId) : null,
+        status: o.status,
+        windowStartMs: window?.startMs ?? null,
+        windowEndMs: window?.endMs ?? null
+      }
+    })
+  const salaryPayments: SalaryPayment[] = salaryRows
+    .filter(r => r.category === 'foreman' || r.category === 'office' || r.category === 'master')
+    .map(r => ({
+      category: r.category as SalaryCategory,
+      contractorId: Number(r.contractorId ?? 0),
+      amount: num(r.amount),
+      date: r.date ?? null
+    }))
+  const salaryAlloc = allocateSalary(salaryPayments, salaryObjects)
 
   const stats = { active: 0, waiting: 0, completed: 0, canceled: 0, inProgress: 0, total: 0 }
   const documents = { inProgress: docEmpty(), completed: docEmpty() }
@@ -214,10 +454,21 @@ export async function getObjectsBlock() {
           budget
         })
         const margin = Math.round((profit / income) * 1000) / 10
+
+        // ЗП объекта: прораб (по своим объектам) + офис + мастера на ЗП (по всем объектам)
+        const allocated = salaryAlloc.byObject.get(id)
+        const salaryForeman = Math.round(allocated?.foreman || 0)
+        const salaryOffice = Math.round(allocated?.office || 0)
+        const salaryMaster = Math.round(allocated?.master || 0)
+        const salary = salaryForeman + salaryOffice + salaryMaster
+        const withSalary = applySalaryToProfit({ profit, expectedProfit, income, salary })
+
         const row = {
           id, name: obj.name, status: obj.status, income, profit, margin,
           budget, receivable, expectedProfit,
-          completedDate: obj.completedDate ?? null
+          completedDate: obj.completedDate ?? null,
+          salaryForeman, salaryOffice, salaryMaster, salary,
+          ...withSalary
         }
         profitRows.push(row)
 
@@ -226,7 +477,17 @@ export async function getObjectsBlock() {
         if (months !== null && expectedProfit > 0) {
           const perMonth = profitabilityPerMonth({ expectedProfit, margin, months })
           if (perMonth.profitPerMonth > 0) {
-            perMonthRows.push({ ...row, months, ...perMonth })
+            // То же в месяц, но с учётом ЗП (может уйти в минус — отфильтруем при выдаче)
+            const perMonthSalary = profitabilityPerMonth({
+              expectedProfit: withSalary.expectedProfitWithSalary,
+              margin: withSalary.marginWithSalary,
+              months
+            })
+            perMonthRows.push({
+              ...row, months, ...perMonth,
+              profitPerMonthWithSalary: perMonthSalary.profitPerMonth,
+              marginPerMonthWithSalary: perMonthSalary.marginPerMonth
+            })
           }
         }
       }
@@ -243,6 +504,11 @@ export async function getObjectsBlock() {
     .filter(r => r.receivable > 0)
     .sort((a, b) => b.receivable - a.receivable)
   perMonthRows.sort((a, b) => b.profitPerMonth - a.profitPerMonth)
+  // «С учётом ЗП»: те же строки, но отфильтрованные и отсортированные по прибыли с ЗП
+  const profitRowsWithSalary = [...profitRows].sort((a, b) => b.expectedProfitWithSalary - a.expectedProfitWithSalary)
+  const perMonthRowsWithSalary = [...perMonthRows]
+    .filter(r => r.profitPerMonthWithSalary > 0)
+    .sort((a, b) => b.profitPerMonthWithSalary - a.profitPerMonthWithSalary)
   inWorkRows.sort((a, b) => b.expected - a.expected)
 
   return {
@@ -258,7 +524,17 @@ export async function getObjectsBlock() {
     profitability: {
       best: profitRows.filter(r => r.expectedProfit > 0).slice(0, TOP),
       worst: profitRows.filter(r => r.expectedProfit < 0).reverse().slice(0, TOP),
-      perMonth: perMonthRows.slice(0, TOP)
+      perMonth: perMonthRows.slice(0, TOP),
+      // Тот же расчёт, но с распределённой ЗП (прораб / офис / мастера на ЗП)
+      withSalary: {
+        best: profitRowsWithSalary.filter(r => r.expectedProfitWithSalary > 0).slice(0, TOP),
+        worst: profitRowsWithSalary.filter(r => r.expectedProfitWithSalary < 0).reverse().slice(0, TOP),
+        perMonth: perMonthRowsWithSalary.slice(0, TOP),
+        totalPayments: salaryAlloc.totals.foreman + salaryAlloc.totals.office + salaryAlloc.totals.master,
+        totalAllocated: Array.from(salaryAlloc.byObject.values()).reduce((s, a) => s + a.total, 0),
+        unallocated: salaryAlloc.unallocated.foreman + salaryAlloc.unallocated.office + salaryAlloc.unallocated.master,
+        allocatedToObjects: profitRows.reduce((s, r) => s + r.salary, 0)
+      }
     },
     payments: {
       // Завершённые объекты, которые ждут доплату (недоплаченная часть по смете)

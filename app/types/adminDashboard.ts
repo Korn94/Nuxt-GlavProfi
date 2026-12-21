@@ -40,6 +40,20 @@ export interface DashProfitRow {
   expectedProfit: number
   /** Фактическая дата завершения (если проставлена) */
   completedDate?: string | null
+  /** ЗП прораба объекта (распределена по его объектам, по месяцам выплат) */
+  salaryForeman: number
+  /** ЗП офиса (распределена по всем объектам) */
+  salaryOffice: number
+  /** ЗП мастеров на ЗП (распределена по всем объектам) */
+  salaryMaster: number
+  /** Вся ЗП, отнесённая на объект: salaryForeman + salaryOffice + salaryMaster */
+  salary: number
+  /** Прибыль по факту с учётом ЗП: profit − salary */
+  profitWithSalary: number
+  /** Прибыль после доплаты с учётом ЗП: expectedProfit − salary */
+  expectedProfitWithSalary: number
+  /** Маржа с учётом ЗП, % */
+  marginWithSalary: number | null
 }
 
 export interface DashProfitPerMonthRow extends DashProfitRow {
@@ -49,6 +63,10 @@ export interface DashProfitPerMonthRow extends DashProfitRow {
   profitPerMonth: number
   /** Маржа в месяц: маржа (%) / длительность, п.п./мес */
   marginPerMonth: number | null
+  /** Прибыль после доплаты в месяц с учётом ЗП, ₽/мес */
+  profitPerMonthWithSalary: number
+  /** Маржа в месяц с учётом ЗП, п.п./мес */
+  marginPerMonthWithSalary: number | null
 }
 
 /** Объект в работе: сколько приходов ещё предстоит получить по смете */
@@ -116,6 +134,20 @@ export interface AdminDashboardData {
     worst: DashProfitRow[]
     /** Топ по прибыли в месяц (нормализация по длительности объекта) */
     perMonth: DashProfitPerMonthRow[]
+    /** Тот же расчёт, но с распределённой ЗП (прораб / офис / мастера на ЗП) */
+    withSalary: {
+      best: DashProfitRow[]
+      worst: DashProfitRow[]
+      perMonth: DashProfitPerMonthRow[]
+      /** Всего учитываемых выплат ЗП (прораб + офис + мастера на ЗП) */
+      totalPayments: number
+      /** Распределено по всем объектам (включая активные и отменённые) */
+      totalAllocated: number
+      /** Не распределено (в месяце выплаты нет подходящих объектов) */
+      unallocated: number
+      /** Отнесено на завершённые объекты в блоке прибыльности */
+      allocatedToObjects: number
+    }
   }
   payments: {
     /** Завершённые объекты, которые ждут доплату (есть остаток по смете) */
