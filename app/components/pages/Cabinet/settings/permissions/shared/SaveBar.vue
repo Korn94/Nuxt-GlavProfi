@@ -25,12 +25,12 @@
       </div>
 
       <div class="save-bar__actions">
-        <button type="button" class="btn btn-secondary" :disabled="saving" @click="emit('cancel')">
+        <button type="button" class="crm-btn crm-btn--ghost" :disabled="saving" @click="emit('cancel')">
           Отмена
         </button>
         <button
           type="button"
-          class="btn btn-primary"
+          class="crm-btn crm-btn--solid"
           :disabled="saving || blocked"
           :title="blocked ? 'Исправьте предупреждения перед сохранением' : 'Сохранить изменения'"
           @click="emit('save')"
@@ -159,47 +159,6 @@ function warningIcon(type: MatrixWarning['type']): string {
   align-items: center;
   gap: 0.5rem;
   flex-shrink: 0;
-}
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  padding: 0.5rem 1rem;
-  font-size: var(--crm-text-sm);
-  font-weight: 500;
-  font-family: var(--crm-font-sans);
-  border-radius: var(--crm-radius-md);
-  border: 1px solid transparent;
-  cursor: pointer;
-  transition: all var(--crm-transition);
-  white-space: nowrap;
-
-  &:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
-}
-
-.btn-secondary {
-  background: var(--crm-bg-overlay);
-  color: var(--crm-text-primary);
-  border-color: var(--crm-border);
-
-  &:hover:not(:disabled) {
-    background: var(--crm-bg-elevated);
-    border-color: var(--crm-border-hover);
-  }
-}
-
-.btn-primary {
-  background: var(--crm-accent);
-  color: #0b0d12;
-
-  &:hover:not(:disabled) {
-    background: var(--crm-accent-hover);
-  }
 }
 
 .spin {

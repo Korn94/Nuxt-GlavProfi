@@ -32,8 +32,8 @@
     </div>
 
     <template #footer>
-      <button type="button" class="btn btn-secondary" @click="handleVisible(false)">Отмена</button>
-      <button type="button" class="btn btn-primary" @click="handleSave">Применить</button>
+      <button type="button" class="crm-btn crm-btn--ghost" @click="handleVisible(false)">Отмена</button>
+      <button type="button" class="crm-btn crm-btn--solid" @click="handleSave">Применить</button>
     </template>
   </PagesCabinetUiModal>
 </template>
@@ -143,42 +143,6 @@ function handleSave(): void {
     flex-shrink: 0;
     margin-top: 1px;
     color: var(--crm-info);
-  }
-}
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  padding: 0.5rem 1rem;
-  font-size: var(--crm-text-sm);
-  font-weight: 500;
-  font-family: var(--crm-font-sans);
-  border-radius: var(--crm-radius-md);
-  border: 1px solid transparent;
-  cursor: pointer;
-  transition: all var(--crm-transition);
-  white-space: nowrap;
-}
-
-.btn-secondary {
-  background: var(--crm-bg-overlay);
-  color: var(--crm-text-primary);
-  border-color: var(--crm-border);
-
-  &:hover {
-    background: var(--crm-bg-elevated);
-    border-color: var(--crm-border-hover);
-  }
-}
-
-.btn-primary {
-  background: var(--crm-accent);
-  color: #0b0d12;
-
-  &:hover {
-    background: var(--crm-accent-hover);
   }
 }
 </style>

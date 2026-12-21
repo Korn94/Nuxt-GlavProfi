@@ -19,13 +19,13 @@
     </div>
 
     <template #footer>
-      <button type="button" class="btn btn-secondary" :disabled="loading" @click="close">
+      <button type="button" class="crm-btn crm-btn--ghost" :disabled="loading" @click="close">
         {{ cancelLabel }}
       </button>
       <button
         type="button"
-        class="btn"
-        :class="variant === 'danger' ? 'btn-danger' : 'btn-primary'"
+        class="crm-btn"
+        :class="variant === 'danger' ? 'crm-btn--danger' : 'crm-btn--solid'"
         :disabled="loading"
         @click="emit('confirm')"
       >
@@ -113,56 +113,6 @@ function handleVisible(value: boolean): void {
 .confirm__content {
   font-size: var(--crm-text-sm);
   color: var(--crm-text-secondary);
-}
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  padding: 0.5rem 1rem;
-  font-size: var(--crm-text-sm);
-  font-weight: 500;
-  font-family: var(--crm-font-sans);
-  border-radius: var(--crm-radius-md);
-  border: 1px solid transparent;
-  cursor: pointer;
-  transition: all var(--crm-transition);
-  white-space: nowrap;
-
-  &:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
-}
-
-.btn-secondary {
-  background: var(--crm-bg-overlay);
-  color: var(--crm-text-primary);
-  border-color: var(--crm-border);
-
-  &:hover:not(:disabled) {
-    background: var(--crm-bg-elevated);
-    border-color: var(--crm-border-hover);
-  }
-}
-
-.btn-primary {
-  background: var(--crm-accent);
-  color: #0b0d12;
-
-  &:hover:not(:disabled) {
-    background: var(--crm-accent-hover);
-  }
-}
-
-.btn-danger {
-  background: var(--crm-danger);
-  color: #0b0d12;
-
-  &:hover:not(:disabled) {
-    filter: brightness(1.08);
-  }
 }
 
 .spin {

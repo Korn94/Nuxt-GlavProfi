@@ -2,342 +2,329 @@
 <template>
   <div class="permissions-page">
     <!-- ============================================
-         БЛОКИРОВКА: нет прав на просмотр настроек
+         ОБЩИЙ ЗАГОЛОВОК СТРАНИЦЫ (как на остальных страницах кабинета)
          ============================================ -->
-    <div v-if="!canAccessPage && isReady" class="access-denied">
-      <div class="access-denied__icon">
-        <Icon name="mdi:shield-lock-outline" size="48" />
-      </div>
-      <h2>Доступ запрещён</h2>
-      <p>У вас нет прав для просмотра настроек системы</p>
-      <NuxtLink to="/cabinet" class="btn btn-secondary">
-        <Icon name="mdi:arrow-left" size="16" />
-        Вернуться в кабинет
-      </NuxtLink>
-    </div>
-
-    <!-- ============================================
-         ОСНОВНОЕ СОДЕРЖИМОЕ
-         ============================================ -->
-    <template v-else-if="canAccessPage">
-      <!-- Индикатор синхронизации -->
-      <Transition name="fade">
-        <div v-if="syncMessage" class="sync-banner">
-          <Icon name="mdi:sync" size="16" class="spin" />
-          <span>{{ syncMessage }}</span>
-        </div>
-      </Transition>
-
-      <!-- Заголовок -->
-      <header class="page-header">
-        <div class="header-content">
-          <div class="header-icon">
-            <Icon name="mdi:shield-key" size="28" />
-          </div>
-          <div class="header-text">
-            <h1>Матрица доступа</h1>
-            <p>Права ролей и индивидуальные права пользователей</p>
-          </div>
-        </div>
-
-        <div class="header-actions">
-          <span v-if="syncing" class="sync-indicator">
-            <Icon name="mdi:sync" size="14" class="spin" />
-            Синхронизация…
-          </span>
-          <button
-            type="button"
-            class="btn btn-secondary"
-            :disabled="loading || saving"
-            @click="reloadAll"
-          >
-            <Icon name="mdi:refresh" size="16" />
-            Обновить
-          </button>
-        </div>
-      </header>
-
-      <!-- Переключатель режима -->
-      <nav class="mode-tabs">
+    <PagesCabinetUiLayoutPageTitle
+      title="Матрица доступа"
+      subtitle="Права ролей и индивидуальные права пользователей"
+      icon="mdi:shield-key"
+    >
+      <template #actions>
+        <span v-if="syncing" class="sync-indicator">
+          <Icon name="mdi:sync" size="14" class="spin" />
+          Синхронизация…
+        </span>
         <button
           type="button"
-          class="mode-tab"
-          :class="{ 'mode-tab--active': mode === 'roles' }"
-          @click="handleModeChange('roles')"
+          class="crm-btn crm-btn--ghost crm-btn--sm"
+          :disabled="loading || saving"
+          @click="reloadAll"
         >
-          <Icon name="mdi:account-group" size="18" />
-          <span>Роли</span>
-          <span class="mode-tab__count">{{ roles.length }}</span>
+          <Icon name="mdi:refresh" size="14" />
+          Обновить
         </button>
-        <button
-          type="button"
-          class="mode-tab"
-          :class="{ 'mode-tab--active': mode === 'users' }"
-          @click="handleModeChange('users')"
-        >
-          <Icon name="mdi:account-cog" size="18" />
-          <span>Пользователи</span>
-          <span class="mode-tab__count">{{ users.length }}</span>
-        </button>
-      </nav>
+      </template>
+    </PagesCabinetUiLayoutPageTitle>
 
-      <!-- Данные изменились на сервере, а есть несохранённые правки -->
-      <div v-if="remoteChanged" class="remote-banner">
-        <Icon name="mdi:cloud-alert-outline" size="16" />
-        <span>Права изменились на сервере. Ваши несохранённые правки остались локально.</span>
-        <button type="button" class="btn btn-secondary btn-sm" @click="reloadAll">
-          Обновить данные
-        </button>
-      </div>
-
-      <!-- Лоадер первичной загрузки -->
-      <div v-if="loading && !overview" class="loading-state">
-        <div class="spinner"></div>
-        <p>Загрузка матрицы доступа…</p>
-      </div>
-
-      <!-- Основной layout: сайдбар + матрица -->
-      <div v-else class="matrix-layout">
-        <!-- Сайдбар -->
-        <aside class="entity-sidebar">
-          <div class="entity-search">
-            <Icon name="mdi:magnify" size="16" />
-            <input
-              v-model="entitySearch"
-              type="text"
-              class="entity-search__input"
-              :placeholder="mode === 'roles' ? 'Поиск ролей...' : 'Поиск пользователей...'"
-            >
-          </div>
-
-          <!-- Список ролей -->
-          <div v-if="mode === 'roles'" class="entity-list">
-            <button
-              v-for="role in filteredRoles"
-              :key="role.role"
-              type="button"
-              class="entity-item"
-              :class="{ 'entity-item--active': selectedRole === role.role }"
-              @click="handleSelectRole(role.role)"
-            >
-              <span class="entity-item__dot" :style="{ background: role.color }"></span>
-              <span class="entity-item__text">
-                <span class="entity-item__name">{{ role.label }}</span>
-                <span class="entity-item__meta">{{ role.userCount }} чел.</span>
-              </span>
-              <Icon
-                v-if="selectedRole === role.role"
-                name="mdi:chevron-right"
-                size="16"
-                class="entity-item__chevron"
-              />
-            </button>
-            <p v-if="filteredRoles.length === 0" class="entity-empty">Ничего не найдено</p>
-          </div>
-
-          <!-- Список пользователей -->
-          <div v-else class="entity-list">
-            <button
-              v-for="user in filteredUsers"
-              :key="user.id"
-              type="button"
-              class="entity-item"
-              :class="{ 'entity-item--active': selectedUserId === user.id }"
-              @click="handleSelectUser(user.id)"
-            >
-              <span class="entity-item__dot" :style="{ background: user.roleColor }"></span>
-              <span class="entity-item__text">
-                <span class="entity-item__name">{{ user.name }}</span>
-                <span class="entity-item__meta">{{ user.roleLabel }} · {{ user.login }}</span>
-              </span>
-              <span
-                v-if="user.overridesCount > 0"
-                class="entity-item__badge"
-                :title="`Индивидуальных разделов: ${user.overridesCount}`"
-              >
-                {{ user.overridesCount }}
-              </span>
-            </button>
-            <p v-if="filteredUsers.length === 0" class="entity-empty">Ничего не найдено</p>
-          </div>
-        </aside>
-
-        <!-- Панель матрицы -->
-        <main class="matrix-panel">
-          <!-- Режим роли -->
-          <template v-if="mode === 'roles'">
-            <div v-if="!currentRole" class="panel-empty">
-              <Icon name="mdi:account-group-outline" size="40" />
-              <p>Выберите роль слева</p>
-            </div>
-            <template v-else>
-              <div class="panel-header">
-                <div class="panel-title">
-                  <span class="panel-title__dot" :style="{ background: currentRole.color }"></span>
-                  <div>
-                    <h2>{{ currentRole.label }}</h2>
-                    <p>{{ currentRole.userCount }} чел. · <code>{{ currentRole.role }}</code></p>
-                  </div>
-                </div>
-                <div class="panel-actions">
-                  <button
-                    v-if="isAdmin"
-                    type="button"
-                    class="btn btn-secondary btn-sm"
-                    :disabled="copyingRole || saving"
-                    @click="openCopyModal"
-                  >
-                    <Icon name="mdi:content-copy" size="14" />
-                    Скопировать из роли
-                  </button>
-                  <button
-                    v-if="isAdmin"
-                    type="button"
-                    class="btn btn-secondary btn-sm"
-                    :disabled="resettingRole || saving"
-                    @click="openResetModal"
-                  >
-                    <Icon name="mdi:restore" size="14" />
-                    Сбросить к дефолту
-                  </button>
-                </div>
-              </div>
-
-              <PagesCabinetSettingsPermissionsSharedMatrixTable
-                mode="role"
-                :draft="roleDraft"
-                :baseline="roleBaseline"
-                :disabled="saving"
-                @toggle="handleRoleToggle"
-                @role-preset="handleRolePreset"
-                @revert="handleRevert"
-              />
-            </template>
-          </template>
-
-          <!-- Режим пользователя -->
-          <template v-else>
-            <div v-if="!selectedUserId" class="panel-empty">
-              <Icon name="mdi:account-search-outline" size="40" />
-              <p>Выберите пользователя слева</p>
-            </div>
-            <div v-else-if="userLoading && !userDetail" class="loading-state loading-state--inline">
-              <div class="spinner"></div>
-              <p>Загрузка прав пользователя…</p>
-            </div>
-            <template v-else-if="userDetail">
-              <div class="panel-header">
-                <div class="panel-title">
-                  <span class="panel-title__dot" :style="{ background: userDetail.roleColor }"></span>
-                  <div>
-                    <h2>{{ userDetail.userName }}</h2>
-                    <p>{{ userDetail.roleLabel }} · {{ userDetail.login }}</p>
-                  </div>
-                </div>
-                <div class="panel-actions">
-                  <button
-                    type="button"
-                    class="btn btn-secondary btn-sm"
-                    :disabled="saving || overridePagesCount === 0"
-                    @click="clearOverridesModalVisible = true"
-                  >
-                    <Icon name="mdi:account-reactivate-outline" size="14" />
-                    Сбросить индивидуальные права
-                  </button>
-                </div>
-              </div>
-
-              <PagesCabinetSettingsPermissionsSharedMatrixTable
-                mode="user"
-                :draft="userDraft"
-                :baseline="userBaseline"
-                :base-permissions="userDetail.basePermissions"
-                :meta="userMetaDraft"
-                :meta-baseline="userMetaBaseline"
-                :disabled="saving"
-                @toggle="handleUserToggle"
-                @user-preset="handleUserPreset"
-                @meta="openMetaModal"
-                @revert="handleRevert"
-              />
-            </template>
-          </template>
-        </main>
-      </div>
-
-      <!-- Закреплённая панель сохранения -->
-      <PagesCabinetSettingsPermissionsSharedSaveBar
-        :visible="hasChanges"
-        :changed-count="changedPages.length"
-        :changed-pages-label="changedPagesLabel"
-        :warnings="warnings"
-        :saving="saving"
-        @save="handleSave"
-        @cancel="handleCancel"
-      />
+    <div class="permissions-page__content">
+      <!-- ============================================
+           БЛОКИРОВКА: нет прав на просмотр настроек
+           ============================================ -->
+      <UiAccessDeniedBlock v-if="!canAccessPage && isReady" />
 
       <!-- ============================================
-           МОДАЛКИ
+           ОСНОВНОЕ СОДЕРЖИМОЕ
            ============================================ -->
-      <PagesCabinetSettingsPermissionsRolesRoleResetModal
-        v-if="currentRole"
-        v-model:visible="resetModalVisible"
-        :role-label="currentRole.label"
-        :user-count="currentRole.userCount"
-        :loading="resettingRole"
-        @confirm="handleResetRole"
-      />
+      <template v-else-if="canAccessPage">
+        <!-- Индикатор синхронизации -->
+        <Transition name="fade">
+          <div v-if="syncMessage" class="sync-banner">
+            <Icon name="mdi:sync" size="16" class="spin" />
+            <span>{{ syncMessage }}</span>
+          </div>
+        </Transition>
 
-      <PagesCabinetSettingsPermissionsRolesRoleCopyModal
-        v-model:visible="copyModalVisible"
-        :target-role="currentRole ? { role: currentRole.role, label: currentRole.label } : null"
-        :roles="copyRoleOptions"
-        :loading="copyingRole"
-        @copy="handleCopyRole"
-      />
+        <!-- Переключатель режима -->
+        <nav class="mode-tabs">
+          <button
+            type="button"
+            class="mode-tab"
+            :class="{ 'mode-tab--active': mode === 'roles' }"
+            @click="handleModeChange('roles')"
+          >
+            <Icon name="mdi:account-group" size="18" />
+            <span>Роли</span>
+            <span class="mode-tab__count">{{ roles.length }}</span>
+          </button>
+          <button
+            type="button"
+            class="mode-tab"
+            :class="{ 'mode-tab--active': mode === 'users' }"
+            @click="handleModeChange('users')"
+          >
+            <Icon name="mdi:account-cog" size="18" />
+            <span>Пользователи</span>
+            <span class="mode-tab__count">{{ users.length }}</span>
+          </button>
+        </nav>
 
-      <PagesCabinetSettingsPermissionsUsersOverrideMetaModal
-        v-model:visible="metaModalVisible"
-        :page-label="metaModalPageLabel"
-        :meta="metaModalMeta"
-        @save="handleMetaSave"
-      />
+        <!-- Данные изменились на сервере, а есть несохранённые правки -->
+        <div v-if="remoteChanged" class="remote-banner">
+          <Icon name="mdi:cloud-alert-outline" size="16" />
+          <span>Права изменились на сервере. Ваши несохранённые правки остались локально.</span>
+          <button type="button" class="crm-btn crm-btn--ghost crm-btn--sm" @click="reloadAll">
+            Обновить данные
+          </button>
+        </div>
 
-      <PagesCabinetSettingsPermissionsUsersUserClearOverridesModal
-        v-model:visible="clearOverridesModalVisible"
-        :user-name="userDetail?.userName ?? ''"
-        :overrides-count="overridePagesCount"
-        :loading="saving"
-        @confirm="handleClearOverrides"
-      />
+        <!-- Лоадер первичной загрузки -->
+        <div v-if="loading && !overview" class="loading-state">
+          <div class="spinner"></div>
+          <p>Загрузка матрицы доступа…</p>
+        </div>
 
-      <PagesCabinetSettingsPermissionsSharedConfirmModal
-        :visible="!!conflict"
-        title="Права уже изменены"
-        :message="conflict?.message || ''"
-        confirm-label="Загрузить актуальные данные"
-        variant="primary"
-        icon="mdi:cloud-alert-outline"
-        @update:visible="handleConflictVisible"
-        @confirm="handleAcceptServerState"
-      />
+        <!-- Основной layout: сайдбар + матрица -->
+        <div v-else class="matrix-layout">
+          <!-- Сайдбар -->
+          <aside class="entity-sidebar">
+            <div class="entity-search">
+              <Icon name="mdi:magnify" size="16" />
+              <input
+                v-model="entitySearch"
+                type="text"
+                class="entity-search__input"
+                :placeholder="mode === 'roles' ? 'Поиск ролей...' : 'Поиск пользователей...'"
+              >
+            </div>
 
-      <PagesCabinetSettingsPermissionsSharedConfirmModal
-        :visible="confirmDiscardVisible"
-        title="Несохранённые изменения"
-        message="У вас есть несохранённые изменения прав. Продолжить и потерять их?"
-        confirm-label="Продолжить без сохранения"
-        variant="danger"
-        @update:visible="handleDiscardVisible"
-        @confirm="confirmDiscard"
-      />
-    </template>
+            <!-- Список ролей -->
+            <div v-if="mode === 'roles'" class="entity-list">
+              <button
+                v-for="role in filteredRoles"
+                :key="role.role"
+                type="button"
+                class="entity-item"
+                :class="{ 'entity-item--active': selectedRole === role.role }"
+                @click="handleSelectRole(role.role)"
+              >
+                <span class="entity-item__dot" :style="{ background: role.color }"></span>
+                <span class="entity-item__text">
+                  <span class="entity-item__name">{{ role.label }}</span>
+                  <span class="entity-item__meta">{{ role.userCount }} чел.</span>
+                </span>
+                <Icon
+                  v-if="selectedRole === role.role"
+                  name="mdi:chevron-right"
+                  size="16"
+                  class="entity-item__chevron"
+                />
+              </button>
+              <p v-if="filteredRoles.length === 0" class="entity-empty">Ничего не найдено</p>
+            </div>
+
+            <!-- Список пользователей -->
+            <div v-else class="entity-list">
+              <button
+                v-for="user in filteredUsers"
+                :key="user.id"
+                type="button"
+                class="entity-item"
+                :class="{ 'entity-item--active': selectedUserId === user.id }"
+                @click="handleSelectUser(user.id)"
+              >
+                <span class="entity-item__dot" :style="{ background: user.roleColor }"></span>
+                <span class="entity-item__text">
+                  <span class="entity-item__name">{{ user.name }}</span>
+                  <span class="entity-item__meta">{{ user.roleLabel }} · {{ user.login }}</span>
+                </span>
+                <span
+                  v-if="user.overridesCount > 0"
+                  class="entity-item__badge"
+                  :title="`Индивидуальных разделов: ${user.overridesCount}`"
+                >
+                  {{ user.overridesCount }}
+                </span>
+              </button>
+              <p v-if="filteredUsers.length === 0" class="entity-empty">Ничего не найдено</p>
+            </div>
+          </aside>
+
+          <!-- Панель матрицы -->
+          <main class="matrix-panel">
+            <!-- Режим роли -->
+            <template v-if="mode === 'roles'">
+              <div v-if="!currentRole" class="panel-empty">
+                <Icon name="mdi:account-group-outline" size="40" />
+                <p>Выберите роль слева</p>
+              </div>
+              <template v-else>
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="panel-title__dot" :style="{ background: currentRole.color }"></span>
+                    <div>
+                      <h2>{{ currentRole.label }}</h2>
+                      <p>{{ currentRole.userCount }} чел. · <code>{{ currentRole.role }}</code></p>
+                    </div>
+                  </div>
+                  <div class="panel-actions">
+                    <button
+                      v-if="isAdmin"
+                      type="button"
+                      class="crm-btn crm-btn--ghost crm-btn--sm"
+                      :disabled="copyingRole || saving"
+                      @click="openCopyModal"
+                    >
+                      <Icon name="mdi:content-copy" size="14" />
+                      Скопировать из роли
+                    </button>
+                    <button
+                      v-if="isAdmin"
+                      type="button"
+                      class="crm-btn crm-btn--ghost crm-btn--sm"
+                      :disabled="resettingRole || saving"
+                      @click="openResetModal"
+                    >
+                      <Icon name="mdi:restore" size="14" />
+                      Сбросить к дефолту
+                    </button>
+                  </div>
+                </div>
+
+                <PagesCabinetSettingsPermissionsSharedMatrixTable
+                  mode="role"
+                  :draft="roleDraft"
+                  :baseline="roleBaseline"
+                  :disabled="saving"
+                  @toggle="handleRoleToggle"
+                  @role-preset="handleRolePreset"
+                  @revert="handleRevert"
+                />
+              </template>
+            </template>
+
+            <!-- Режим пользователя -->
+            <template v-else>
+              <div v-if="!selectedUserId" class="panel-empty">
+                <Icon name="mdi:account-search-outline" size="40" />
+                <p>Выберите пользователя слева</p>
+              </div>
+              <div v-else-if="userLoading && !userDetail" class="loading-state loading-state--inline">
+                <div class="spinner"></div>
+                <p>Загрузка прав пользователя…</p>
+              </div>
+              <template v-else-if="userDetail">
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="panel-title__dot" :style="{ background: userDetail.roleColor }"></span>
+                    <div>
+                      <h2>{{ userDetail.userName }}</h2>
+                      <p>{{ userDetail.roleLabel }} · {{ userDetail.login }}</p>
+                    </div>
+                  </div>
+                  <div class="panel-actions">
+                    <button
+                      type="button"
+                      class="crm-btn crm-btn--ghost crm-btn--sm"
+                      :disabled="saving || overridePagesCount === 0"
+                      @click="clearOverridesModalVisible = true"
+                    >
+                      <Icon name="mdi:account-reactivate-outline" size="14" />
+                      Сбросить индивидуальные права
+                    </button>
+                  </div>
+                </div>
+
+                <PagesCabinetSettingsPermissionsSharedMatrixTable
+                  mode="user"
+                  :draft="userDraft"
+                  :baseline="userBaseline"
+                  :base-permissions="userDetail.basePermissions"
+                  :meta="userMetaDraft"
+                  :meta-baseline="userMetaBaseline"
+                  :disabled="saving"
+                  @toggle="handleUserToggle"
+                  @user-preset="handleUserPreset"
+                  @meta="openMetaModal"
+                  @revert="handleRevert"
+                />
+              </template>
+            </template>
+          </main>
+        </div>
+
+        <!-- Закреплённая панель сохранения -->
+        <PagesCabinetSettingsPermissionsSharedSaveBar
+          :visible="hasChanges"
+          :changed-count="changedPages.length"
+          :changed-pages-label="changedPagesLabel"
+          :warnings="warnings"
+          :saving="saving"
+          @save="handleSave"
+          @cancel="handleCancel"
+        />
+
+        <!-- ============================================
+             МОДАЛКИ
+             ============================================ -->
+        <PagesCabinetSettingsPermissionsRolesRoleResetModal
+          v-if="currentRole"
+          v-model:visible="resetModalVisible"
+          :role-label="currentRole.label"
+          :user-count="currentRole.userCount"
+          :loading="resettingRole"
+          @confirm="handleResetRole"
+        />
+
+        <PagesCabinetSettingsPermissionsRolesRoleCopyModal
+          v-model:visible="copyModalVisible"
+          :target-role="currentRole ? { role: currentRole.role, label: currentRole.label } : null"
+          :roles="copyRoleOptions"
+          :loading="copyingRole"
+          @copy="handleCopyRole"
+        />
+
+        <PagesCabinetSettingsPermissionsUsersOverrideMetaModal
+          v-model:visible="metaModalVisible"
+          :page-label="metaModalPageLabel"
+          :meta="metaModalMeta"
+          @save="handleMetaSave"
+        />
+
+        <PagesCabinetSettingsPermissionsUsersUserClearOverridesModal
+          v-model:visible="clearOverridesModalVisible"
+          :user-name="userDetail?.userName ?? ''"
+          :overrides-count="overridePagesCount"
+          :loading="saving"
+          @confirm="handleClearOverrides"
+        />
+
+        <PagesCabinetSettingsPermissionsSharedConfirmModal
+          :visible="!!conflict"
+          title="Права уже изменены"
+          :message="conflict?.message || ''"
+          confirm-label="Загрузить актуальные данные"
+          variant="primary"
+          icon="mdi:cloud-alert-outline"
+          @update:visible="handleConflictVisible"
+          @confirm="handleAcceptServerState"
+        />
+
+        <PagesCabinetSettingsPermissionsSharedConfirmModal
+          :visible="confirmDiscardVisible"
+          title="Несохранённые изменения"
+          message="У вас есть несохранённые изменения прав. Продолжить и потерять их?"
+          confirm-label="Продолжить без сохранения"
+          variant="danger"
+          @update:visible="handleDiscardVisible"
+          @confirm="confirmDiscard"
+        />
+      </template>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { useHead } from 'nuxt/app'
 import { useAuthStore } from 'stores/auth'
 import { usePermissions } from '~/composables/usePermissions'
 import { useNotifications } from '~/composables/useNotifications'
@@ -359,13 +346,6 @@ import {
   isOverrideEmpty
 } from 'shared/utils/permissions'
 import type { OverrideMeta } from '~/composables/usePermissionsApi'
-
-// ============================================
-// SEO
-// ============================================
-useHead({
-  title: 'Матрица доступа'
-})
 
 // ============================================
 // ДОСТУП К СТРАНИЦЕ
@@ -687,49 +667,18 @@ async function handleAcceptServerState(): Promise<void> {
 .permissions-page {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
-  max-width: 1480px;
-  margin: 0 auto;
-  width: 100%;
-}
+  min-height: 100%;
+  background: var(--crm-bg-base);
 
-// ── БЛОКИРОВКА ДОСТУПА ──────────────────────────────────
-.access-denied {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1rem;
-  padding: 4rem 2rem;
-  text-align: center;
-  background: var(--crm-bg-surface);
-  border: 1px solid var(--crm-border);
-  border-radius: var(--crm-radius-lg);
-
-  &__icon {
+  &__content {
     display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 80px;
-    height: 80px;
-    background: var(--crm-danger-dim);
-    color: var(--crm-danger);
-    border-radius: 50%;
-    border: 1px solid rgba(242, 95, 92, 0.2);
-  }
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px 24px 40px;
 
-  h2 {
-    margin: 0;
-    font-size: var(--crm-text-xl);
-    font-weight: 600;
-    color: var(--crm-text-primary);
-  }
-
-  p {
-    margin: 0;
-    max-width: 400px;
-    font-size: var(--crm-text-md);
-    color: var(--crm-text-secondary);
+    @media (max-width: 767.98px) {
+      padding: 12px 16px 32px;
+    }
   }
 }
 
@@ -768,56 +717,7 @@ async function handleAcceptServerState(): Promise<void> {
   }
 }
 
-// ── ЗАГОЛОВОК ───────────────────────────────────────────
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-}
-
-.header-content {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.header-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  background: var(--crm-accent-dim);
-  color: var(--crm-accent);
-  border-radius: var(--crm-radius-lg);
-  border: 1px solid var(--crm-accent-border);
-  flex-shrink: 0;
-}
-
-.header-text {
-  h1 {
-    margin: 0;
-    font-size: var(--crm-text-xl);
-    font-weight: 600;
-    color: var(--crm-text-primary);
-    letter-spacing: -0.01em;
-  }
-
-  p {
-    margin: 0.25rem 0 0;
-    font-size: var(--crm-text-sm);
-    color: var(--crm-text-secondary);
-  }
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
+// ── ИНДИКАТОР СИНХРОНИЗАЦИИ ─────────────────────────────
 .sync-indicator {
   display: inline-flex;
   align-items: center;
@@ -1135,45 +1035,6 @@ async function handleAcceptServerState(): Promise<void> {
   }
 }
 
-// ── КНОПКИ ──────────────────────────────────────────────
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  padding: 0.5rem 1rem;
-  font-size: var(--crm-text-sm);
-  font-weight: 500;
-  font-family: var(--crm-font-sans);
-  border-radius: var(--crm-radius-md);
-  cursor: pointer;
-  transition: all var(--crm-transition);
-  border: 1px solid transparent;
-  white-space: nowrap;
-  text-decoration: none;
-
-  &:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
-
-  &-sm {
-    padding: 0.375rem 0.625rem;
-    font-size: var(--crm-text-xs);
-  }
-}
-
-.btn-secondary {
-  background: var(--crm-bg-overlay);
-  color: var(--crm-text-primary);
-  border-color: var(--crm-border);
-
-  &:hover:not(:disabled) {
-    background: var(--crm-bg-elevated);
-    border-color: var(--crm-border-hover);
-  }
-}
-
 // ── АНИМАЦИИ ────────────────────────────────────────────
 .spin {
   animation: spin 0.8s linear infinite;
@@ -1205,25 +1066,6 @@ async function handleAcceptServerState(): Promise<void> {
 }
 
 @media (max-width: 640px) {
-  .header-icon {
-    width: 40px;
-    height: 40px;
-
-    :deep(svg) {
-      width: 22px !important;
-      height: 22px !important;
-    }
-  }
-
-  .header-text h1 {
-    font-size: 18px;
-  }
-
-  .header-actions {
-    width: 100%;
-    justify-content: flex-end;
-  }
-
   .mode-tabs {
     width: 100%;
   }
