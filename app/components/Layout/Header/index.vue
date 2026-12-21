@@ -11,17 +11,24 @@
 <template>
   <div class="header-container">
     <div class="header-container__desktop">
-      <LayoutHeaderDesktop />
+      <LayoutHeaderDesktop :is-authenticated="isAuthenticated" />
     </div>
     <div class="header-container__mobile">
-      <LayoutHeaderMobile />
+      <LayoutHeaderMobile :is-authenticated="isAuthenticated" />
     </div>
   </div>
 </template>
 
 <script setup>
+import { useIsAuthenticated } from '~/composables/useIsAuthenticated'
 import LayoutHeaderDesktop from './desktop/index.vue'
 import LayoutHeaderMobile from './mobile/index.vue'
+
+// 🔐 Кнопка «Кабинет» в навигации показывается только авторизованным.
+// Проверка одна на всю шапку: useCurrentUser() → /api/me (SSR-safe, ключ
+// 'current-user' общий с прайс-страницей — лишних запросов нет).
+// Для анонимных гостей разметка шапки не меняется.
+const isAuthenticated = useIsAuthenticated()
 </script>
 
 <style scoped>

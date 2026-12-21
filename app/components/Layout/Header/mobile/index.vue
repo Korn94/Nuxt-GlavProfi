@@ -150,6 +150,7 @@
                     :to="item.to"
                     class="mobile-sheet__link"
                     :class="{ 'is-active': item.active }"
+                    :prefetch="item.prefetch !== false"
                     :aria-current="item.active ? 'page' : undefined"
                     @click="closeMenus(false)"
                   >
@@ -195,6 +196,13 @@
 <script setup>
 import { ref, computed, watch, nextTick, onBeforeUnmount } from "vue";
 import { useRoute } from "vue-router";
+
+// Авторизован ли посетитель — приходит из LayoutHeader (useIsAuthenticated()).
+// Используется только в navItems: пункт «Личный кабинет» в шторке «Меню».
+// ⚠️ Файл без lang="ts" — объявление props runtime (не generic).
+const props = defineProps({
+  isAuthenticated: { type: Boolean, default: false },
+});
 
 const route = useRoute();
 
@@ -251,51 +259,71 @@ const isFeedbackActive = computed(() => {
   return isHomeActive.value && route.hash === "#feedback";
 });
 
-// Пункты меню шторки
-const navItems = computed(() => [
-  {
-    to: "/",
-    label: "Главная",
-    icon: "mdi:home-outline",
-    active: isHomeActive.value && !isFeedbackActive.value,
-  },
-  {
-    to: "/remont-pomescheniy",
-    label: "Услуги",
-    icon: "mdi:briefcase-outline",
-    active: isServiceActive.value,
-  },
-  {
-    to: "/projects",
-    label: "Портфолио",
-    icon: "mdi:image-multiple-outline",
-    active: isProjectsRoute.value,
-  },
-  {
-    to: "/prices/otdelochnye-raboty",
-    label: "Цены",
-    icon: "mdi:tag-outline",
-    active: isPriceRoute.value,
-  },
-  {
-    to: "/#feedback",
-    label: "Отзывы",
-    icon: "mdi:star-outline",
-    active: isFeedbackActive.value,
-  },
-  {
-    to: "/about",
-    label: "О нас",
-    icon: "mdi:information-outline",
-    active: matchesSection(currentPath.value, "/about"),
-  },
-  {
-    to: "/contacts",
-    label: "Контакты",
-    icon: "mdi:map-marker-outline",
-    active: matchesSection(currentPath.value, "/contacts"),
-  },
-]);
+// Пункты меню шторки.
+// ⚠️ Файл без lang="ts" — без интерфейсов и аннотаций типов.
+// prefetch: false у пункта — маршрут не префетчится (чанки кабинета на
+// публичных страницах не грузим; в шаблоне: :prefetch="item.prefetch !== false").
+const navItems = computed(() => {
+  const items = [
+    {
+      to: "/",
+      label: "Главная",
+      icon: "mdi:home-outline",
+      active: isHomeActive.value && !isFeedbackActive.value,
+    },
+    {
+      to: "/remont-pomescheniy",
+      label: "Услуги",
+      icon: "mdi:briefcase-outline",
+      active: isServiceActive.value,
+    },
+    {
+      to: "/projects",
+      label: "Портфолио",
+      icon: "mdi:image-multiple-outline",
+      active: isProjectsRoute.value,
+    },
+    {
+      to: "/prices/otdelochnye-raboty",
+      label: "Цены",
+      icon: "mdi:tag-outline",
+      active: isPriceRoute.value,
+    },
+    {
+      to: "/#feedback",
+      label: "Отзывы",
+      icon: "mdi:star-outline",
+      active: isFeedbackActive.value,
+    },
+    {
+      to: "/about",
+      label: "О нас",
+      icon: "mdi:information-outline",
+      active: matchesSection(currentPath.value, "/about"),
+    },
+    {
+      to: "/contacts",
+      label: "Контакты",
+      icon: "mdi:map-marker-outline",
+      active: matchesSection(currentPath.value, "/contacts"),
+    },
+  ];
+
+  // 🔐 «Личный кабинет» — только авторизованным (флаг считает LayoutHeader
+  // через useIsAuthenticated() → /api/me). Гостю вход доступен из подвала.
+  // ⚠️ prefetch: false — иначе при открытии шторки подтягивались бы чанки кабинета.
+  if (props.isAuthenticated) {
+    items.push({
+      to: "/cabinet",
+      label: "Личный кабинет",
+      icon: "mdi:view-dashboard-outline",
+      active: matchesSection(currentPath.value, "/cabinet"),
+      prefetch: false,
+    });
+  }
+
+  return items;
+});
 
 // Активен ли пункт нижней панели («Главная» / «Прайс-лист»)
 const hasBarSectionActive = computed(() => isHomeActive.value || isPriceRoute.value);

@@ -133,6 +133,20 @@
             Контакты
           </nuxt-link>
         </li>
+        <!-- 🔐 «Кабинет» — только авторизованным (флаг считает LayoutHeader
+             через useIsAuthenticated() → /api/me). Гостю вход доступен из подвала.
+             ⚠️ :prefetch="false" — иначе в простое на публичных страницах
+             подтягивались бы чанки кабинета (тот же приём, что у «Войти» в подвале). -->
+        <li v-if="isAuthenticated">
+          <nuxt-link
+            to="/cabinet"
+            :prefetch="false"
+            :class="{ active: matchesSection(currentPath, '/cabinet') }"
+            @click.prevent="navigateTo('/cabinet')"
+          >
+            Кабинет
+          </nuxt-link>
+        </li>
         </ul>
       </nav>
       <div class="phone-box">
@@ -150,6 +164,13 @@ import { useRoute, useRouter } from "vue-router";
 import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import { copyToClipboard } from "~/utils/clipboard";
 import { trackVisitorEvent } from "~/composables/useVisitorTracker";
+
+// Авторизован ли посетитель — приходит из LayoutHeader (useIsAuthenticated()).
+// Используется только в шаблоне: пункт «Кабинет» в меню.
+// ⚠️ Файл без lang="ts" — объявление props runtime (не generic).
+defineProps({
+  isAuthenticated: { type: Boolean, default: false },
+});
 
 const route = useRoute();
 const router = useRouter();
