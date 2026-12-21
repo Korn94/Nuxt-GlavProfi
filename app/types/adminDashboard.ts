@@ -87,8 +87,12 @@ export interface DashContractorRow {
   balance: number
 }
 
+export type DashContractorType = 'master' | 'worker' | 'foreman' | 'office'
+
 export interface DashOperation {
   key: string
+  /** Тип исходной записи (приход / расход) */
+  kind: 'coming' | 'expense'
   type: 'income' | 'expense'
   amount: number
   comment: string | null
@@ -96,6 +100,10 @@ export interface DashOperation {
   objectId: number | null
   objectName: string | null
   category: string | null
+  /** Контрагент расхода (для приходов — null) */
+  contractorId: number | null
+  contractorType: DashContractorType | null
+  contractorName: string | null
 }
 
 export interface DashTask {

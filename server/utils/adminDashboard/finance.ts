@@ -5,8 +5,8 @@
  */
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { db } from '../../db'
-import { comings, expenses, materials, works, objects } from '../../db/schema'
-import { inRange, num, pad } from './shared'
+import { comings, expenses, materials, works, objects, masters, workers, foremans, offices } from '../../db/schema'
+import { inRange, num, pad, resolveContractorName, sortOperationsByDateDesc } from './shared'
 
 const TREND_MONTHS = 6
 
@@ -79,8 +79,15 @@ export async function getTrend(periodEnd: Date) {
   })
 }
 
-/** Последние операции (приходы + расходы) с названием объекта — берём только top-N из каждой таблицы */
-export async function getRecentOperations(limit = 8) {
+/** Кол-во последних операций, которое берём из каждой таблицы (приходы / расходы) */
+const RECENT_PER_TYPE = 10
+
+/**
+ * Последние операции (приходы + расходы) с контрагентом и названием объекта.
+ * Берём top-N из каждой таблицы без привязки к периоду дашборда (всегда самые свежие),
+ * объединяем и сортируем по дате: до 2×perType записей, клиент показывает нужный срез.
+ */
+export async function getRecentOperations(perType = RECENT_PER_TYPE) {
   const [cRows, eRows] = await Promise.all([
     db.select({
       id: comings.id, amount: comings.amount, comment: comings.comment,
@@ -88,32 +95,45 @@ export async function getRecentOperations(limit = 8) {
     })
       .from(comings)
       .leftJoin(objects, eq(comings.objectId, objects.id))
-      .orderBy(desc(comings.operationDate)).limit(limit),
+      .orderBy(desc(comings.operationDate)).limit(perType),
     db.select({
       id: expenses.id, amount: expenses.amount, comment: expenses.comment,
       operationDate: expenses.operationDate, objectId: expenses.objectId,
-      expenseType: expenses.expenseType, objectName: objects.name
+      expenseType: expenses.expenseType, objectName: objects.name,
+      contractorId: expenses.contractorId, contractorType: expenses.contractorType,
+      masterName: masters.name, workerName: workers.name,
+      foremanName: foremans.name, officeName: offices.name
     })
       .from(expenses)
       .leftJoin(objects, eq(expenses.objectId, objects.id))
-      .orderBy(desc(expenses.operationDate)).limit(limit)
+      // Как в /api/expenses: контрагент берётся из нужной таблицы по contractorType
+      .leftJoin(masters, eq(expenses.contractorId, masters.id))
+      .leftJoin(workers, eq(expenses.contractorId, workers.id))
+      .leftJoin(foremans, eq(expenses.contractorId, foremans.id))
+      .leftJoin(offices, eq(expenses.contractorId, offices.id))
+      .orderBy(desc(expenses.operationDate)).limit(perType)
   ])
 
-  const time = (d: unknown) => (d ? new Date(d as any).getTime() : 0)
-
-  return [
+  return sortOperationsByDateDesc([
     ...cRows.map(r => ({
-      key: `c-${r.id}`, type: 'income' as const, amount: num(r.amount), comment: r.comment,
-      operationDate: r.operationDate, objectId: r.objectId, objectName: r.objectName,
-      category: null as string | null
+      key: `c-${r.id}`, kind: 'coming' as const, type: 'income' as const, amount: num(r.amount),
+      comment: r.comment, operationDate: r.operationDate, objectId: r.objectId, objectName: r.objectName,
+      category: null as string | null,
+      contractorId: null as number | null,
+      contractorType: null as string | null,
+      contractorName: null as string | null
     })),
     ...eRows.map(r => ({
-      key: `e-${r.id}`, type: 'expense' as const, amount: num(r.amount), comment: r.comment,
-      operationDate: r.operationDate, objectId: r.objectId, objectName: r.objectName,
-      category: r.expenseType as string | null
+      key: `e-${r.id}`, kind: 'expense' as const, type: 'expense' as const, amount: num(r.amount),
+      comment: r.comment, operationDate: r.operationDate, objectId: r.objectId, objectName: r.objectName,
+      category: r.expenseType as string | null,
+      contractorId: r.contractorId ?? null,
+      contractorType: r.contractorType ?? null,
+      contractorName: resolveContractorName({
+        contractorType: r.contractorType,
+        masterName: r.masterName, workerName: r.workerName,
+        foremanName: r.foremanName, officeName: r.officeName
+      })
     }))
-  ]
-    // Операции без даты уходят в конец и не маскируют свежие
-    .sort((a, b) => time(b.operationDate) - time(a.operationDate))
-    .slice(0, limit)
+  ])
 }
