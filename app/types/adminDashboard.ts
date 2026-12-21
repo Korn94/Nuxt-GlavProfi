@@ -32,6 +32,34 @@ export interface DashProfitRow {
   income: number
   profit: number
   margin: number | null
+  /** Смета (итог по object_budget) */
+  budget: number
+  /** Остаток к доплате: max(0, смета − фактический приход) */
+  receivable: number
+  /** Прибыль после доплаты остатка (profit + receivable) */
+  expectedProfit: number
+  /** Фактическая дата завершения (если проставлена) */
+  completedDate?: string | null
+}
+
+export interface DashProfitPerMonthRow extends DashProfitRow {
+  /** Длительность объекта в месяцах (старт → завершение) */
+  months: number
+  /** Прибыль после доплаты в месяц, ₽/мес */
+  profitPerMonth: number
+  /** Маржа в месяц: маржа (%) / длительность, п.п./мес */
+  marginPerMonth: number | null
+}
+
+/** Объект в работе: сколько приходов ещё предстоит получить по смете */
+export interface DashExpectedPaymentRow {
+  id: number
+  name: string
+  status: string
+  income: number
+  budget: number
+  /** max(0, смета − фактический приход) */
+  expected: number
 }
 
 export interface DashContractorRow {
@@ -83,7 +111,30 @@ export interface AdminDashboardData {
     upcoming: DashObjectRef[]
   }
   documents: { inProgress: DashDocStats; completed: DashDocStats }
-  profitability: { best: DashProfitRow[]; worst: DashProfitRow[] }
+  profitability: {
+    best: DashProfitRow[]
+    worst: DashProfitRow[]
+    /** Топ по прибыли в месяц (нормализация по длительности объекта) */
+    perMonth: DashProfitPerMonthRow[]
+  }
+  payments: {
+    /** Завершённые объекты, которые ждут доплату (есть остаток по смете) */
+    awaiting: {
+      count: number
+      /** Общая сумма недоплат (сумма остатков по смете) */
+      total: number
+      /** Должники по отдельности (топ-5 по сумме остатка) */
+      list: DashProfitRow[]
+    }
+    /** Объекты в работе: сколько приходов ещё предстоит получить */
+    inWork: {
+      count: number
+      /** Общая сумма ожидаемых приходов */
+      total: number
+      /** Объекты по отдельности (топ-5 по сумме остатка) */
+      list: DashExpectedPaymentRow[]
+    }
+  }
   contractors: {
     byType: Record<string, { count: number; totalBalance: number }>
     totalBalance: number

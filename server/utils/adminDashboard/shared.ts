@@ -26,3 +26,15 @@ export function parseDayEnd(value: string): Date {
 
 /** Условие «дата в периоде» для произвольной колонки */
 export const inRange = (column: any, from: Date, to: Date) => and(gte(column, from), lte(column, to))
+
+/**
+ * Служебные объекты, которые не считаем проектами в блоках дашборда админа
+ * (статистика объектов, документы, сроки, прибыльность):
+ *  - «ГлавПрофи» — объект-«копилка» нашей компании (чеки на инструмент/хозрасходы);
+ *  - «Рыба» — объект с изначально неверно заведёнными финансами (править данные
+ *    не стали, поэтому просто скрываем его из сводки).
+ * Финансовые итоги (приходы/расходы/категории/тренд) при этом не меняются.
+ */
+export const INTERNAL_OBJECT_NAMES = ['главпрофи', 'рыба']
+export const isInternalObject = (name?: string | null): boolean =>
+  !!name && INTERNAL_OBJECT_NAMES.includes(name.trim().toLowerCase())

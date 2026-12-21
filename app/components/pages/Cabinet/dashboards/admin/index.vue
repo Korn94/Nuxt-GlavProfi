@@ -58,11 +58,11 @@
         <PagesCabinetDashboardsAdminFinanceCharts :data="data" />
 
         <div class="home-grid">
+          <PagesCabinetDashboardsAdminProfitabilityCard :data="data" class="home-grid__item home-grid__wide" />
           <PagesCabinetDashboardsAdminObjectStatusCard :data="data" class="home-grid__item" />
           <PagesCabinetDashboardsAdminRecentOperationsCard :items="data.recentOperations" class="home-grid__item" />
           <PagesCabinetDashboardsAdminContractorFinanceCard :data="data" class="home-grid__item" />
           <div class="home-grid__item home-grid__stack">
-            <PagesCabinetDashboardsAdminProfitabilityCard :data="data" />
             <PagesCabinetDashboardsAdminTasksCard :data="data" />
             <PagesCabinetDashboardsWidgetsOnlineWidget />
           </div>
@@ -202,6 +202,7 @@ function onOperationAdded() {
   align-items: start;
 
   &__item { min-width: 0; }
+  &__wide { grid-column: 1 / -1; }
   &__stack { display: flex; flex-direction: column; gap: 16px; }
 
   @media (max-width: 1100px) { grid-template-columns: minmax(0, 1fr); }

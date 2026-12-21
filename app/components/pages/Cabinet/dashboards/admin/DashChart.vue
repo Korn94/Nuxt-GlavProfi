@@ -48,6 +48,9 @@ function render() {
       backgroundColor: c.tooltipBg,
       borderColor: c.grid,
       textStyle: { color: c.tooltipText, fontSize: 12 },
+      // Тултип монтируем в body: иначе карточка (overflow: hidden) обрезает его
+      // у нижней/верхней границы блока (z-index 9999999 ставит сам ECharts)
+      appendToBody: true,
       ...(option.tooltip as object)
     }
   } as EChartsOption, true)

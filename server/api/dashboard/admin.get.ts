@@ -8,7 +8,7 @@
  * @query { startDate?: 'YYYY-MM-DD', endDate?: 'YYYY-MM-DD' } — период (по умолчанию текущий месяц).
  *   Конец периода включительный (до 23:59:59.999).
  * @returns { period, finance (+prev), categories, trend, objects, documents,
- *            profitability, contractors, tasks, recentOperations }
+ *            profitability, payments, contractors, tasks, recentOperations }
  */
 
 import { defineEventHandler, getQuery, createError } from 'h3'
@@ -70,6 +70,7 @@ export default defineEventHandler(async (event) => {
     objects: objectsBlock.objects,
     documents: objectsBlock.documents,
     profitability: objectsBlock.profitability,
+    payments: objectsBlock.payments,
     contractors,
     tasks,
     recentOperations
