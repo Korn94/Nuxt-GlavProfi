@@ -273,3 +273,107 @@ export type UserOverridesInput = z.infer<typeof UserOverridesSchema>
 export type UsersQueryInput = z.infer<typeof UsersQuerySchema>
 export type CreatePageInput = z.infer<typeof CreatePageSchema>
 export type UpdatePageInput = z.infer<typeof UpdatePageSchema>
+
+// ============================================
+// ПАКЕТНЫЙ API МАТРИЦЫ ДОСТУПА (PUT /api/permissions/matrix)
+// ============================================
+
+/**
+ * Цель изменения: роль или конкретный пользователь
+ */
+export const MatrixTargetSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('role'), role: RoleSchema }),
+  z.object({ type: z.literal('user'), userId: z.number().int().positive() })
+])
+
+/**
+ * Переопределение прав пользователя для одной страницы
+ * null = наследовать от роли; отсутствие поля = не менять
+ */
+export const MatrixUserOverrideSchema = z.object({
+  canView: z.boolean().nullable().optional(),
+  canCreate: z.boolean().nullable().optional(),
+  canEdit: z.boolean().nullable().optional(),
+  canDelete: z.boolean().nullable().optional(),
+  canSpecial: z.boolean().nullable().optional(),
+  reason: z.string().max(500).nullable().optional(),
+  expiresAt: z.string().max(64).nullable().optional()
+})
+
+/**
+ * Изменение одной страницы в матрице:
+ * - для роли: permissions
+ * - для пользователя: override (null = удалить override)
+ */
+export const MatrixChangeSchema = z.object({
+  pageSlug: PageSlugSchema,
+  permissions: PagePermissionsSchema.optional(),
+  override: MatrixUserOverrideSchema.nullable().optional()
+})
+
+/**
+ * Тело PUT /api/permissions/matrix
+ */
+export const PermissionMatrixSchema = z.object({
+  target: MatrixTargetSchema,
+  baseVersion: z.string().max(100).nullable().optional(),
+  changes: z.array(MatrixChangeSchema).min(1, {
+    message: 'Необходимо указать хотя бы одно изменение'
+  })
+})
+
+/**
+ * Валидация тела PUT /api/permissions/matrix
+ * + проверка соответствия target ↔ payload (permissions для роли, override для пользователя)
+ */
+export function validatePermissionMatrix(data: unknown) {
+  const result = PermissionMatrixSchema.safeParse(data)
+  if (!result.success) {
+    throwZodError(result.error, 'матрица доступа')
+  }
+
+  const parsed = result.data
+
+  if (parsed.target.type === 'role') {
+    for (const change of parsed.changes) {
+      if (!change.permissions) {
+        throw createError({
+          statusCode: 400,
+          statusMessage: `Для роли не переданы права страницы "${change.pageSlug}"`
+        })
+      }
+      if (change.override !== undefined) {
+        throw createError({
+          statusCode: 400,
+          statusMessage: `Для роли нельзя передавать override (страница "${change.pageSlug}")`
+        })
+      }
+    }
+  } else {
+    for (const change of parsed.changes) {
+      if (change.override === undefined) {
+        throw createError({
+          statusCode: 400,
+          statusMessage: `Для пользователя не передано переопределение страницы "${change.pageSlug}"`
+        })
+      }
+      if (change.permissions !== undefined) {
+        throw createError({
+          statusCode: 400,
+          statusMessage: `Для пользователя нельзя передавать permissions (страница "${change.pageSlug}")`
+        })
+      }
+    }
+  }
+
+  return parsed
+}
+
+// ============================================
+// ТИПЫ ПАКЕТНОГО API МАТРИЦЫ
+// ============================================
+
+export type MatrixTargetInput = z.infer<typeof MatrixTargetSchema>
+export type MatrixUserOverrideInput = z.infer<typeof MatrixUserOverrideSchema>
+export type MatrixChangeInput = z.infer<typeof MatrixChangeSchema>
+export type PermissionMatrixInput = z.infer<typeof PermissionMatrixSchema>

@@ -316,15 +316,14 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
   // ═══════════════════════════════════════════════════════════════
   // ⚙️ НАСТРОЙКИ ПРАВ (settings)
   // ═══════════════════════════════════════════════════════════════
-  '/api/permissions/pages': { type: 'page', value: 'settings', action: 'view' },
-  '/api/permissions/pages/[slug]': { type: 'page', value: 'settings', action: 'edit' },
-  '/api/permissions/roles': { type: 'page', value: 'settings', action: 'view' },
-  '/api/permissions/roles/[role]': { type: 'page', value: 'settings', action: 'edit' },
-  '/api/permissions/roles/copy': { type: 'page', value: 'settings', action: 'special' },
-  '/api/permissions/roles/[role]/reset': { type: 'page', value: 'settings', action: 'special' },
-  '/api/permissions/users': { type: 'page', value: 'settings', action: 'view' },
-  '/api/permissions/users/[id]/overrides': { type: 'page', value: 'settings', action: 'edit' },
-  '/api/permissions/users/[id]/overrides/[pageSlug]': { type: 'page', value: 'settings', action: 'edit' },
+  // Пакетная матрица доступа: чтение — settings.view, сохранение — settings.edit
+  '/api/permissions/matrix': [
+    { type: 'page', value: 'settings', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'settings', action: 'edit', methods: ['PUT'] }
+  ],
+  // Сброс/копирование: middleware требует settings.edit, handler дополнительно проверяет роль admin
+  '/api/permissions/roles/copy': { type: 'page', value: 'settings', action: 'edit' },
+  '/api/permissions/roles/[role]/reset': { type: 'page', value: 'settings', action: 'edit' },
   '/api/permissions/init': { type: 'role', value: 'admin' },
 
   // ═══════════════════════════════════════════════════════════════

@@ -5,16 +5,13 @@
  * Единый источник истины для:
  * - Slug'ов страниц системы (dashboard, objects, works...)
  * - Действий на страницах (view, create, edit, delete, special)
- *
- * Используется:
- * - Клиент: composable usePermissions, UI (дропдауны, формы)
- * - Сервер: middleware auth.ts, API endpoints, валидация zod
+ * - Каталога разделов (группы, порядок, иконки, описания, критичность)
  *
  * ⚠️ При добавлении новой страницы/action обновлять нужно ТОЛЬКО ЗДЕСЬ.
- * Zod-схемы, типы и UI подстроятся автоматически.
+ * Zod-схемы, типы, UI и серверный резолвер подстроятся автоматически.
  *
  * Импорт:
- *   import { PageSlugSchema, VALID_PAGE_SLUGS, PAGE_LABELS } from '~/shared/constants/permissions'
+ *   import { PageSlugSchema, VALID_PAGE_SLUGS, PAGE_LABELS, PAGE_CATALOG } from 'shared/constants/permissions'
  */
 import { z } from 'zod'
 
@@ -24,11 +21,6 @@ import { z } from 'zod'
 
 /**
  * Slug'и страниц системы (используется как enum + type)
- *
- * Zod enum автоматически даёт:
- * - Валидацию на сервере: PageSlugSchema.parse(input)
- * - Тип TypeScript: z.infer<typeof PageSlugSchema>
- * - Массив значений: PageSlugSchema.options
  */
 export const PageSlugSchema = z.enum([
   'dashboard',     // 📊 Главная
@@ -62,40 +54,62 @@ export const PageActionSchema = z.enum([
 // 📝 ТИПЫ (автоматически из zod)
 // ============================================
 
-/**
- * Тип slug'а страницы
- * @example 'objects', 'works', 'dashboard'
- */
+/** Тип slug'а страницы */
 export type PageSlug = z.infer<typeof PageSlugSchema>
 
-/**
- * Тип действия на странице
- * @example 'view', 'edit', 'special'
- */
+/** Тип действия на странице */
 export type PageAction = z.infer<typeof PageActionSchema>
 
 // ============================================
 // 📦 КОНСТАНТЫ (для UI и итераций)
 // ============================================
 
-/**
- * Массив всех slug'ов (удобно для dropdown, циклов)
- * Автоматически из zod-схемы — не рассинхронизируется с типом
- */
+/** Массив всех slug'ов (удобно для dropdown, циклов) */
 export const VALID_PAGE_SLUGS = PageSlugSchema.options
 
-/**
- * Массив всех действий
- */
+/** Массив всех действий */
 export const VALID_PAGE_ACTIONS = PageActionSchema.options
+
+/**
+ * Флаги прав (ключи объекта PagePermissions)
+ */
+export const PERMISSION_FLAGS = [
+  'canView',
+  'canCreate',
+  'canEdit',
+  'canDelete',
+  'canSpecial'
+] as const
+
+export type PermissionFlag = (typeof PERMISSION_FLAGS)[number]
+
+/**
+ * Соответствие «действие → флаг прав»
+ */
+export const PERMISSION_FLAG_BY_ACTION: Record<PageAction, PermissionFlag> = {
+  view: 'canView',
+  create: 'canCreate',
+  edit: 'canEdit',
+  delete: 'canDelete',
+  special: 'canSpecial'
+} as const
+
+/**
+ * Соответствие «флаг прав → действие»
+ */
+export const ACTION_BY_PERMISSION_FLAG: Record<PermissionFlag, PageAction> = {
+  canView: 'view',
+  canCreate: 'create',
+  canEdit: 'edit',
+  canDelete: 'delete',
+  canSpecial: 'special'
+} as const
 
 // ============================================
 // 🎨 UI-МЕТАДАННЫЕ (названия, иконки, описания)
 // ============================================
 
-/**
- * Русские названия страниц (для меню, заголовков, админки)
- */
+/** Русские названия страниц (для меню, заголовков, админки) */
 export const PAGE_LABELS: Record<PageSlug, string> = {
   dashboard: 'Главная',
   objects: 'Объекты',
@@ -113,10 +127,7 @@ export const PAGE_LABELS: Record<PageSlug, string> = {
   test: 'Тест'
 } as const
 
-/**
- * Иконки страниц (Material Design Icons)
- * Используются в меню навигации и админке прав
- */
+/** Иконки страниц (Material Design Icons) */
 export const PAGE_ICONS: Record<PageSlug, string> = {
   dashboard: 'mdi:view-dashboard',
   objects: 'mdi:office-building',
@@ -134,9 +145,25 @@ export const PAGE_ICONS: Record<PageSlug, string> = {
   test: 'mdi:flask-outline'
 } as const
 
-/**
- * Русские названия действий (для таблиц прав, чекбоксов)
- */
+/** Описания страниц (используются в seed и синхронизации справочника) */
+export const PAGE_DESCRIPTIONS: Record<PageSlug, string> = {
+  dashboard: 'Главная страница с обзором',
+  objects: 'Управление объектами строительства',
+  operations: 'Приходы и расходы по объектам',
+  materials: 'Учёт чеков и материалов на объектах',
+  works: 'Учёт выполненных работ',
+  'daily-work': 'Подневка — ежедневный учёт работ',
+  contractors: 'Мастера, рабочие, прорабы, офис',
+  partners: 'Партнёры (риелторы, дизайнеры) и их сделки',
+  portfolio: 'Кейсы и проекты компании',
+  price: 'Цены на работы и услуги (публично + управление)',
+  users: 'Управление пользователями системы (админка)',
+  online: 'Онлайн-мониторинг статуса пользователей',
+  settings: 'Настройки системы и прав доступа',
+  test: 'Тестовая страница для разработки'
+} as const
+
+/** Русские названия действий (для таблиц прав, чекбоксов) */
 export const ACTION_LABELS: Record<PageAction, string> = {
   view: 'Просмотр',
   create: 'Создание',
@@ -145,9 +172,7 @@ export const ACTION_LABELS: Record<PageAction, string> = {
   special: 'Спец. операции'
 } as const
 
-/**
- * Описания действий (для tooltip'ов в админке прав)
- */
+/** Описания действий (для tooltip'ов в админке прав) */
 export const ACTION_DESCRIPTIONS: Record<PageAction, string> = {
   view: 'Возможность просматривать данные страницы',
   create: 'Возможность создавать новые записи',
@@ -158,7 +183,6 @@ export const ACTION_DESCRIPTIONS: Record<PageAction, string> = {
 
 /**
  * Какие действия в принципе поддерживаются страницей
- * (используется при seed и в админке — чтобы можно было отключить то, чего нет)
  */
 export const PAGE_SUPPORTED_ACTIONS: Record<PageSlug, PageAction[]> = {
   dashboard: ['view'],
@@ -178,45 +202,151 @@ export const PAGE_SUPPORTED_ACTIONS: Record<PageSlug, PageAction[]> = {
 } as const
 
 // ============================================
-// 🛠️ ХЕЛПЕРЫ
+// 🌳 КАТАЛОГ РАЗДЕЛОВ (источник истины)
 // ============================================
 
 /**
- * Проверить, что строка является валидным slug'ом страницы
- * Используется как type guard
- *
- * @example
- * if (isValidPageSlug(input)) {
- *   // input имеет тип PageSlug
- * }
+ * Страницы, потеря доступа ко всем действиям на которых критична
+ * (требует принудительного отключения пользователей).
  */
+export const CRITICAL_PAGES = ['dashboard', 'objects', 'works'] as const
+
+export type CriticalPageSlug = (typeof CRITICAL_PAGES)[number]
+
+/** Группы разделов для матрицы доступа */
+export const PAGE_GROUP_IDS = ['main', 'objects', 'finance', 'people', 'system'] as const
+
+export type PageGroupId = (typeof PAGE_GROUP_IDS)[number]
+
+export const PAGE_GROUPS: Array<{ id: PageGroupId; label: string; icon: string }> = [
+  { id: 'main', label: 'Обзор', icon: 'mdi:view-dashboard-outline' },
+  { id: 'objects', label: 'Объекты и работы', icon: 'mdi:office-building-outline' },
+  { id: 'finance', label: 'Финансы', icon: 'mdi:cash-multiple' },
+  { id: 'people', label: 'Люди и клиенты', icon: 'mdi:account-multiple-outline' },
+  { id: 'system', label: 'Система', icon: 'mdi:cog-outline' }
+] as const
+
+/** Порядок разделов (совпадает с порядком в меню) */
+const PAGE_ORDER: Record<PageSlug, number> = {
+  dashboard: 1,
+  objects: 2,
+  operations: 3,
+  materials: 4,
+  works: 5,
+  'daily-work': 6,
+  contractors: 7,
+  partners: 8,
+  portfolio: 9,
+  price: 10,
+  users: 11,
+  online: 12,
+  settings: 13,
+  test: 14
+}
+
+/** Группа раздела */
+const PAGE_GROUP_BY_SLUG: Record<PageSlug, PageGroupId> = {
+  dashboard: 'main',
+  objects: 'objects',
+  operations: 'finance',
+  materials: 'objects',
+  works: 'objects',
+  'daily-work': 'objects',
+  contractors: 'people',
+  partners: 'people',
+  portfolio: 'people',
+  price: 'finance',
+  users: 'system',
+  online: 'system',
+  settings: 'system',
+  test: 'system'
+}
+
+/** Запись каталога разделов */
+export interface PageCatalogEntry {
+  slug: PageSlug
+  label: string
+  description: string
+  icon: string
+  group: PageGroupId
+  order: number
+  actions: PageAction[]
+  critical: boolean
+}
+
+/** Каталог разделов (собирается из констант выше — не рассинхронизируется) */
+export const PAGE_CATALOG: PageCatalogEntry[] = VALID_PAGE_SLUGS
+  .map(slug => ({
+    slug,
+    label: PAGE_LABELS[slug],
+    description: PAGE_DESCRIPTIONS[slug],
+    icon: PAGE_ICONS[slug],
+    group: PAGE_GROUP_BY_SLUG[slug],
+    order: PAGE_ORDER[slug] ?? 99,
+    actions: [...PAGE_SUPPORTED_ACTIONS[slug]],
+    critical: (CRITICAL_PAGES as readonly string[]).includes(slug)
+  }))
+  .sort((a, b) => a.order - b.order)
+
+/** Каталог по slug (O(1) доступ) */
+export const PAGE_CATALOG_BY_SLUG: Record<PageSlug, PageCatalogEntry> = PAGE_CATALOG.reduce(
+  (acc, entry) => {
+    acc[entry.slug] = entry
+    return acc
+  },
+  {} as Record<PageSlug, PageCatalogEntry>
+)
+
+/**
+ * Получить запись каталога по slug
+ */
+export function getPageCatalogEntry(slug: PageSlug): PageCatalogEntry {
+  return PAGE_CATALOG_BY_SLUG[slug]
+}
+
+/**
+ * Каталог, сгруппированный по группам (для матрицы доступа)
+ */
+export function getCatalogGroups(): Array<{
+  id: PageGroupId
+  label: string
+  icon: string
+  pages: PageCatalogEntry[]
+}> {
+  return PAGE_GROUPS.map(group => ({
+    ...group,
+    pages: PAGE_CATALOG.filter(entry => entry.group === group.id)
+  })).filter(group => group.pages.length > 0)
+}
+
+/**
+ * Проверить, является ли страница критичной
+ */
+export function isCriticalPage(slug: string): boolean {
+  return (CRITICAL_PAGES as readonly string[]).includes(slug)
+}
+
+// ============================================
+// 🛠️ ХЕЛПЕРЫ
+// ============================================
+
+/** Проверить, что строка является валидным slug'ом страницы (type guard) */
 export function isValidPageSlug(value: string): value is PageSlug {
   return PageSlugSchema.safeParse(value).success
 }
 
-/**
- * Проверить, что строка является валидным действием
- */
+/** Проверить, что строка является валидным действием */
 export function isValidPageAction(value: string): value is PageAction {
   return PageActionSchema.safeParse(value).success
 }
 
-/**
- * Безопасно распарсить slug (вернёт null если невалидно)
- * Удобно для API endpoints
- *
- * @example
- * const slug = parsePageSlug(req.body.slug)
- * if (!slug) throw createError({ statusCode: 400 })
- */
+/** Безопасно распарсить slug (вернёт null если невалидно) */
 export function parsePageSlug(value: unknown): PageSlug | null {
   const result = PageSlugSchema.safeParse(value)
   return result.success ? result.data : null
 }
 
-/**
- * Безопасно распарсить действие
- */
+/** Безопасно распарсить действие */
 export function parsePageAction(value: unknown): PageAction | null {
   const result = PageActionSchema.safeParse(value)
   return result.success ? result.data : null
@@ -224,11 +354,6 @@ export function parsePageAction(value: unknown): PageAction | null {
 
 /**
  * Получить список действий, которые в принципе поддерживаются страницей
- * (используется в админке, чтобы не показывать чекбоксы для неподдерживаемых действий)
- *
- * @example
- * getSupportedActions('dashboard') // ['view']
- * getSupportedActions('works')     // ['view', 'create', 'edit', 'delete', 'special']
  */
 export function getSupportedActions(pageSlug: PageSlug): PageAction[] {
   return PAGE_SUPPORTED_ACTIONS[pageSlug] ?? ['view']

@@ -3,118 +3,136 @@
  * API клиент для системы прав доступа
  * Использует useApi() для автоматической передачи JWT и обработки ошибок
  *
- * Новая система прав (без canView):
- * - canCreate, canEdit, canDelete, canSpecial
- * - Видимость определяется наличием любого действия
- * - Раздел виден в меню, если есть хотя бы одно право
+ * Экран «Матрица доступа» работает через пакетные эндпоинты:
+ * - GET  /api/permissions/matrix              — обзор (роли + пользователи)
+ * - GET  /api/permissions/matrix/users/[id]   — детальная матрица пользователя
+ * - PUT  /api/permissions/matrix              — пакетное сохранение изменений
+ *
+ * Также используются:
+ * - POST /api/permissions/roles/[role]/reset — сброс прав роли к дефолту
+ * - POST /api/permissions/roles/copy         — копирование прав между ролями
  */
 import type { PagePermissions } from 'shared/types/permissions'
+import type { NullablePagePermissions } from 'shared/utils/permissions'
 import { useApi } from './useApi'
 
 // ============================================
 // ТИПЫ ОТВЕТА API
 // ============================================
 
-export interface SystemPage {
-  slug: string
-  name: string
-  description: string | null
-  icon: string | null
-  order: number
-  hasCreate: boolean
-  hasEdit: boolean
-  hasDelete: boolean
-  hasSpecial: boolean
-  parentId: number | null
-  isActive: boolean
-  createdAt?: string
-  updatedAt?: string
-}
-
-export interface RoleWithPermissions {
+export interface MatrixRole {
   role: string
   label: string
   color: string
   level: number
   userCount: number
   permissions: Record<string, PagePermissions>
+  version: string
 }
 
-export interface UserWithPermissions {
+export interface MatrixUserSummary {
   id: number
   name: string
   login: string
   role: string
   roleLabel: string
   roleColor: string
-  contractorType: string | null
-  contractorId: number | null
-  createdAt: string
-  basePermissions: Record<string, PagePermissions>
-  overrides: UserOverride[]
-  effectivePermissions: Record<string, PagePermissions>
+  overridesCount: number
 }
 
-export interface UserOverride {
-  id: number
-  pageSlug: string
-  canView: boolean | null
-  canCreate: boolean | null
-  canEdit: boolean | null
-  canDelete: boolean | null
-  canSpecial: boolean | null
+export interface PermissionMatrixOverview {
+  roles: MatrixRole[]
+  users: MatrixUserSummary[]
+  updatedAt: string
+}
+
+export interface OverrideMeta {
   reason: string | null
   expiresAt: string | null
-  createdAt: string
-  createdBy: number | null
 }
 
-export interface PaginationResponse {
-  page: number
-  limit: number
-  total: number
-  totalPages: number
-}
-
-// ============================================
-// API ФУНКЦИИ (используют useApi)
-// ============================================
-
-/**
- * Получить список всех страниц системы
- */
-export async function fetchPermissionsPages(): Promise<SystemPage[]> {
-  const api = useApi()
-  const response = await api.get<{ pages: SystemPage[] }>('/api/permissions/pages')
-  return response.pages || []
-}
-
-/**
- * Получить список всех ролей с правами и количеством пользователей
- */
-export async function fetchPermissionsRoles(): Promise<RoleWithPermissions[]> {
-  const api = useApi()
-  const response = await api.get<{ roles: RoleWithPermissions[] }>('/api/permissions/roles')
-  return response.roles || []
-}
-
-/**
- * Обновить права роли
- */
-export async function updateRolePermissions(
-  role: string,
-  permissions: Record<string, PagePermissions>,
-  description?: string
-): Promise<{
+export interface MatrixUserDetail {
+  userId: number
+  userName: string
+  login: string
   role: string
-  updatedCount: number
+  roleLabel: string
+  roleColor: string
+  basePermissions: Record<string, PagePermissions>
+  overrides: Record<string, NullablePagePermissions>
+  overrideMeta: Record<string, OverrideMeta>
+  effectivePermissions: Record<string, PagePermissions>
+  version: string
+}
+
+export interface MatrixRoleChange {
+  pageSlug: string
+  permissions: PagePermissions
+}
+
+export interface MatrixUserOverrideChange {
+  pageSlug: string
+  override: (NullablePagePermissions & {
+    reason?: string | null
+    expiresAt?: string | null
+  }) | null
+}
+
+export interface PermissionMatrixSavePayload {
+  target: { type: 'role'; role: string } | { type: 'user'; userId: number }
+  baseVersion?: string | null
+  changes: Array<MatrixRoleChange | MatrixUserOverrideChange>
+}
+
+export interface PermissionMatrixSaveResult {
+  target: { type: 'role'; role: string } | { type: 'user'; userId: number }
+  version: string
+  changedPages: string[]
+  inserted: number
+  updated: number
+  deleted: number
   invalidatedUsers: number
   disconnectedUsers: number
-  permissions: Record<string, PagePermissions>
-}> {
-  const api = useApi()
-  return await api.put(`/api/permissions/roles/${role}`, { permissions, description })
+  criticalPages: string[]
+  message: string
 }
+
+// ============================================
+// ПАКЕТНЫЕ ФУНКЦИИ МАТРИЦЫ
+// ============================================
+
+/**
+ * Обзор матрицы доступа: роли с правами + список пользователей
+ */
+export async function fetchPermissionMatrix(): Promise<PermissionMatrixOverview> {
+  const api = useApi()
+  return await api.get<PermissionMatrixOverview>('/api/permissions/matrix')
+}
+
+/**
+ * Детальная матрица пользователя (база роли + override'ы + эффективные права)
+ */
+export async function fetchPermissionMatrixUser(userId: number): Promise<MatrixUserDetail> {
+  const api = useApi()
+  return await api.get<MatrixUserDetail>(`/api/permissions/matrix/users/${userId}`)
+}
+
+/**
+ * Пакетное сохранение изменений матрицы (роль или пользователь)
+ */
+export async function savePermissionMatrix(
+  payload: PermissionMatrixSavePayload
+): Promise<PermissionMatrixSaveResult> {
+  const api = useApi()
+  return await api.put<PermissionMatrixSaveResult>(
+    '/api/permissions/matrix',
+    payload as unknown as Record<string, any>
+  )
+}
+
+// ============================================
+// ОПЕРАЦИИ НАД РОЛЯМИ
+// ============================================
 
 /**
  * Сбросить права роли к дефолтным значениям
@@ -148,188 +166,4 @@ export async function copyRolePermissions(from: string, to: string): Promise<{
 }> {
   const api = useApi()
   return await api.post('/api/permissions/roles/copy', { from, to })
-}
-
-/**
- * Получить список пользователей с правами
- */
-export async function fetchPermissionsUsers(params: {
-  role?: string
-  search?: string
-  page?: number
-  limit?: number
-  withOverrides?: boolean
-} = {}): Promise<{
-  users: UserWithPermissions[]
-  pagination: PaginationResponse
-}> {
-  const api = useApi()
-
-  const query = new URLSearchParams()
-  if (params.role) query.append('role', params.role)
-  if (params.search) query.append('search', params.search)
-  if (params.page) query.append('page', String(params.page))
-  if (params.limit) query.append('limit', String(params.limit))
-  if (params.withOverrides) query.append('withOverrides', 'true')
-
-  const queryString = query.toString()
-  const url = `/api/permissions/users${queryString ? `?${queryString}` : ''}`
-
-  return await api.get(url)
-}
-
-/**
- * Получить переопределения конкретного пользователя
- */
-export async function fetchUserOverrides(userId: number): Promise<{
-  userId: number
-  userName: string
-  login: string
-  role: string
-  roleLabel: string
-  roleColor: string
-  contractorType: string | null
-  contractorId: number | null
-  createdAt: string
-  basePermissions: Record<string, PagePermissions>
-  overrides: UserOverride[]
-  effectivePermissions: Record<string, PagePermissions>
-}> {
-  const api = useApi()
-  return await api.get(`/api/permissions/users/${userId}/overrides`)
-}
-
-/**
- * Применить переопределения прав для пользователя
- */
-export async function applyUserOverrides(
-  userId: number,
-  overrides: Array<{
-    pageSlug: string
-    canView?: boolean
-    canCreate?: boolean
-    canEdit?: boolean
-    canDelete?: boolean
-    canSpecial?: boolean
-    reason?: string
-    expiresAt?: string
-  }>
-): Promise<{
-  userId: number
-  userName: string
-  roleLabel: string
-  created: number
-  updated: number
-  applied: number
-  disconnected: boolean
-  changedPages: string[]
-}> {
-  const api = useApi()
-  return await api.post(`/api/permissions/users/${userId}/overrides`, { overrides })
-}
-
-/**
- * Удалить все переопределения пользователя
- */
-export async function clearUserOverrides(userId: number): Promise<{
-  userId: number
-  userName: string
-  roleLabel: string
-  deletedCount: number
-  disconnected: boolean
-  criticalPages: string[]
-  message: string
-}> {
-  const api = useApi()
-  return await api.delete(`/api/permissions/users/${userId}/overrides`)
-}
-
-/**
- * Удалить переопределение для конкретной страницы
- */
-export async function removeUserOverride(userId: number, pageSlug: string): Promise<{
-  userId: number
-  userName: string
-  roleLabel: string
-  pageSlug: string
-  deleted: boolean
-  disconnected: boolean
-  wasCritical: boolean
-  message: string
-}> {
-  const api = useApi()
-  return await api.delete(`/api/permissions/users/${userId}/overrides/${pageSlug}`)
-}
-
-/**
- * Инициализировать систему прав (заполнить таблицы из seed)
- */
-export async function initPermissionsSystem(): Promise<{
-  pages: { created: number; skipped: number }
-  roles: { created: number; skipped: number }
-}> {
-  const api = useApi()
-  return await api.post('/api/permissions/init')
-}
-
-// ============================================
-// УПРАВЛЕНИЕ СТРАНИЦАМИ (только для админов)
-// ============================================
-
-/**
- * Создать новую страницу
- */
-export async function createPermissionsPage(data: {
-  slug: string
-  name: string
-  description?: string
-  icon?: string
-  order?: number
-  hasCreate?: boolean
-  hasEdit?: boolean
-  hasDelete?: boolean
-  hasSpecial?: boolean
-}): Promise<{ page: SystemPage }> {
-  const api = useApi()
-  return await api.post('/api/permissions/pages', data)
-}
-
-/**
- * Обновить страницу
- */
-export async function updatePermissionsPage(
-  slug: string,
-  data: {
-    name?: string
-    description?: string | null
-    icon?: string | null
-    order?: number
-    hasCreate?: boolean
-    hasEdit?: boolean
-    hasDelete?: boolean
-    hasSpecial?: boolean
-    isActive?: boolean
-  }
-): Promise<{ page: SystemPage }> {
-  const api = useApi()
-  return await api.put(`/api/permissions/pages/${slug}`, data)
-}
-
-/**
- * Удалить страницу
- * @param hard — если true, полное удаление с CASCADE (опасно!)
- */
-export async function deletePermissionsPage(
-  slug: string,
-  hard: boolean = false
-): Promise<{
-  slug: string
-  mode: 'soft' | 'hard'
-  affectedRoles: number
-  affectedUsers: number
-  invalidatedCacheFor: number
-  message: string
-}> {
-  const api = useApi()
-  return await api.delete(`/api/permissions/pages/${slug}?hard=${hard}`)
 }

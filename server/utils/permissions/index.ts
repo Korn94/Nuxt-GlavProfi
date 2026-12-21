@@ -3,21 +3,18 @@
  * Основные функции системы прав доступа (серверная логика)
  *
  * Архитектура:
- * - Чтение прав из БД (permissions_role_access + permissions_user_overrides)
- * - Поддержка переопределений для конкретных пользователей с expiresAt
- * - Кэширование в памяти (5 мин TTL) — инвалидируется при изменениях
- * - Упрощённая система действий: view, create, edit, delete, special
+ * - Каталог разделов — shared/constants/permissions (PAGE_CATALOG) — источник истины
+ * - Резолв прав — общий shared/utils/permissions (одна логика с клиентом)
+ * - Права ролей: permissions_role_access
+ * - Переопределения пользователей: permissions_user_overrides (null = наследовать)
+ * - Кэш в памяти (5 мин TTL, но не дольше ближайшего expiresAt)
  *
- * Модель прав:
- * - canView — доступ на чтение (Read-Only Access)
- * - canCreate, canEdit, canDelete, canSpecial — CRUD операции
- *
- * Видимость страниц:
- * - Раздел виден в меню, если есть хотя бы одно право
- *   (canView || canCreate || canEdit || canDelete || canSpecial)
+ * Правило view:
+ * - Любое действие (create/edit/delete/special) автоматически включает просмотр
+ * - Раздел видим, если есть хотя бы одно право
  *
  * Импорт:
- *   import { hasUserPermission, getAllUserPermissions } from '~/server/utils/permissions'
+ *   import { hasUserPermission, getAllUserPermissions, ensureCatalogPages } from '~/server/utils/permissions'
  */
 import { db } from '../../db'
 import {
@@ -27,16 +24,20 @@ import {
   users
 } from '../../db/schema'
 import { eq, and, or, isNull, gt, sql } from 'drizzle-orm'
+import { ROLE_LEVELS, hasRequiredRoleLevel, type Role } from 'shared/constants/roles'
 import {
-  ROLE_LEVELS,
-  hasRequiredRoleLevel,
-  type Role
-} from 'shared/constants/roles'
-import {
-  PAGE_SUPPORTED_ACTIONS,
-  type PageSlug,
+  PAGE_CATALOG,
+  PERMISSION_FLAG_BY_ACTION,
+  isValidPageSlug,
   type PageAction
 } from 'shared/constants/permissions'
+import {
+  emptyPagePermissions,
+  hasAnyPermission,
+  parseMskDateTimeToMs,
+  resolvePagePermissions,
+  type PagePermissionsOverride
+} from 'shared/utils/permissions'
 import type {
   PagePermissions,
   UserPermissionsResponse
@@ -48,11 +49,7 @@ import type {
 
 export type DbUser = typeof users.$inferSelect
 
-/**
- * Внутренний тип для хранения прав из БД
- * Все 5 флагов используются в логике видимости
- */
-interface DbPagePermissions {
+interface DbPagePermissionsRow {
   canView: boolean
   canCreate: boolean
   canEdit: boolean
@@ -61,371 +58,264 @@ interface DbPagePermissions {
 }
 
 // ============================================
-// КЭШИРОВАНИЕ (in-memory, 5 минут TTL)
+// КЭШИРОВАНИЕ (in-memory, до 5 минут)
 // ============================================
 
 interface CachedPermissions {
   permissions: UserPermissionsResponse
   timestamp: number
+  /** Ближайший срок истечения override (ms) — TTL не должен его пережить */
+  expiresAtMs: number | null
 }
 
 const permissionsCache = new Map<number, CachedPermissions>()
-const CACHE_TTL = 5 * 60 * 1000 // 5 минут
+const CACHE_TTL = 5 * 60 * 1000
 
-// ============================================
-// ХЕЛПЕРЫ
-// ============================================
-
-/**
- * Проверить, есть ли у страницы хотя бы одно CRUD-действие (кроме view)
- * Такие страницы требуют наличия действий для видимости
- */
-function hasCrudActions(pageSlug: string): boolean {
-  const supportedActions = PAGE_SUPPORTED_ACTIONS[pageSlug as PageSlug]
-  if (!supportedActions) return false
-  return supportedActions.some(action => action !== 'view')
-}
-
-/**
- * Определить видимость страницы на основе прав
- *
- * Новая логика (с canView):
- * isVisible = canView || canCreate || canEdit || canDelete || canSpecial
- *
- * Это позволяет:
- * - Давать read-only доступ к CRUD-страницам (canView=true, все CRUD=false)
- * - View-only страницы (dashboard, online, test) видимы по canView
- */
-function isPageVisible(
-  _pageSlug: string,
-  perms: DbPagePermissions,
-  _pageCapabilities: { hasCreate: boolean; hasEdit: boolean; hasDelete: boolean; hasSpecial: boolean }
-): boolean {
-  return (
-    perms.canView ||
-    perms.canCreate ||
-    perms.canEdit ||
-    perms.canDelete ||
-    perms.canSpecial
-  )
+function rowToPermissions(row: DbPagePermissionsRow): PagePermissions {
+  return {
+    canView: row.canView,
+    canCreate: row.canCreate,
+    canEdit: row.canEdit,
+    canDelete: row.canDelete,
+    canSpecial: row.canSpecial
+  }
 }
 
 // ============================================
-// ПОЛУЧЕНИЕ ВСЕХ ПРАВ (оптимизированная версия)
+// СИНХРОНИЗАЦИЯ СПРАВОЧНИКА РАЗДЕЛОВ
+// ============================================
+
+let catalogSyncPromise: Promise<void> | null = null
+let lastCatalogSyncAt = 0
+const CATALOG_SYNC_INTERVAL = 60 * 1000
+
+/**
+ * Синхронизировать таблицу permissions_pages с каталогом разделов:
+ * - добавить отсутствующие slug'и
+ * - обновить name/description/icon/order/hasCreate..hasSpecial/isActive по каталогу
+ *
+ * Нужна, чтобы FK (page_slug → permissions_pages.slug) при записи прав
+ * всегда ссылался на существующую строку.
+ */
+export async function ensureCatalogPages(force = false): Promise<void> {
+  const now = Date.now()
+  if (!force && now - lastCatalogSyncAt < CATALOG_SYNC_INTERVAL) return
+  if (catalogSyncPromise) return catalogSyncPromise
+
+  catalogSyncPromise = (async () => {
+    const existing = await db
+      .select({
+        id: permissionsPages.id,
+        slug: permissionsPages.slug,
+        name: permissionsPages.name,
+        description: permissionsPages.description,
+        icon: permissionsPages.icon,
+        order: permissionsPages.order,
+        hasCreate: permissionsPages.hasCreate,
+        hasEdit: permissionsPages.hasEdit,
+        hasDelete: permissionsPages.hasDelete,
+        hasSpecial: permissionsPages.hasSpecial,
+        isActive: permissionsPages.isActive
+      })
+      .from(permissionsPages)
+
+    const existingMap = new Map(existing.map(row => [row.slug, row]))
+    const toInsert: Array<typeof permissionsPages.$inferInsert> = []
+
+    for (const entry of PAGE_CATALOG) {
+      const desired = {
+        name: entry.label,
+        description: entry.description,
+        icon: entry.icon,
+        order: entry.order,
+        hasCreate: entry.actions.includes('create'),
+        hasEdit: entry.actions.includes('edit'),
+        hasDelete: entry.actions.includes('delete'),
+        hasSpecial: entry.actions.includes('special'),
+        isActive: true
+      }
+
+      const current = existingMap.get(entry.slug)
+      if (!current) {
+        toInsert.push({ slug: entry.slug, ...desired, parentId: null })
+        continue
+      }
+
+      const changed =
+        current.name !== desired.name ||
+        (current.description ?? null) !== desired.description ||
+        (current.icon ?? null) !== desired.icon ||
+        current.order !== desired.order ||
+        current.hasCreate !== desired.hasCreate ||
+        current.hasEdit !== desired.hasEdit ||
+        current.hasDelete !== desired.hasDelete ||
+        current.hasSpecial !== desired.hasSpecial ||
+        current.isActive !== true
+
+      if (changed) {
+        await db.update(permissionsPages).set(desired).where(eq(permissionsPages.id, current.id))
+      }
+    }
+
+    if (toInsert.length > 0) {
+      await db.insert(permissionsPages).values(toInsert)
+    }
+  })()
+
+  try {
+    await catalogSyncPromise
+    lastCatalogSyncAt = Date.now()
+  } catch (error) {
+    console.error('[Permissions] ❌ Ошибка синхронизации каталога разделов:', error)
+    throw error
+  } finally {
+    catalogSyncPromise = null
+  }
+}
+// ============================================
+// ПОЛУЧЕНИЕ ВСЕХ ПРАВ ПОЛЬЗОВАТЕЛЯ
 // ============================================
 
 /**
- * Получить все права пользователя для всех активных страниц
+ * Получить все права пользователя для всех разделов каталога
  *
- * Выполняет только 3 запроса к БД вместо N+1:
- * 1. Все активные страницы
- * 2. Все права роли для всех страниц
- * 3. Все активные переопределения пользователя
+ * 2 запроса к БД:
+ * 1. Права роли пользователя
+ * 2. Активные (не истёкшие) переопределения пользователя
  *
- * Затем собирает результат в памяти.
- * Результат кэшируется на 5 минут.
- *
- * ⚠️ Возвращает ТОЛЬКО видимые страницы
+ * Результат кэшируется (TTL = min(5 мин, ближайший expiresAt)).
+ * ⚠️ Возвращает ТОЛЬКО видимые разделы (есть хотя бы одно право)
  */
 export async function getAllUserPermissions(user: DbUser): Promise<UserPermissionsResponse> {
   const now = Date.now()
   const cached = permissionsCache.get(user.id)
 
-  // Возвращаем из кэша, если не истёк
-  if (cached && now - cached.timestamp < CACHE_TTL) {
+  if (
+    cached &&
+    now - cached.timestamp < CACHE_TTL &&
+    (cached.expiresAtMs === null || now < cached.expiresAtMs)
+  ) {
     return cached.permissions
   }
 
-  // 1. Все активные страницы (один запрос)
-  const activePages = await db
-    .select({
-      slug: permissionsPages.slug,
-      hasCreate: permissionsPages.hasCreate,
-      hasEdit: permissionsPages.hasEdit,
-      hasDelete: permissionsPages.hasDelete,
-      hasSpecial: permissionsPages.hasSpecial,
-    })
-    .from(permissionsPages)
-    .where(eq(permissionsPages.isActive, true))
-    .orderBy(permissionsPages.order)
-
-  // 2. Все права роли для всех страниц (один запрос)
-  const roleAccessRows = await db
-    .select({
-      pageSlug: permissionsRoleAccess.pageSlug,
-      canView: permissionsRoleAccess.canView,
-      canCreate: permissionsRoleAccess.canCreate,
-      canEdit: permissionsRoleAccess.canEdit,
-      canDelete: permissionsRoleAccess.canDelete,
-      canSpecial: permissionsRoleAccess.canSpecial,
-    })
-    .from(permissionsRoleAccess)
-    .where(
-      and(
-        eq(permissionsRoleAccess.role, user.role as Role),
-        eq(permissionsRoleAccess.isActive, true)
+  const [roleAccessRows, overrideRows] = await Promise.all([
+    db
+      .select({
+        pageSlug: permissionsRoleAccess.pageSlug,
+        canView: permissionsRoleAccess.canView,
+        canCreate: permissionsRoleAccess.canCreate,
+        canEdit: permissionsRoleAccess.canEdit,
+        canDelete: permissionsRoleAccess.canDelete,
+        canSpecial: permissionsRoleAccess.canSpecial
+      })
+      .from(permissionsRoleAccess)
+      .where(
+        and(
+          eq(permissionsRoleAccess.role, user.role as Role),
+          eq(permissionsRoleAccess.isActive, true)
+        )
+      ),
+    db
+      .select({
+        pageSlug: permissionsUserOverrides.pageSlug,
+        canView: permissionsUserOverrides.canView,
+        canCreate: permissionsUserOverrides.canCreate,
+        canEdit: permissionsUserOverrides.canEdit,
+        canDelete: permissionsUserOverrides.canDelete,
+        canSpecial: permissionsUserOverrides.canSpecial,
+        expiresAt: permissionsUserOverrides.expiresAt
+      })
+      .from(permissionsUserOverrides)
+      .where(
+        and(
+          eq(permissionsUserOverrides.userId, user.id),
+          eq(permissionsUserOverrides.isActive, true),
+          or(
+            isNull(permissionsUserOverrides.expiresAt),
+            gt(permissionsUserOverrides.expiresAt, sql`NOW()`)
+          )
+        )
       )
-    )
+  ])
 
-  // Индексируем права роли по pageSlug
-  const rolePermissionsMap = new Map<string, DbPagePermissions>()
+  const roleMap = new Map<string, PagePermissions>()
   for (const row of roleAccessRows) {
-    rolePermissionsMap.set(row.pageSlug, {
+    roleMap.set(row.pageSlug, rowToPermissions(row))
+  }
+
+  const overrideMap = new Map<string, PagePermissionsOverride>()
+  let earliestExpiresAtMs: number | null = null
+
+  for (const row of overrideRows) {
+    overrideMap.set(row.pageSlug, {
       canView: row.canView,
       canCreate: row.canCreate,
       canEdit: row.canEdit,
       canDelete: row.canDelete,
-      canSpecial: row.canSpecial,
+      canSpecial: row.canSpecial
     })
+
+    const expiresMs = parseMskDateTimeToMs(row.expiresAt)
+    if (expiresMs !== null && (earliestExpiresAtMs === null || expiresMs < earliestExpiresAtMs)) {
+      earliestExpiresAtMs = expiresMs
+    }
   }
 
-  // 3. Все активные переопределения пользователя (один запрос)
-  const overrideRows = await db
-    .select({
-      pageSlug: permissionsUserOverrides.pageSlug,
-      canView: permissionsUserOverrides.canView,
-      canCreate: permissionsUserOverrides.canCreate,
-      canEdit: permissionsUserOverrides.canEdit,
-      canDelete: permissionsUserOverrides.canDelete,
-      canSpecial: permissionsUserOverrides.canSpecial,
-    })
-    .from(permissionsUserOverrides)
-    .where(
-      and(
-        eq(permissionsUserOverrides.userId, user.id),
-        eq(permissionsUserOverrides.isActive, true),
-        or(
-          isNull(permissionsUserOverrides.expiresAt),
-          gt(permissionsUserOverrides.expiresAt, sql`NOW()`)
-        )
-      )
-    )
-
-  // Индексируем переопределения по pageSlug
-  const overridesMap = new Map<string, Partial<DbPagePermissions>>()
-  for (const row of overrideRows) {
-    overridesMap.set(row.pageSlug, {
-      canView: row.canView ?? undefined,
-      canCreate: row.canCreate ?? undefined,
-      canEdit: row.canEdit ?? undefined,
-      canDelete: row.canDelete ?? undefined,
-      canSpecial: row.canSpecial ?? undefined,
-    })
-  }
-
-  // 4. Собираем финальные права для каждой страницы
   const pages: Record<string, PagePermissions> = {}
-
-  for (const page of activePages) {
-    // Базовые права роли (или всё false если не настроено)
-    const rolePerms: DbPagePermissions = rolePermissionsMap.get(page.slug) || {
-      canView: false,
-      canCreate: false,
-      canEdit: false,
-      canDelete: false,
-      canSpecial: false,
-    }
-
-    // Переопределения пользователя (если есть)
-    const override = overridesMap.get(page.slug)
-
-    // Применяем переопределения (null/undefined = использовать права роли)
-    const effectivePerms: DbPagePermissions = {
-      canView: override?.canView ?? rolePerms.canView,
-      canCreate: override?.canCreate ?? rolePerms.canCreate,
-      canEdit: override?.canEdit ?? rolePerms.canEdit,
-      canDelete: override?.canDelete ?? rolePerms.canDelete,
-      canSpecial: override?.canSpecial ?? rolePerms.canSpecial,
-    }
-
-    // Проверяем видимость страницы
-    const pageCapabilities = {
-      hasCreate: page.hasCreate,
-      hasEdit: page.hasEdit,
-      hasDelete: page.hasDelete,
-      hasSpecial: page.hasSpecial,
-    }
-
-    const visible = isPageVisible(page.slug, effectivePerms, pageCapabilities)
-
-    // Включаем страницу в результат только если она видима
-    if (visible) {
-      pages[page.slug] = {
-        canView: effectivePerms.canView,
-        canCreate: page.hasCreate && effectivePerms.canCreate,
-        canEdit: page.hasEdit && effectivePerms.canEdit,
-        canDelete: page.hasDelete && effectivePerms.canDelete,
-        canSpecial: page.hasSpecial && effectivePerms.canSpecial,
-      }
+  for (const entry of PAGE_CATALOG) {
+    const effective = resolvePagePermissions(
+      entry.slug,
+      roleMap.get(entry.slug) ?? null,
+      overrideMap.get(entry.slug) ?? null
+    )
+    if (hasAnyPermission(effective)) {
+      pages[entry.slug] = effective
     }
   }
-
-  const level = ROLE_LEVELS[user.role as Role] ?? 0
 
   const result: UserPermissionsResponse = {
     role: user.role,
-    level,
-    pages,
+    level: ROLE_LEVELS[user.role as Role] ?? 0,
+    pages
   }
 
-  // Сохраняем в кэш
-  permissionsCache.set(user.id, { permissions: result, timestamp: now })
+  permissionsCache.set(user.id, {
+    permissions: result,
+    timestamp: now,
+    expiresAtMs: earliestExpiresAtMs
+  })
   return result
 }
 
 // ============================================
-// ПОЛУЧЕНИЕ ПРАВ ДЛЯ ОДНОЙ СТРАНИЦЫ
+// ПРАВА НА ОДНУ СТРАНИЦУ
 // ============================================
 
 /**
- * Получить права пользователя для конкретной страницы
+ * Получить эффективные права пользователя для конкретной страницы
  *
  * Приоритет:
- * 1. user_permission_overrides (если есть и не истёк)
- * 2. role_access (базовые права роли из БД)
- * 3. Всё false (если нет записей)
- *
- * ⚠️ Для получения всех прав используйте getAllUserPermissions (оптимизирован)
+ * 1. permissions_user_overrides (если есть и не истёк, null = наследовать)
+ * 2. permissions_role_access (базовые права роли)
+ * 3. Всё false
  */
 export async function getUserPagePermissions(
   user: DbUser,
   pageSlug: string
 ): Promise<PagePermissions> {
-  // 1. Получаем страницу (чтобы узнать поддерживаемые действия)
-  const [page] = await db
-    .select({
-      hasCreate: permissionsPages.hasCreate,
-      hasEdit: permissionsPages.hasEdit,
-      hasDelete: permissionsPages.hasDelete,
-      hasSpecial: permissionsPages.hasSpecial,
-    })
-    .from(permissionsPages)
-    .where(
-      and(
-        eq(permissionsPages.slug, pageSlug),
-        eq(permissionsPages.isActive, true)
-      )
-    )
-    .limit(1)
-
-  // Страница не найдена или неактивна — всё запрещено
-  if (!page) {
-    return {
-      canView: false,
-      canCreate: false,
-      canEdit: false,
-      canDelete: false,
-      canSpecial: false
-    }
+  if (!isValidPageSlug(pageSlug)) {
+    return emptyPagePermissions()
   }
 
-  // 2. Базовые права роли
-  const [roleAccess] = await db
-    .select()
-    .from(permissionsRoleAccess)
-    .where(
-      and(
-        eq(permissionsRoleAccess.role, user.role as Role),
-        eq(permissionsRoleAccess.pageSlug, pageSlug),
-        eq(permissionsRoleAccess.isActive, true)
-      )
-    )
-    .limit(1)
-
-  const basePerms: DbPagePermissions = roleAccess ? {
-    canView: roleAccess.canView,
-    canCreate: roleAccess.canCreate,
-    canEdit: roleAccess.canEdit,
-    canDelete: roleAccess.canDelete,
-    canSpecial: roleAccess.canSpecial,
-  } : {
-    canView: false,
-    canCreate: false,
-    canEdit: false,
-    canDelete: false,
-    canSpecial: false
-  }
-
-  // 3. Переопределения пользователя
-  const [override] = await db
-    .select()
-    .from(permissionsUserOverrides)
-    .where(
-      and(
-        eq(permissionsUserOverrides.userId, user.id),
-        eq(permissionsUserOverrides.pageSlug, pageSlug),
-        eq(permissionsUserOverrides.isActive, true),
-        or(
-          isNull(permissionsUserOverrides.expiresAt),
-          gt(permissionsUserOverrides.expiresAt, sql`NOW()`)
-        )
-      )
-    )
-    .limit(1)
-
-  // 4. Применяем переопределения (null = использовать права роли)
-  const effectivePerms: DbPagePermissions = {
-    canView: override?.canView ?? basePerms.canView,
-    canCreate: override?.canCreate ?? basePerms.canCreate,
-    canEdit: override?.canEdit ?? basePerms.canEdit,
-    canDelete: override?.canDelete ?? basePerms.canDelete,
-    canSpecial: override?.canSpecial ?? basePerms.canSpecial
-  }
-
-  // 5. Проверяем видимость
-  const pageCapabilities = {
-    hasCreate: page.hasCreate,
-    hasEdit: page.hasEdit,
-    hasDelete: page.hasDelete,
-    hasSpecial: page.hasSpecial,
-  }
-
-  const visible = isPageVisible(pageSlug, effectivePerms, pageCapabilities)
-
-  if (!visible) {
-    return {
-      canView: false,
-      canCreate: false,
-      canEdit: false,
-      canDelete: false,
-      canSpecial: false
-    }
-  }
-
-  // 6. Фильтруем: действие доступно только если страница его поддерживает
-  return {
-    canView: effectivePerms.canView,
-    canCreate: page.hasCreate && effectivePerms.canCreate,
-    canEdit: page.hasEdit && effectivePerms.canEdit,
-    canDelete: page.hasDelete && effectivePerms.canDelete,
-    canSpecial: page.hasSpecial && effectivePerms.canSpecial,
-  }
-}
-
-// ============================================
-// ПРОВЕРКА ПРАВ (ЕДИНСТВЕННАЯ ФУНКЦИЯ)
-// ============================================
-
-/**
- * Проверить, имеет ли пользователь право на действие
- *
- * Логика:
- * - view — чтение данных требует явного права canView (Read-Only access);
- *   canSpecial/CRUD-флаги НЕ дают автоматического чтения страницы
- * - create/edit/delete/special — требуют соответствующий флаг
- *   (special — спец-операция и НЕ подразумевает просмотр данных страницы)
- *
- * Используется в middleware для проверки прав на endpoint.
- */
-export async function hasUserPermission(
-  user: DbUser,
-  pageSlug: string,
-  action: PageAction
-): Promise<boolean> {
-  // Для view-only страниц — простая проверка canView в БД
-  if (!hasCrudActions(pageSlug)) {
-    const [roleAccess] = await db
-      .select({ canView: permissionsRoleAccess.canView })
+  const [[roleAccess], [override]] = await Promise.all([
+    db
+      .select({
+        canView: permissionsRoleAccess.canView,
+        canCreate: permissionsRoleAccess.canCreate,
+        canEdit: permissionsRoleAccess.canEdit,
+        canDelete: permissionsRoleAccess.canDelete,
+        canSpecial: permissionsRoleAccess.canSpecial
+      })
       .from(permissionsRoleAccess)
       .where(
         and(
@@ -434,11 +324,15 @@ export async function hasUserPermission(
           eq(permissionsRoleAccess.isActive, true)
         )
       )
-      .limit(1)
-
-    // Проверяем override
-    const [override] = await db
-      .select({ canView: permissionsUserOverrides.canView })
+      .limit(1),
+    db
+      .select({
+        canView: permissionsUserOverrides.canView,
+        canCreate: permissionsUserOverrides.canCreate,
+        canEdit: permissionsUserOverrides.canEdit,
+        canDelete: permissionsUserOverrides.canDelete,
+        canSpecial: permissionsUserOverrides.canSpecial
+      })
       .from(permissionsUserOverrides)
       .where(
         and(
@@ -452,28 +346,38 @@ export async function hasUserPermission(
         )
       )
       .limit(1)
+  ])
 
-    const effectiveCanView = override?.canView ?? roleAccess?.canView ?? false
-    return effectiveCanView
-  }
+  const effective = resolvePagePermissions(
+    pageSlug,
+    roleAccess ? rowToPermissions(roleAccess) : null,
+    override ? { canView: override.canView, canCreate: override.canCreate, canEdit: override.canEdit, canDelete: override.canDelete, canSpecial: override.canSpecial } : null
+  )
 
-  // Для CRUD страниц — используем getUserPagePermissions
+  return hasAnyPermission(effective) ? effective : emptyPagePermissions()
+}
+
+// ============================================
+// ПРОВЕРКА ПРАВ (ЕДИНСТВЕННАЯ ФУНКЦИЯ)
+// ============================================
+
+/**
+ * Проверить, имеет ли пользователь право на действие
+ *
+ * Единая логика: эффективные права страницы (роль + override) нормализованы
+ * общим резолвером — любое действие включает просмотр.
+ * Используется в middleware для проверки прав на endpoint.
+ */
+export async function hasUserPermission(
+  user: DbUser,
+  pageSlug: string,
+  action: PageAction
+): Promise<boolean> {
+  const flag = PERMISSION_FLAG_BY_ACTION[action]
+  if (!flag) return false
+
   const permissions = await getUserPagePermissions(user, pageSlug)
-
-  if (action === 'view') {
-    // Чтение данных требует явного права canView (Read-Only access).
-    // Спец-операции (special) или CRUD-флаги больше НЕ дают автоматического чтения страницы.
-    return permissions.canView
-  }
-
-  // Для действий нужен соответствующий флаг
-  switch (action) {
-    case 'create': return permissions.canCreate
-    case 'edit': return permissions.canEdit
-    case 'delete': return permissions.canDelete
-    case 'special': return permissions.canSpecial
-    default: return false
-  }
+  return permissions[flag] === true
 }
 
 // ============================================
@@ -481,9 +385,7 @@ export async function hasUserPermission(
 // ============================================
 
 /**
- * Получить список страниц, доступных пользователю для отображения в меню
- *
- * Фильтр: страницы, которые есть в результате getAllUserPermissions
+ * Получить список разделов, доступных пользователю для отображения в меню
  */
 export async function getUserVisiblePages(user: DbUser): Promise<Array<{
   slug: string
@@ -493,36 +395,26 @@ export async function getUserVisiblePages(user: DbUser): Promise<Array<{
 }>> {
   const allPermissions = await getAllUserPermissions(user)
 
-  const pages = await db
-    .select({
-      slug: permissionsPages.slug,
-      name: permissionsPages.name,
-      icon: permissionsPages.icon,
-      order: permissionsPages.order
-    })
-    .from(permissionsPages)
-    .where(eq(permissionsPages.isActive, true))
-    .orderBy(permissionsPages.order)
-
-  // Фильтруем: оставляем только те, что есть в правах (т.е. видимы)
-  return pages.filter(page => page.slug in allPermissions.pages)
+  return PAGE_CATALOG
+    .filter(entry => entry.slug in allPermissions.pages)
+    .map(entry => ({
+      slug: entry.slug,
+      name: entry.label,
+      icon: entry.icon,
+      order: entry.order
+    }))
 }
 
 // ============================================
-// ОТВЕТ API
+// ОТВЕТ API / ИНВАЛИДАЦИЯ КЭША
 // ============================================
 
 /**
  * Получить полный ответ прав пользователя для API
- * Возвращает ТОЛЬКО новую систему: role, level, pages
  */
 export async function getUserPermissionsResponse(user: DbUser): Promise<UserPermissionsResponse> {
   return getAllUserPermissions(user)
 }
-
-// ============================================
-// ИНВАЛИДАЦИЯ КЭША
-// ============================================
 
 /**
  * Инвалидировать кэш прав пользователя (вызывать после изменения прав)
@@ -533,7 +425,6 @@ export function invalidatePermissionsCache(userId: number): void {
 
 /**
  * Инвалидировать кэш прав для ВСЕХ пользователей с определённой ролью
- * Вызывается после обновления прав роли через UI
  */
 export async function invalidatePermissionsCacheByRole(role: Role): Promise<{
   total: number

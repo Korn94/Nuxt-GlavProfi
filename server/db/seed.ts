@@ -209,7 +209,7 @@ if (args.includes('--help') || args.includes('-h')) {
 Альтернативы для production:
   - Сброс прав конкретной роли:  POST /api/permissions/roles/[role]/reset
   - Копирование прав:            POST /api/permissions/roles/copy
-  - Переопределения для юзера:   POST /api/permissions/users/[id]/overrides
+  - Матрица доступа (роли/пользователи): PUT /api/permissions/matrix
 `)
   process.exit(0)
 }
