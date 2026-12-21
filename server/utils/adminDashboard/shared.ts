@@ -1,0 +1,28 @@
+// server/utils/adminDashboard/shared.ts
+/**
+ * Общие хелперы сводки администратора (/api/dashboard/admin).
+ * ⚠️ Лежит в подкаталоге utils — Nitro не делает авто-импорт, импортируем явно.
+ */
+import { and, gte, lte } from 'drizzle-orm'
+
+export const DAY_MS = 86_400_000
+export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+
+export const pad = (n: number) => String(n).padStart(2, '0')
+export const toYmd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+export const num = (v: unknown) => Number(v ?? 0) || 0
+
+/** Начало дня (локальное время сервера) из строки YYYY-MM-DD */
+export function parseDayStart(value: string): Date {
+  const [y, m, d] = value.split('-').map(Number)
+  return new Date(y!, m! - 1, d!, 0, 0, 0, 0)
+}
+
+/** Конец дня (включительно) из строки YYYY-MM-DD */
+export function parseDayEnd(value: string): Date {
+  const [y, m, d] = value.split('-').map(Number)
+  return new Date(y!, m! - 1, d!, 23, 59, 59, 999)
+}
+
+/** Условие «дата в периоде» для произвольной колонки */
+export const inRange = (column: any, from: Date, to: Date) => and(gte(column, from), lte(column, to))

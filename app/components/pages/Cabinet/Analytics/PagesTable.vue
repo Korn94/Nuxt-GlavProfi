@@ -37,10 +37,12 @@
             :class="{ 'row--link': page.hasData }"
             @click="page.hasData && $emit('open', page.path)"
           >
-            <td class="path">
-              <span class="path__text">{{ page.path }}</span>
-              <span v-if="page.lastError && !page.pendingDays" class="tag tag--err" :title="page.lastError">ошибка</span>
-              <span v-if="page.pendingDays" class="tag tag--warn">ждём Яндекс: {{ page.pendingDays }} дн.</span>
+            <td>
+              <div class="path">
+                <span class="path__text">{{ page.path }}</span>
+                <span v-if="page.lastError && !page.pendingDays" class="tag tag--err" :title="page.lastError">ошибка</span>
+                <span v-if="page.pendingDays" class="tag tag--warn">ждём Яндекс: {{ page.pendingDays }} дн.</span>
+              </div>
             </td>
             <td class="num">{{ page.coveredDays }}<span class="muted"> / {{ windowDays }}</span></td>
             <td class="muted">
@@ -222,6 +224,7 @@ function hint(page: AnalyticsPageRow): string {
 
   td {
     color: var(--crm-text-primary);
+    vertical-align: middle;
   }
 
   .num {

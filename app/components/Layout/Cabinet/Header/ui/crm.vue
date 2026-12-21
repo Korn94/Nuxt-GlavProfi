@@ -129,7 +129,7 @@ const menuItems: MenuItem[] = [
   {
     id: 'dashboard',
     title: 'Главная',
-    path: '/cabinet',
+    path: '/cabinet/dashboard',
     icon: 'mdi:home-outline',
     page: 'dashboard'
   },

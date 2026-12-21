@@ -130,6 +130,8 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
   // 📊 ДАШБОРД
   // ═══════════════════════════════════════════════════════════════
   '/api/analytics': { type: 'page', value: 'dashboard', action: 'view' },
+  // Сводка главной страницы администратора (финансы, объекты, контрагенты, задачи)
+  '/api/dashboard': { type: 'role', value: 'admin' },
 
   // ═══════════════════════════════════════════════════════════════
   // 🏗️ ОБЪЕКТЫ (objects)

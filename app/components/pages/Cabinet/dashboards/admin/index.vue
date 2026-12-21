@@ -1,110 +1,100 @@
 <!-- app/components/pages/Cabinet/dashboards/admin/index.vue -->
- <template>
+<template>
   <div class="admin-dashboard">
-    <!-- Заголовок страницы -->
     <PagesCabinetUiLayoutPageTitle title="Главная" icon="mdi:view-dashboard-outline" />
 
-    <!-- Контент -->
     <div class="admin-dashboard__content">
 
-      <!-- Профиль пользователя -->
+      <!-- Профиль, быстрые действия, обновление -->
       <div class="profile-card">
         <div class="profile-card__avatar">{{ userInitials }}</div>
         <div class="profile-card__info">
-          <div class="profile-card__name">
-            {{ data?.user?.name || '—' }}
-          </div>
-          <div class="profile-card__role">{{ roleLabel }}</div>
+          <div class="profile-card__name">{{ authStore.user?.name || '—' }}</div>
+          <div class="profile-card__role">Администратор · обновлено {{ updatedAt }}</div>
         </div>
-        <div v-if="contractorData" class="profile-card__balance">
-          <span class="profile-card__balance-label">Баланс</span>
-          <span class="profile-card__balance-value">{{ formatBalance(contractorData.balance) }} ₽</span>
+
+        <div class="profile-card__actions">
+          <button type="button" class="crm-btn crm-btn--income crm-btn--sm" @click="showIncome = true">
+            <Icon name="mdi:plus" size="14" /> Приход
+          </button>
+          <button type="button" class="crm-btn crm-btn--expense crm-btn--sm" @click="showExpense = true">
+            <Icon name="mdi:minus" size="14" /> Расход
+          </button>
+          <NuxtLink to="/cabinet/objects" class="crm-btn crm-btn--ghost crm-btn--sm">
+            <Icon name="mdi:office-building-plus-outline" size="14" /> Объект
+          </NuxtLink>
+          <NuxtLink to="/cabinet/contractors" class="crm-btn crm-btn--ghost crm-btn--sm">
+            <Icon name="mdi:account-plus-outline" size="14" /> Контрагент
+          </NuxtLink>
         </div>
-        <button class="profile-card__refresh" @click="refreshData" title="Обновить">
-          <Icon name="mdi:refresh" size="16" :class="{ spin: isLoading }" />
+
+        <button type="button" class="profile-card__refresh" title="Обновить всё" :disabled="isRefreshing" @click="load()">
+          <Icon name="mdi:refresh" size="16" :class="{ spin: isRefreshing || isLoading }" />
         </button>
       </div>
 
-      <!-- Сетка виджетов -->
-      <PagesCabinetDashboardsWidgetsOnlineWidget class="home-grid__item" />
-      <div class="home-grid">
-        <PagesCabinetDashboardsAdminFinanceSummaryCard class="home-grid__item" />
-        <PagesCabinetDashboardsAdminRecentOperationsCard class="home-grid__item" />
-        <PagesCabinetDashboardsAdminObjectStatusCard class="home-grid__item" />
-        <PagesCabinetDashboardsAdminContractorFinanceCard class="home-grid__item" />
+      <PagesCabinetDashboardsAdminPeriodPicker
+        :start-date="range.startDate"
+        :end-date="range.endDate"
+        @change="r => setRange(r.startDate, r.endDate)"
+      />
+
+      <!-- Скелетон при первой загрузке -->
+      <div v-if="isLoading && !data" class="admin-dashboard__skeleton">
+        <div v-for="n in 4" :key="n" class="skeleton-block" />
       </div>
 
+      <!-- Ошибка первой загрузки -->
+      <PagesCabinetDashboardsAdminStateBlock v-else-if="!data" error @retry="load()" />
+
+      <template v-else>
+        <div v-if="error" class="admin-dashboard__warn">
+          <Icon name="mdi:wifi-alert" size="14" />
+          Не удалось обновить данные — показаны последние загруженные
+        </div>
+
+        <PagesCabinetDashboardsAdminAttentionCard :data="data" />
+        <PagesCabinetDashboardsAdminKpiStrip :finance="data.finance" />
+        <PagesCabinetDashboardsAdminFinanceCharts :data="data" />
+
+        <div class="home-grid">
+          <PagesCabinetDashboardsAdminObjectStatusCard :data="data" class="home-grid__item" />
+          <PagesCabinetDashboardsAdminRecentOperationsCard :items="data.recentOperations" class="home-grid__item" />
+          <PagesCabinetDashboardsAdminContractorFinanceCard :data="data" class="home-grid__item" />
+          <div class="home-grid__item home-grid__stack">
+            <PagesCabinetDashboardsAdminProfitabilityCard :data="data" />
+            <PagesCabinetDashboardsAdminTasksCard :data="data" />
+            <PagesCabinetDashboardsWidgetsOnlineWidget />
+          </div>
+        </div>
+      </template>
     </div>
+
+    <PagesCabinetOperationAddIncome :is-open="showIncome" @close="showIncome = false" @income-added="onOperationAdded" />
+    <PagesCabinetOperationAddExpense :is-open="showExpense" @close="showExpense = false" @expense-added="onOperationAdded" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { computed, ref } from 'vue'
 import { useAuthStore } from 'stores/auth'
-import { navigateTo } from '#app'
-import { useApi } from '~/composables/useApi'
+import { useAdminDashboard } from '~/composables/useAdminDashboard'
 
-const api = useApi()
-const data = ref<any>(null)
-const contractorData = ref<any>(null)
-const isLoading = ref(true)
 const authStore = useAuthStore()
+const { data, isLoading, isRefreshing, error, range, updatedAt, load, setRange } = useAdminDashboard()
 
-const roleLabels: Record<string, string> = {
-  admin: 'Администратор',
-  manager: 'Менеджер',
-  foreman: 'Прораб',
-  master: 'Мастер',
-  worker: 'Рабочий',
-}
-
-const contractorTypeMap: Record<string, string> = {
-  office: 'office',
-  foreman: 'foreman',
-  worker: 'worker',
-  master: 'master',
-}
+const showIncome = ref(false)
+const showExpense = ref(false)
 
 const userInitials = computed(() => {
-  const name = data.value?.user?.name || ''
+  const name = authStore.user?.name || ''
   return name.split(' ').slice(0, 2).map((w: string) => w[0]).join('').toUpperCase() || '?'
 })
 
-const roleLabel = computed(() =>
-  roleLabels[data.value?.user?.role] || 'Пользователь'
-)
-
-const formatBalance = (amount: number) =>
-  new Intl.NumberFormat('ru-RU').format(amount || 0)
-
-async function fetchData() {
-  isLoading.value = true
-  try {
-    const response = await api.get<{ user: any }>('/api/me')
-
-    if (!response) return navigateTo('/login')
-    data.value = response
-
-    const user = response.user
-    if (user.contractorId && user.contractorType) {
-      const type = contractorTypeMap[user.contractorType]
-      if (type) {
-        contractorData.value = await api.get(
-          `/api/contractors/${type}/${user.contractorId}`
-        )
-      }
-    }
-  } catch (err) {
-    console.error('[Главная] Ошибка загрузки данных:', err)
-    data.value = null
-  } finally {
-    isLoading.value = false
-  }
+/** После добавления прихода/расхода сразу перезагружаем сводку */
+function onOperationAdded() {
+  load()
 }
-
-const refreshData = () => fetchData()
-
-onMounted(fetchData)
 </script>
 
 <style lang="scss" scoped>
@@ -117,13 +107,36 @@ onMounted(fetchData)
     padding: 20px 24px;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 16px;
+    min-width: 0;
   }
+
+  &__skeleton { display: flex; flex-direction: column; gap: 16px; }
+
+  &__warn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    background: var(--crm-warning-dim);
+    border-radius: var(--crm-radius-md);
+    font-size: var(--crm-text-sm);
+    color: var(--crm-warning);
+  }
+}
+
+.skeleton-block {
+  height: 120px;
+  border-radius: var(--crm-radius-lg);
+  background: linear-gradient(90deg, var(--crm-bg-elevated) 25%, var(--crm-bg-overlay) 50%, var(--crm-bg-elevated) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s infinite;
 }
 
 .profile-card {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 14px;
   padding: 14px 16px;
   background: var(--crm-bg-surface);
@@ -145,10 +158,7 @@ onMounted(fetchData)
     flex-shrink: 0;
   }
 
-  &__info {
-    flex: 1;
-    min-width: 0;
-  }
+  &__info { flex: 1; min-width: 160px; }
 
   &__name {
     font-size: var(--crm-text-md);
@@ -159,30 +169,9 @@ onMounted(fetchData)
     text-overflow: ellipsis;
   }
 
-  &__role {
-    font-size: var(--crm-text-sm);
-    color: var(--crm-text-muted);
-    margin-top: 1px;
-  }
+  &__role { font-size: var(--crm-text-sm); color: var(--crm-text-muted); margin-top: 1px; }
 
-  &__balance {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 1px;
-    flex-shrink: 0;
-  }
-
-  &__balance-label {
-    font-size: var(--crm-text-xs);
-    color: var(--crm-text-muted);
-  }
-
-  &__balance-value {
-    font-size: var(--crm-text-md);
-    font-weight: 700;
-    color: var(--crm-success);
-  }
+  &__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
   &__refresh {
     width: 32px;
@@ -198,7 +187,7 @@ onMounted(fetchData)
     flex-shrink: 0;
     transition: var(--crm-transition);
 
-    &:hover {
+    &:hover:not(:disabled) {
       background: var(--crm-bg-elevated);
       border-color: var(--crm-border-hover);
       color: var(--crm-text-primary);
@@ -208,43 +197,29 @@ onMounted(fetchData)
 
 .home-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
+  align-items: start;
 
-  &__item {
-    min-width: 0;
+  &__item { min-width: 0; }
+  &__stack { display: flex; flex-direction: column; gap: 16px; }
 
-    &--wide {
-      grid-column: span 2;
-    }
-  }
-
-  @media (max-width: 900px) {
-    grid-template-columns: 1fr;
-
-    &__item--wide {
-      grid-column: span 1;
-    }
-  }
+  @media (max-width: 1100px) { grid-template-columns: minmax(0, 1fr); }
 }
 
-.spin {
-  animation: spin 1s linear infinite;
-}
+.spin { animation: spin 1s linear infinite; }
 
 @keyframes spin {
-  from {
-    transform: rotate(0deg);
-  }
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
 
-  to {
-    transform: rotate(360deg);
-  }
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 @media (max-width: 767.98px) {
-  .admin-dashboard__content {
-    padding: 16px;
-  }
+  .admin-dashboard__content { padding: 16px; }
 }
 </style>
