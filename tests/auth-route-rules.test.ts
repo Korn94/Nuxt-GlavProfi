@@ -145,8 +145,7 @@ describe('PROTECTED_PATHS: работы, подневка, договорённ�
     for (const path of [
       '/api/works/daily-work/active-objects',
       '/api/works/daily-work/daily-assignments',
-      '/api/works/daily-work/workers-with-daily-rate',
-      '/api/works/daily-work/log'
+      '/api/works/daily-work/workers-with-daily-rate'
     ]) {
       expect(req(path, 'GET'), path).toMatchObject({
         type: 'page', value: 'daily-work', action: 'view'
@@ -154,6 +153,18 @@ describe('PROTECTED_PATHS: работы, подневка, договорённ�
     }
     expect(req('/api/works/daily-work/bulk', 'POST')).toMatchObject({
       type: 'page', value: 'daily-work', action: 'create'
+    })
+  })
+
+  it('журнал изменений и ставки подневки — спец. операция daily-work.special', () => {
+    expect(req('/api/works/daily-work/log', 'GET')).toMatchObject({
+      type: 'page', value: 'daily-work', action: 'special'
+    })
+    expect(req('/api/works/daily-work/rates', 'GET')).toMatchObject({
+      type: 'page', value: 'daily-work', action: 'special'
+    })
+    expect(req('/api/works/daily-work/rates/master/5', 'PATCH')).toMatchObject({
+      type: 'page', value: 'daily-work', action: 'special'
     })
   })
 

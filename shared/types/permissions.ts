@@ -9,7 +9,8 @@ import { z } from 'zod'
  * - canCreate — создание записей
  * - canEdit — редактирование записей
  * - canDelete — удаление записей
- * - canSpecial — специфичные бизнес-операции (accept/pay/reorder/toggle-check)
+ * - canSpecial — спец. операции раздела (приёмка/оплата, пересчёт баланса,
+ *   порядок прайса, журнал и ставки подневки, отметка «чек есть»)
  *
  * Видимость раздела в меню:
  * isVisible = canView || canCreate || canEdit || canDelete || canSpecial

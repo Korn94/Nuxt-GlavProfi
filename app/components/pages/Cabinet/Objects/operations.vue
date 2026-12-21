@@ -193,7 +193,8 @@
                   :class="w.acceptedByClient ? 'pos' : 'neg'" :title="w.rejectionComment || ''" />
               </td>
               <td class="td--actions">
-                <template v-if="!w.paid && !w.acceptedByClient">
+                <!-- Приёмка/отклонение и оплата — спец. операции раздела «Работы» -->
+                <template v-if="!w.paid && !w.acceptedByClient && canWorksSpecial">
                   <button class="action-btn action-btn--accept" @click="acceptWork(w.id)" title="Принять">
                     <Icon name="mdi:check" size="13" />
                   </button>
@@ -201,7 +202,7 @@
                     <Icon name="mdi:close" size="13" />
                   </button>
                 </template>
-                <button v-if="!w.paid && w.acceptedByClient" class="action-btn action-btn--pay" @click="payWork(w.id)"
+                <button v-if="!w.paid && w.acceptedByClient && canWorksSpecial" class="action-btn action-btn--pay" @click="payWork(w.id)"
                   title="Закрыть">
                   <Icon name="mdi:currency-rub" size="13" />
                 </button>
@@ -463,6 +464,9 @@ const route = useRoute()
 const api = useApi()
 const notifications = useNotifications()
 const { can } = usePermissions()
+
+/** Приёмка/отклонение и оплата работ — спец. операции раздела «Работы» */
+const canWorksSpecial = computed(() => can('works', 'special'))
 
 // ── Данные ───────────────────────────────────────────────────────────
 const comings = ref < any[] > ([])

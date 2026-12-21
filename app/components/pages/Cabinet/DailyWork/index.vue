@@ -7,11 +7,11 @@
       :title="pageTitle"
       :icon="pageIcon"
     >
-      <!-- Кнопка управления ставками только для админов -->
+      <!-- Спец. операции подневки (журнал изменений и ставки) — право daily-work.special -->
       <template #actions>
-        <!-- 📝 Журнал изменений (только админ) -->
+        <!-- 📝 Журнал изменений (право daily-work.special) -->
         <button
-          v-if="isMounted && isAdminUser"
+          v-if="isMounted && canSpecial"
           type="button"
           class="crm-btn crm-btn--ghost crm-btn--sm"
           @click="logModalOpen = true"
@@ -21,7 +21,7 @@
           <span>Журнал изменений</span>
         </button>
         <button
-          v-if="isMounted && isAdminUser"
+          v-if="isMounted && canSpecial"
           type="button"
           class="crm-btn crm-btn--ghost crm-btn--sm"
           @click="rateModalOpen = true"
@@ -33,13 +33,13 @@
       </template>
     </PagesCabinetUiLayoutPageTitle>
 
-    <!-- 📝 Журнал изменений подневки (только админ) -->
+    <!-- 📝 Журнал изменений подневки (право daily-work.special) -->
     <DailyWorkLogModal
       :visible="logModalOpen"
       @update:visible="logModalOpen = $event"
     />
 
-    <!-- Управление ставками контрагентов (только админ) -->
+    <!-- Управление ставками контрагентов (право daily-work.special) -->
     <RateManagementModal
       :visible="rateModalOpen"
       @update:visible="rateModalOpen = $event"

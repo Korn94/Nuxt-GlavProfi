@@ -78,7 +78,8 @@ export function usePermissions() {
   }
 
   /**
-   * Shortcut для проверки спец-операций (accept/pay/reorder/toggle-check)
+   * Shortcut для проверки спец-операций (приёмка/оплата, пересчёт баланса,
+   * порядок прайса, журнал и ставки подневки)
    */
   function canSpecial(page: PageSlug): boolean {
     return can(page, 'special')

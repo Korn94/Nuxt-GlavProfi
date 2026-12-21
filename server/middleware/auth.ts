@@ -352,7 +352,10 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
   '/api/works/daily-work/active-objects': { type: 'page', value: 'daily-work', action: 'view', methods: ['GET'] },
   '/api/works/daily-work/daily-assignments': { type: 'page', value: 'daily-work', action: 'view', methods: ['GET'] },
   '/api/works/daily-work/workers-with-daily-rate': { type: 'page', value: 'daily-work', action: 'view', methods: ['GET'] },
-  '/api/works/daily-work/log': { type: 'page', value: 'daily-work', action: 'view', methods: ['GET'] },
+  // Журнал изменений и управление ставками — спец. операции подневки.
+  '/api/works/daily-work/log': { type: 'page', value: 'daily-work', action: 'special', methods: ['GET'] },
+  '/api/works/daily-work/rates': { type: 'page', value: 'daily-work', action: 'special', methods: ['GET'] },
+  '/api/works/daily-work/rates/[type]/[id]': { type: 'page', value: 'daily-work', action: 'special', methods: ['PATCH'] },
   '/api/works/daily-work/bulk': { type: 'page', value: 'daily-work', action: 'create', methods: ['POST'] },
 
   // Оплата работ — движение денег (баланс контрагента, totalWorks объекта) → финконтур.

@@ -59,7 +59,7 @@ export const ROLE_PERMISSIONS_SEED: RolePermissionsSeed = {
     works: { canView: true, canCreate: true, canEdit: true, canDelete: true, canSpecial: true },
     'daily-work': { canView: true, canCreate: true, canEdit: true, canDelete: true, canSpecial: true },
     contractors: { canView: true, canCreate: true, canEdit: true, canDelete: true, canSpecial: true },
-    partners: { canView: true, canCreate: true, canEdit: true, canDelete: true, canSpecial: true },
+    partners: { canView: true, canCreate: true, canEdit: true, canDelete: true },
     portfolio: { canView: true, canCreate: true, canEdit: true, canDelete: true },
     price: { canView: true, canCreate: true, canEdit: true, canDelete: true, canSpecial: true },
     users: { canView: true, canCreate: true, canEdit: true, canDelete: true },
@@ -71,7 +71,8 @@ export const ROLE_PERMISSIONS_SEED: RolePermissionsSeed = {
   manager: {}, // Доступ закрыт ко всему
 
   foreman: {
-    // Прораб может только отмечать подневку (создавать, просматривать и редактировать)
+    // Прораб может только отмечать подневку (создавать, просматривать и редактировать).
+    // Спец. операции подневки (журнал изменений, ставки) — не для прораба.
     'daily-work': { canView: true, canCreate: true, canEdit: true, canSpecial: true }
   },
 

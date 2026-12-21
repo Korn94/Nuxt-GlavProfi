@@ -178,7 +178,20 @@ export const ACTION_DESCRIPTIONS: Record<PageAction, string> = {
   create: 'Возможность создавать новые записи',
   edit: 'Возможность редактировать существующие записи',
   delete: 'Возможность удалять записи',
-  special: 'Специфичные бизнес-операции (приёмка работ, пересортировка и т.д.)'
+  special: 'Спец. операции раздела: приёмка/оплата, пересчёт баланса, изменение порядка и т.п. Конкретика — в подсказке к разделу'
+} as const
+
+/**
+ * Расшифровка спец. операций по разделам (для подсказок в матрице доступа).
+ * Заполнено только для разделов, где PAGE_SUPPORTED_ACTIONS включает 'special'.
+ */
+export const PAGE_SPECIAL_OPERATIONS: Partial<Record<PageSlug, string>> = {
+  objects: 'Приёмка договорённостей и решение по заявкам на объём (подтвердить/отклонить)',
+  materials: 'Отметка «чек есть» у материала',
+  works: 'Приёмка/отклонение работ и их оплата',
+  'daily-work': 'Журнал изменений подневки и управление ставками сотрудников',
+  contractors: 'Пересчёт баланса сотрудника',
+  price: 'Изменение порядка элементов прайс-листа (страницы, категории, работы)'
 } as const
 
 /**
@@ -186,15 +199,15 @@ export const ACTION_DESCRIPTIONS: Record<PageAction, string> = {
  */
 export const PAGE_SUPPORTED_ACTIONS: Record<PageSlug, PageAction[]> = {
   dashboard: ['view'],
-  objects: ['view', 'create', 'edit', 'delete', 'special'], // special: приёмка работ по договорённостям
+  objects: ['view', 'create', 'edit', 'delete', 'special'], // special: приёмка договорённостей и заявки на объём
   operations: ['view', 'create', 'edit', 'delete'],
-  materials: ['view', 'create', 'edit', 'delete', 'special'], // special: toggle-check
-  works: ['view', 'create', 'edit', 'delete', 'special'],     // special: accept/reject/pay
-  'daily-work': ['view', 'create', 'edit', 'delete', 'special'], // special: утверждение/оплата
-  contractors: ['view', 'create', 'edit', 'delete', 'special'], // special: recalculate-balance
-  partners: ['view', 'create', 'edit', 'delete', 'special'],   // special: смена этапа сделки
+  materials: ['view', 'create', 'edit', 'delete', 'special'], // special: отметка «чек есть» (toggle-check)
+  works: ['view', 'create', 'edit', 'delete', 'special'],     // special: приёмка/отклонение и оплата работ
+  'daily-work': ['view', 'create', 'edit', 'delete', 'special'], // special: журнал изменений и управление ставками
+  contractors: ['view', 'create', 'edit', 'delete', 'special'], // special: пересчёт баланса (recalculate-balance)
+  partners: ['view', 'create', 'edit', 'delete'],              // смена этапа сделки = обычное редактирование
   portfolio: ['view', 'create', 'edit', 'delete'],
-  price: ['view', 'create', 'edit', 'delete', 'special'],     // special: reorder
+  price: ['view', 'create', 'edit', 'delete', 'special'],     // special: изменение порядка (reorder)
   users: ['view', 'create', 'edit', 'delete'],
   online: ['view'],
   settings: ['view', 'edit'],
@@ -212,6 +225,10 @@ export const PAGE_SUPPORTED_ACTIONS: Record<PageSlug, PageAction[]> = {
 export const CRITICAL_PAGES = ['dashboard', 'objects', 'works'] as const
 
 export type CriticalPageSlug = (typeof CRITICAL_PAGES)[number]
+
+/** Подсказка для критичных разделов (иконка ⚠ в матрице доступа) */
+export const CRITICAL_PAGE_HINT =
+  'Критичный раздел: если отозвать у роли или пользователя все права на него, он будет принудительно отключён от системы'
 
 /** Группы разделов для матрицы доступа */
 export const PAGE_GROUP_IDS = ['main', 'objects', 'finance', 'people', 'system'] as const
@@ -272,6 +289,8 @@ export interface PageCatalogEntry {
   order: number
   actions: PageAction[]
   critical: boolean
+  /** Расшифровка спец. операций раздела (null — раздел не поддерживает special) */
+  specialHint: string | null
 }
 
 /** Каталог разделов (собирается из констант выше — не рассинхронизируется) */
@@ -284,7 +303,8 @@ export const PAGE_CATALOG: PageCatalogEntry[] = VALID_PAGE_SLUGS
     group: PAGE_GROUP_BY_SLUG[slug],
     order: PAGE_ORDER[slug] ?? 99,
     actions: [...PAGE_SUPPORTED_ACTIONS[slug]],
-    critical: (CRITICAL_PAGES as readonly string[]).includes(slug)
+    critical: (CRITICAL_PAGES as readonly string[]).includes(slug),
+    specialHint: PAGE_SPECIAL_OPERATIONS[slug] ?? null
   }))
   .sort((a, b) => a.order - b.order)
 

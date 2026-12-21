@@ -1,7 +1,7 @@
 <!-- app/components/pages/Cabinet/DailyWork/RateManagementModal.vue -->
 <!--
   🛠️ Модальное окно управления ставками контрагентов (masters + workers)
-  Только для администраторов.
+  Доступ: право daily-work.special.
   Ставка 0 ₽ → контрагент скрывается из таблицы подневки (см. store.workersWithDailyRate)
 -->
 <template>
@@ -45,9 +45,9 @@
             {{ c.name }}
           </div>
 
-          <!-- Баланс -->
+          <!-- Баланс (скрыт, если нет финансовой роли) -->
           <div class="rate-table__cell" :class="getBalanceClass(c.balance)">
-            {{ formatCurrency(Number(c.balance)) }}
+            {{ c.balance === null || c.balance === undefined ? '—' : formatCurrency(Number(c.balance)) }}
           </div>
 
           <!-- Ставка (редактируемая) -->
@@ -103,9 +103,17 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, reactive } from 'vue'
-import { useContractors } from '~/composables/useContractors'
+import { useApi } from '~/composables/useApi'
 import { useDailyAssignment } from '~/composables/daily-work/useDailyAssignment'
-import type { ContractorDTO } from '~/types/contractors'
+
+/** Строка списка ставок из /api/works/daily-work/rates */
+interface RateRow {
+  type: 'master' | 'worker'
+  id: number
+  name: string
+  dailyRate: string | number
+  balance: number | null
+}
 
 const props = withDefaults(defineProps<{
   visible?: boolean
@@ -120,9 +128,7 @@ const emit = defineEmits<{
 }>()
 
 const { formatCurrency } = useDailyAssignment()
-
-// Composable для CRUD контрагентов
-const contractorsApi = useContractors()
+const api = useApi()
 
 // ── Состояние ────────────────────────────────────────────────────────
 const loading = ref(false)
@@ -130,7 +136,7 @@ const savingIds = ref<Set<string>>(new Set())
 const savingAll = ref(false)
 
 // Список контрагентов (masters + workers) и черновики ставок
-const contractors = ref<ContractorDTO[]>([])
+const contractors = ref<RateRow[]>([])
 const draftRates = reactive(new Map<string, string>())
 
 // Замороженные значения для сортировки (обновляются только при blur/сохранении)
@@ -145,13 +151,9 @@ function cKey(c: { type: string; id: number }): string {
 async function load() {
   loading.value = true
   try {
-    // activeOnly=true — только активные сотрудники (в архиве не управляем ставками)
-    const [masters, workers] = await Promise.all([
-      contractorsApi.fetchAll('master', true),
-      contractorsApi.fetchAll('worker', true)
-    ])
-
-    contractors.value = [...masters, ...workers]
+    // Сервер отдаёт только активных мастеров и рабочих (у архивных ставки не управляются)
+    const rows = await api.get<RateRow[]>('/api/works/daily-work/rates')
+    contractors.value = rows
 
     draftRates.clear()
     frozenRates.clear()
@@ -199,7 +201,7 @@ function onBlur(key: string) {
   frozenRates.set(key, currentDraft)
 }
 
-function isDirty(c: ContractorDTO): boolean {
+function isDirty(c: RateRow): boolean {
   return String(c.dailyRate ?? 0) !== draftRate(cKey(c))
 }
 
@@ -225,12 +227,15 @@ const sortedContractors = computed(() => {
 })
 
 // Сохранить одну строку
-async function saveRow(c: ContractorDTO) {
+async function saveRow(c: RateRow) {
   const key = cKey(c)
   savingIds.value.add(key)
   try {
     const rate = Number(draftRate(key)) || 0
-    const updated = await contractorsApi.update(c.type, c.id, { dailyRate: rate })
+    const updated = await api.patch<RateRow>(
+      `/api/works/daily-work/rates/${c.type}/${c.id}`,
+      { dailyRate: rate }
+    )
 
     const newRate = String(updated.dailyRate ?? rate)
     draftRates.set(key, newRate)
@@ -268,7 +273,8 @@ function handleClose(value: boolean) {
 }
 
 // Цвет баланса (локальная вспомогательная функция)
-function getBalanceClass(balance: string | number): string {
+function getBalanceClass(balance: string | number | null): string {
+  if (balance === null || balance === undefined) return 'balance--zero'
   const num = Number(balance)
   if (num > 0) return 'balance--pos'
   if (num < 0) return 'balance--neg'

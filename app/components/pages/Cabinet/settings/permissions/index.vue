@@ -85,69 +85,74 @@
 
         <!-- Основной layout: сайдбар + матрица -->
         <div v-else class="matrix-layout">
-          <!-- Сайдбар -->
-          <aside class="entity-sidebar">
-            <div class="entity-search">
-              <Icon name="mdi:magnify" size="16" />
-              <input
-                v-model="entitySearch"
-                type="text"
-                class="entity-search__input"
-                :placeholder="mode === 'roles' ? 'Поиск ролей...' : 'Поиск пользователей...'"
-              >
-            </div>
-
-            <!-- Список ролей -->
-            <div v-if="mode === 'roles'" class="entity-list">
-              <button
-                v-for="role in filteredRoles"
-                :key="role.role"
-                type="button"
-                class="entity-item"
-                :class="{ 'entity-item--active': selectedRole === role.role }"
-                @click="handleSelectRole(role.role)"
-              >
-                <span class="entity-item__dot" :style="{ background: role.color }"></span>
-                <span class="entity-item__text">
-                  <span class="entity-item__name">{{ role.label }}</span>
-                  <span class="entity-item__meta">{{ role.userCount }} чел.</span>
-                </span>
-                <Icon
-                  v-if="selectedRole === role.role"
-                  name="mdi:chevron-right"
-                  size="16"
-                  class="entity-item__chevron"
-                />
-              </button>
-              <p v-if="filteredRoles.length === 0" class="entity-empty">Ничего не найдено</p>
-            </div>
-
-            <!-- Список пользователей -->
-            <div v-else class="entity-list">
-              <button
-                v-for="user in filteredUsers"
-                :key="user.id"
-                type="button"
-                class="entity-item"
-                :class="{ 'entity-item--active': selectedUserId === user.id }"
-                @click="handleSelectUser(user.id)"
-              >
-                <span class="entity-item__dot" :style="{ background: user.roleColor }"></span>
-                <span class="entity-item__text">
-                  <span class="entity-item__name">{{ user.name }}</span>
-                  <span class="entity-item__meta">{{ user.roleLabel }} · {{ user.login }}</span>
-                </span>
-                <span
-                  v-if="user.overridesCount > 0"
-                  class="entity-item__badge"
-                  :title="`Индивидуальных разделов: ${user.overridesCount}`"
+          <!-- Сайдбар: список ролей/пользователей + легенда отдельным блоком -->
+          <div class="entity-column">
+            <aside class="entity-sidebar">
+              <div class="entity-search">
+                <Icon name="mdi:magnify" size="16" />
+                <input
+                  v-model="entitySearch"
+                  type="text"
+                  class="entity-search__input"
+                  :placeholder="mode === 'roles' ? 'Поиск ролей...' : 'Поиск пользователей...'"
                 >
-                  {{ user.overridesCount }}
-                </span>
-              </button>
-              <p v-if="filteredUsers.length === 0" class="entity-empty">Ничего не найдено</p>
-            </div>
-          </aside>
+              </div>
+
+              <!-- Список ролей -->
+              <div v-if="mode === 'roles'" class="entity-list">
+                <button
+                  v-for="role in filteredRoles"
+                  :key="role.role"
+                  type="button"
+                  class="entity-item"
+                  :class="{ 'entity-item--active': selectedRole === role.role }"
+                  @click="handleSelectRole(role.role)"
+                >
+                  <span class="entity-item__dot" :style="{ background: role.color }"></span>
+                  <span class="entity-item__text">
+                    <span class="entity-item__name">{{ role.label }}</span>
+                    <span class="entity-item__meta">{{ role.userCount }} чел.</span>
+                  </span>
+                  <Icon
+                    v-if="selectedRole === role.role"
+                    name="mdi:chevron-right"
+                    size="16"
+                    class="entity-item__chevron"
+                  />
+                </button>
+                <p v-if="filteredRoles.length === 0" class="entity-empty">Ничего не найдено</p>
+              </div>
+
+              <!-- Список пользователей -->
+              <div v-else class="entity-list">
+                <button
+                  v-for="user in filteredUsers"
+                  :key="user.id"
+                  type="button"
+                  class="entity-item"
+                  :class="{ 'entity-item--active': selectedUserId === user.id }"
+                  @click="handleSelectUser(user.id)"
+                >
+                  <span class="entity-item__dot" :style="{ background: user.roleColor }"></span>
+                  <span class="entity-item__text">
+                    <span class="entity-item__name">{{ user.name }}</span>
+                    <span class="entity-item__meta">{{ user.roleLabel }} · {{ user.login }}</span>
+                  </span>
+                  <span
+                    v-if="user.overridesCount > 0"
+                    class="entity-item__badge"
+                    :title="`Индивидуальных разделов: ${user.overridesCount}`"
+                  >
+                    {{ user.overridesCount }}
+                  </span>
+                </button>
+                <p v-if="filteredUsers.length === 0" class="entity-empty">Ничего не найдено</p>
+              </div>
+            </aside>
+
+            <!-- Легенда обозначений (отдельный блок под карточкой) -->
+            <PagesCabinetSettingsPermissionsSharedMatrixLegend :mode="mode" />
+          </div>
 
           <!-- Панель матрицы -->
           <main class="matrix-panel">
@@ -822,6 +827,14 @@ async function handleAcceptServerState(): Promise<void> {
 }
 
 // ── САЙДБАР ─────────────────────────────────────────────
+// Левая колонка: карточка списка + отдельный блок легенды под ней
+.entity-column {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
 .entity-sidebar {
   display: flex;
   flex-direction: column;

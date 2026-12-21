@@ -50,13 +50,16 @@ const props = withDefaults(defineProps<{
   /** Режим пользователя: итоговое эффективное значение */
   effective?: boolean
   disabled?: boolean
+  /** Расшифровка спец. операций раздела (подсказка для ячейки special) */
+  specialHint?: string | null
 }>(), {
   supported: true,
   value: false,
   overrideValue: null,
   inherited: false,
   effective: false,
-  disabled: false
+  disabled: false,
+  specialHint: null
 })
 
 const emit = defineEmits<{
@@ -65,6 +68,9 @@ const emit = defineEmits<{
 
 const title = computed(() => {
   const actionLabel = ACTION_LABELS[props.action]
+  const detail = props.action === 'special' && props.specialHint
+    ? ` — ${props.specialHint}`
+    : ''
 
   if (!props.supported) {
     return `Раздел не поддерживает действие «${actionLabel}»`
@@ -72,17 +78,17 @@ const title = computed(() => {
 
   if (props.mode === 'role') {
     return props.value
-      ? `«${actionLabel}»: включено. Клик — выключить`
-      : `«${actionLabel}»: выключено. Клик — включить`
+      ? `«${actionLabel}»: включено. Клик — выключить${detail}`
+      : `«${actionLabel}»: выключено. Клик — включить${detail}`
   }
 
   if (props.overrideValue === true) {
-    return `«${actionLabel}»: разрешено индивидуально. Клик — запретить`
+    return `«${actionLabel}»: разрешено индивидуально. Клик — запретить${detail}`
   }
   if (props.overrideValue === false) {
-    return `«${actionLabel}»: запрещено индивидуально. Клик — как у роли`
+    return `«${actionLabel}»: запрещено индивидуально. Клик — как у роли${detail}`
   }
-  return `«${actionLabel}»: как у роли (${props.inherited ? 'включено' : 'выключено'}). Клик — разрешить`
+  return `«${actionLabel}»: как у роли (${props.inherited ? 'включено' : 'выключено'}). Клик — разрешить${detail}`
 })
 
 const triStateIcon = computed(() => {

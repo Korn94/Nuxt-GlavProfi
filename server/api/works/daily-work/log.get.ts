@@ -1,7 +1,7 @@
 // server/api/works/daily-work/log.get.ts
 /**
  * Назначение: Получение журнала изменений подневки (таблица `work_daily_log`).
- * ⚠️ Доступ ТОЛЬКО для администраторов.
+ * ⚠️ Доступ: право `daily-work.special` (проверяется в мидлваре и в хендлере).
  *
  * @query { limit?: number, offset?: number } — пагинация (limit по умолчанию 100, макс. 500)
  * @returns { Array<{
@@ -15,12 +15,13 @@ import { defineEventHandler, getQuery, createError } from 'h3'
 import { db } from '../../../db'
 import { workDailyLog, users, workers, masters, objects } from '../../../db/schema'
 import { eq, and, desc } from 'drizzle-orm'
+import { hasUserPermission } from '../../../utils/permissions'
 
 export default defineEventHandler(async (event) => {
-  const user = (event.context as { user?: { role?: string } }).user
+  const user = (event.context as { user?: any }).user
   if (!user) throw createError({ statusCode: 401, message: 'Пользователь не аутентифицирован' })
-  if (user.role !== 'admin') {
-    throw createError({ statusCode: 403, message: 'Журнал изменений доступен только администраторам' })
+  if (!(await hasUserPermission(user, 'daily-work', 'special'))) {
+    throw createError({ statusCode: 403, message: 'Нет права на спец. операции подневки (журнал изменений)' })
   }
 
   const query = getQuery<{ limit?: string; offset?: string }>(event)

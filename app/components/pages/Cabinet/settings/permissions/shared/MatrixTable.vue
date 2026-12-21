@@ -39,7 +39,16 @@
               class="matrix__col-action"
               :title="ACTION_DESCRIPTIONS[action]"
             >
-              {{ ACTION_LABELS[action] }}
+              <span class="matrix__col-label">
+                {{ ACTION_LABELS[action] }}
+                <Icon
+                  v-if="action === 'special'"
+                  name="mdi:information-outline"
+                  size="12"
+                  class="matrix__col-info"
+                  :title="ACTION_DESCRIPTIONS[action]"
+                />
+              </span>
             </th>
             <th class="matrix__col-actions"></th>
           </tr>
@@ -70,7 +79,14 @@
                       name="mdi:alert-decagram"
                       size="13"
                       class="matrix__critical"
-                      title="Критичный раздел"
+                      :title="CRITICAL_PAGE_HINT"
+                    />
+                    <Icon
+                      v-if="entry.specialHint"
+                      name="mdi:lightning-bolt"
+                      size="13"
+                      class="matrix__special"
+                      :title="`Спец. операции: ${entry.specialHint}`"
                     />
                   </span>
                   <span v-if="mode === 'user'" class="matrix__page-hint">
@@ -90,6 +106,7 @@
                 :inherited="mode === 'user' ? basePerms(entry.slug)[PERMISSION_FLAG_BY_ACTION[action]] : undefined"
                 :effective="mode === 'user' ? effectivePerms(entry.slug)[PERMISSION_FLAG_BY_ACTION[action]] : undefined"
                 :disabled="disabled"
+                :special-hint="entry.specialHint"
                 @change="(value) => handleCellChange(entry.slug, action, value)"
               />
             </td>
@@ -200,6 +217,7 @@ import { computed, ref } from 'vue'
 import {
   ACTION_DESCRIPTIONS,
   ACTION_LABELS,
+  CRITICAL_PAGE_HINT,
   PERMISSION_FLAG_BY_ACTION,
   VALID_PAGE_ACTIONS,
   getCatalogGroups,
@@ -481,6 +499,19 @@ function handleCellChange(slug: PageSlug, action: PageAction, value: boolean | n
     min-width: 260px;
   }
 
+  &__col-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  &__col-info {
+    color: var(--crm-text-muted);
+    opacity: 0.7;
+    cursor: help;
+    vertical-align: -2px;
+  }
+
   &__col-action {
     width: 92px;
     text-align: center;
@@ -556,6 +587,10 @@ function handleCellChange(slug: PageSlug, action: PageAction, value: boolean | n
     font-weight: 500;
     color: var(--crm-text-primary);
     white-space: nowrap;
+  }
+
+  &__special {
+    color: var(--crm-accent);
   }
 
   &__critical {
