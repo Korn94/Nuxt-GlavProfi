@@ -12,6 +12,7 @@ import { db } from '../../../db'
 import { objects } from '../../../db/schema'
 import { eq } from 'drizzle-orm'
 import { getObjectGroupContext } from '../../../utils/objectGroupFinance'
+import { guardGroupContext } from '../../../utils/financeGuard'
 
 export default defineEventHandler(async (event) => {
   const id = Number(getRouterParam(event, 'id'))
@@ -47,8 +48,10 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  return {
+  // Финансовый контур: без финансовой роли объекты остаются (вкладки,
+  // карточка организации), а финансы по каждому объекту и итоги вырезаются.
+  return guardGroupContext(event, {
     currentObjectId: id,
     ...context
-  }
+  })
 })

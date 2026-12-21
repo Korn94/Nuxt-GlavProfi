@@ -39,8 +39,8 @@
 
     <!-- Деталли -->
     <div class="contractor-card__body">
-      <!-- Баланс -->
-      <div class="contractor-stat">
+      <!-- Баланс (только для финансовых ролей) -->
+      <div v-if="canViewFinance" class="contractor-stat">
         <span class="contractor-stat__label">Баланс</span>
         <span :class="['contractor-stat__value', getBalanceClass(contractor.balance)]">
           {{ formatCurrency(contractor.balance) }}
@@ -96,6 +96,9 @@ const emit = defineEmits<{
 
 const { deleteContractor } = useContractors()
 const deleting = ref(false)
+
+// 💰 Финансовый контур: баланс — только для финансовых ролей
+const { canViewFinance } = useFinanceAccess()
 
 // ── Вспомогательные функции ─────────────────────────────────────────
 function getInitials(name: string): string {

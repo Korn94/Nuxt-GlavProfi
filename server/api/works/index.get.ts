@@ -11,6 +11,7 @@ import { defineEventHandler } from 'h3'
 import { db } from '../../db'
 import { works, objects } from '../../db/schema'
 import { and, eq } from 'drizzle-orm'
+import { guardWorkList } from '../../utils/financeGuard'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -47,15 +48,21 @@ export default defineEventHandler(async (event) => {
     const contractorType = contractorTypeParam as 'master' | 'worker'
     const contractorId = parseInt(contractorIdParam)
     
-    return await db
+    const filtered = await db
       .select(selectFields)
       .from(works)
       .leftJoin(objects, eq(works.objectId, objects.id))
       .where(and(eq(works.contractorType, contractorType), eq(works.contractorId, contractorId)))
+
+    // Финансовый контур: без финансовой роли сумма (`workerAmount`) вырезается.
+    return guardWorkList(event, filtered)
   }
 
-  return await db
+  const allWorks = await db
     .select(selectFields)
     .from(works)
     .leftJoin(objects, eq(works.objectId, objects.id))
+
+  // Финансовый контур: без финансовой роли сумма (`workerAmount`) вырезается.
+  return guardWorkList(event, allWorks)
 })

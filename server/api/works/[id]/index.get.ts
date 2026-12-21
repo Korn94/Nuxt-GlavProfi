@@ -11,6 +11,7 @@ import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
 import { works } from '../../../db/schema'
 import { eq } from 'drizzle-orm'
+import { guardWorkRow } from '../../../utils/financeGuard'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -20,5 +21,5 @@ export default defineEventHandler(async (event) => {
   const [work] = await db.select().from(works).where(eq(works.id, parseInt(id)))
   if (!work) throw createError({ statusCode: 404, message: 'Работа не найдена' })
   
-  return work
+  return guardWorkRow(event, work)
 })

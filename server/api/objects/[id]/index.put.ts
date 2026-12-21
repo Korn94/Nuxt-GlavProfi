@@ -13,6 +13,7 @@ import { defineEventHandler, readBody, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
 import { objects, objectGroups } from '../../../db/schema'
 import { eq } from 'drizzle-orm'
+import { guardObjectRow } from '../../../utils/financeGuard'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -69,5 +70,5 @@ export default defineEventHandler(async (event) => {
   const [updated] = await db.select().from(objects).where(eq(objects.id, id))
   if (!updated) throw createError({ statusCode: 404, message: 'Объект не найден' })
 
-  return updated
+  return guardObjectRow(event, updated)
 })

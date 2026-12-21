@@ -16,6 +16,7 @@ import {
 } from '../../db/schema'
 import { eq, and, like, or, sum } from 'drizzle-orm'
 import { calculateObjectFinance } from '../../utils/calculateObjectFinance'
+import { guardObjectList } from '../../utils/financeGuard'
 
 const VALID_STATUSES = ['active', 'waiting', 'completed', 'canceled'] as const
 type ObjectStatus = typeof VALID_STATUSES[number]
@@ -116,5 +117,7 @@ export default defineEventHandler(async (event) => {
     })
   )
 
-  return enhancedObjects
+  // Финансовый контур: без финансовой роли все денежные поля вырезаются,
+  // строки помечаются financeHidden (см. server/utils/financeGuard.ts).
+  return guardObjectList(event, enhancedObjects)
 })

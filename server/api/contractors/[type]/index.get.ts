@@ -12,6 +12,7 @@ import { defineEventHandler, getRouterParam, getQuery, createError } from 'h3'
 import { ContractorService } from '../../../services/contractors'
 import { CONTRACTOR_TYPES } from '~/types/contractors'
 import type { ContractorType } from '~/types/contractors'
+import { guardContractorList } from '../../../utils/financeGuard'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -27,5 +28,6 @@ export default defineEventHandler(async (event) => {
 
   const contractors = await ContractorService.getByTypeDTO(type, activeOnly)
   
-  return { type, count: contractors.length, contractors }
+  // Финансовый контур: без финансовой роли balance/dailyRate вырезаются.
+  return { type, count: contractors.length, contractors: guardContractorList(event, contractors) }
 })

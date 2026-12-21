@@ -13,6 +13,7 @@ import { defineEventHandler, readBody, createError } from 'h3'
 import { db } from '../../db'
 import { objects, objectGroups } from '../../db/schema'
 import { eq } from 'drizzle-orm'
+import { guardObjectRow } from '../../utils/financeGuard'
 
 const VALID_STATUSES = ['active', 'waiting', 'completed', 'canceled'] as const
 
@@ -90,6 +91,6 @@ export default defineEventHandler(async (event) => {
     .from(objects)
     .where(eq(objects.id, created.id))
 
-  return newObject
+  return guardObjectRow(event, newObject)
 })
 

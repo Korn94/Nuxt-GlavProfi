@@ -12,6 +12,7 @@ import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { ContractorService } from '../../../../services/contractors'
 import { CONTRACTOR_TYPES } from '~/types/contractors'
 import type { ContractorType } from '~/types/contractors'
+import { guardContractorRow } from '../../../../utils/financeGuard'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -32,5 +33,5 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Контрагент не найден' })
   }
 
-  return contractor
+  return guardContractorRow(event, contractor)
 })

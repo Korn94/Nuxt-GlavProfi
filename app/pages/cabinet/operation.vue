@@ -19,10 +19,13 @@ useHead({
 })
 
 const { can, isReady } = usePermissions()
+// 💰 Финансовый контур: «Операции» — чисто финансовый раздел, без финансовой
+// роли (FINANCE_ROLES) он не открывается даже при выданном operations.view.
+const { canViewFinance } = useFinanceAccess()
 
 // Проверка доступа: страница видима если есть хотя бы одно право
 const canAccess = computed(() => {
   if (!isReady.value) return true // Во время загрузки показываем компонент (там свой loading)
-  return can('operations', 'view')
+  return can('operations', 'view') && canViewFinance.value
 })
 </script>

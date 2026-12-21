@@ -18,6 +18,7 @@ import {
 import { eq, inArray, and, sum } from 'drizzle-orm'
 import { calculateObjectFinance } from '../../../utils/calculateObjectFinance'
 import { getObjectGroupContext } from '../../../utils/objectGroupFinance'
+import { guardObjectFullPayload } from '../../../utils/financeGuard'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -88,7 +89,7 @@ export default defineEventHandler(async (event) => {
 
       const totals = context.totals
 
-      return {
+      return guardObjectFullPayload(event, {
         ...currentObject,
         foreman,
         scope: 'group',
@@ -110,7 +111,7 @@ export default defineEventHandler(async (event) => {
         materials: withAmount(materialsList),
         acts: withAmount(acts),
         documentsByObject
-      }
+      })
     }
   }
 
@@ -143,7 +144,7 @@ export default defineEventHandler(async (event) => {
   const invoices = await db.select().from(objectInvoices).where(eq(objectInvoices.objectId, id))
   const [contract] = await db.select().from(objectContracts).where(eq(objectContracts.objectId, id))
 
-  return {
+  return guardObjectFullPayload(event, {
     ...objectWithForeman.object,
     scope: 'object',
     foreman: objectWithForeman.foreman,
@@ -157,5 +158,5 @@ export default defineEventHandler(async (event) => {
     materials: withAmount(materialsList),
     contractType: contract?.type || 'unassigned',
     acts: withAmount(acts)
-  }
+  })
 })

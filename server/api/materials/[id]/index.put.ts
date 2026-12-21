@@ -12,6 +12,7 @@ import { defineEventHandler, readBody, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
 import { materials } from '../../../db/schema'
 import { eq } from 'drizzle-orm'
+import { guardMaterialRow } from '../../../utils/financeGuard'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -46,5 +47,5 @@ export default defineEventHandler(async (event) => {
   const [updated] = await db.select().from(materials).where(eq(materials.id, materialId))
   if (!updated) throw createError({ statusCode: 404, message: 'Материал не найден' })
 
-  return updated
+  return guardMaterialRow(event, updated)
 })

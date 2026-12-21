@@ -87,7 +87,7 @@
 
           <!-- Сводка по завершённым объектам (без доп. запросов — из загруженного списка) -->
           <div
-            v-if="currentTab === 'completed' && !loading && completedSummary.count"
+            v-if="currentTab === 'completed' && !loading && completedSummary.count && canViewFinance"
             class="objects-summary"
           >
             <span class="objects-summary__item">
@@ -160,7 +160,7 @@
                       <span v-if="!obj.address && !obj.foreman && !obj.groupName" class="meta-empty">Адрес не указан</span>
                     </div>
 
-                    <div class="object-item__docs">
+                    <div v-if="canViewFinance" class="object-item__docs">
                       <div :class="['doc-chip', `doc-chip--${getDocumentClass(obj)}`]" :title="getDocumentTooltip(obj)">
                         <span class="doc-chip__dot" />
                         {{ getDocumentText(obj) }}
@@ -253,8 +253,8 @@
                     </div>
                   </div>
 
-                  <!-- Финансы справа -->
-                  <div class="object-item__finance">
+                  <!-- Финансы справа (только для финансовых ролей) -->
+                  <div v-if="canViewFinance" class="object-item__finance">
                     <!-- Активные/ожидающие: баланс -->
                     <template v-if="obj.status !== 'completed'">
                       <div class="fin-block">
@@ -357,6 +357,10 @@ const isMounted = ref(false)
 
 const canView = computed(() => can('objects', 'view'))
 const canCreate = computed(() => can('objects', 'create'))
+
+// 💰 Финансовый контур: финансы в списке объектов — только для финансовых ролей
+// (сервер вырезает денежные поля и ставит financeHidden — см. financeGuard).
+const { canViewFinance } = useFinanceAccess()
 
 // ============================================
 // СОСТОЯНИЕ

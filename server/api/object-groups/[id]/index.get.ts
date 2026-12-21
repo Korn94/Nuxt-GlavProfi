@@ -6,6 +6,7 @@
 
 import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { getObjectGroupContext } from '../../../utils/objectGroupFinance'
+import { guardGroupContext } from '../../../utils/financeGuard'
 
 export default defineEventHandler(async (event) => {
   const id = Number(getRouterParam(event, 'id'))
@@ -18,5 +19,6 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Организация не найдена' })
   }
 
-  return context
+  // Финансовый контур: без финансовой роли итоги и финансы объектов вырезаются.
+  return guardGroupContext(event, context)
 })

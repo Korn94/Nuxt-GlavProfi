@@ -22,6 +22,7 @@
     "sitemap:check": "node scripts/check-sitemap.mjs",
     "price:check": "node scripts/check-price-ssr.mjs",
     "typecheck": "nuxt typecheck",
+    "test": "vitest run",
     "images:optimize": "node scripts/optimize-public-images.mjs",
     "images:og-remont": "node scripts/optimize-og-remont.mjs",
     "fonts:subset": "node scripts/subset-fonts.mjs",

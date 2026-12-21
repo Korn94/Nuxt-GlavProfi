@@ -70,7 +70,7 @@
 
         </div>
 
-        <div class="filters__row">
+        <div v-if="canViewFinance" class="filters__row">
           <!-- Сумма от/до -->
           <div class="filter-field">
             <label class="filter-field__label">Сумма от</label>
@@ -119,7 +119,7 @@
                 <th>Дата</th>
                 <th>Объект</th>
                 <th>Название</th>
-                <th>Сумма</th>
+                <th v-if="canViewFinance">Сумма</th>
                 <th>Тип</th>
                 <th>Чек</th>
                 <th>Действия</th>
@@ -135,7 +135,7 @@
                   </NuxtLink>
                 </td>
                 <td class="mat-td">{{ material.name }}</td>
-                <td class="mat-td mat-td--amount"
+                <td v-if="canViewFinance" class="mat-td mat-td--amount"
                   :class="material.type === 'incoming' ? 'mat-td--income' : 'mat-td--expense'">
                   {{ material.type === 'incoming' ? '+' : '−' }}{{ formatAmount(material.amount) }} ₽
                 </td>
@@ -165,7 +165,7 @@
 
               <!-- Пусто -->
               <tr v-if="!filteredMaterials.length">
-                <td colspan="7" class="mat-empty">
+                <td :colspan="canViewFinance ? 7 : 6" class="mat-empty">
                   <Icon name="mdi:receipt-text-outline" size="28" />
                   <span>Нет материалов за выбранный период</span>
                 </td>
@@ -248,6 +248,10 @@ import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useApi } from '~/composables/useApi'
 
 const api = useApi()
+
+// 💰 Финансовый контур: суммы/фильтры по сумме — только для финансовых ролей
+// (сервер вырезает `amount` из ответов — см. server/utils/financeGuard.ts).
+const { canViewFinance } = useFinanceAccess()
 
 // ── Состояние ───────────────────────────────────────────────────────
 const isModalOpen = ref(false)

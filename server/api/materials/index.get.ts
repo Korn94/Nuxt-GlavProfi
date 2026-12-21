@@ -12,6 +12,7 @@ import { defineEventHandler, getQuery, createError } from 'h3'
 import { db } from '../../db'
 import { materials, objects } from '../../db/schema'
 import { eq, gte, lte, and, sql, inArray } from 'drizzle-orm'
+import { guardMaterialList } from '../../utils/financeGuard'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -53,9 +54,10 @@ export default defineEventHandler(async (event) => {
     .leftJoin(objects, eq(materials.objectId, objects.id))
     .where(filters.length > 0 ? and(...filters) : undefined)
 
-  return rows.map(({ material, objectName }) => ({
+  // Финансовый контур: без финансовой роли сумма (`amount`) вырезается.
+  return guardMaterialList(event, rows.map(({ material, objectName }) => ({
     ...material,
     objectName: objectName || null
-  }))
+  })))
 })
 

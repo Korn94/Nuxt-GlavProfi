@@ -97,7 +97,7 @@
       <span class="contractor-list__footer-text">
         Показано {{ filteredContractors.length }} из {{ contractorsList.length }}
       </span>
-      <div class="contractor-list__footer-stats">
+      <div v-if="canViewFinance" class="contractor-list__footer-stats">
         <div class="stat">
           <span class="stat__label">Всего баланс</span>
           <span :class="['stat__value', getTotalBalanceClass()]">
@@ -129,6 +129,10 @@ const emit = defineEmits<{
 // ✅ Исправить: используем getByType вместо contractors напрямую
 const { getByType, fetchAll } = useContractors()
 const searchQuery = ref('')
+
+// 💰 Финансовый контур: баланс контрагентов — только для финансовых ролей
+// (сервер вырезает balance/dailyRate — см. server/utils/financeGuard.ts).
+const { canViewFinance } = useFinanceAccess()
 
 // ── Данные ───────────────────────────────────��──────────────────────
 // ✅ Получаем массив контрагентов конкретного типа

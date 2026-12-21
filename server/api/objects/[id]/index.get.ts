@@ -11,6 +11,7 @@ import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
 import { objects, foremans } from '../../../db/schema'
 import { eq } from 'drizzle-orm'
+import { guardObjectRow } from '../../../utils/financeGuard'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -25,10 +26,10 @@ export default defineEventHandler(async (event) => {
 
   if (!objectWithForeman?.object) throw createError({ statusCode: 404, message: 'Объект не найден' })
 
-  return {
+  return guardObjectRow(event, {
     ...objectWithForeman.object,
     foreman: objectWithForeman.foreman
       ? { id: objectWithForeman.foreman.id, name: objectWithForeman.foreman.name, phone: objectWithForeman.foreman.phone }
       : null
-  }
+  })
 })

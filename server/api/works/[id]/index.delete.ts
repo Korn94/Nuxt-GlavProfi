@@ -21,6 +21,8 @@ import { db } from '../../../db'
 import { works, masters, workers, objects } from '../../../db/schema'
 import { eq, sql } from 'drizzle-orm'
 import { logDailyWork, buildDeletionSnapshot } from '../../../utils/workDailyLog'
+import { hasUserPermission, type DbUser } from '../../../utils/permissions'
+import { guardWorkRow } from '../../../utils/financeGuard'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -32,6 +34,24 @@ export default defineEventHandler(async (event) => {
   // Получаем работу ПЕРЕД транзакцией (read-only)
   const [deletedWork] = await db.select().from(works).where(eq(works.id, workId))
   if (!deletedWork) throw createError({ statusCode: 404, message: 'Работа не найдена' })
+
+  // 🕒 Подневка: право `daily-work.edit` разрешает удалять ТОЛЬКО подённые
+  // записи (прораб редактирует день, заменяя назначения). «Объёмные» работы
+  // удаляются только по праву `works.delete`.
+  const user = event.context.user as DbUser | undefined
+  const canDeleteWorks = user ? await hasUserPermission(user, 'works', 'delete') : false
+
+  if (!canDeleteWorks) {
+    const canEditDaily = user ? await hasUserPermission(user, 'daily-work', 'edit') : false
+    if (!canEditDaily || deletedWork.workSource !== 'daily') {
+      throw createError({ statusCode: 403, message: 'Доступ запрещён. Требуется право: works.delete' })
+    }
+
+    // Оплаченную подёнку удалять нельзя — сначала снять оплату (это уже финконтур).
+    if (deletedWork.paid) {
+      throw createError({ statusCode: 403, message: 'Оплаченную подневку удаляет только финансовая роль' })
+    }
+  }
 
   // ✅ Все изменения в одной транзакции
   await db.transaction(async (tx) => {
@@ -83,6 +103,6 @@ export default defineEventHandler(async (event) => {
 
   return {
     message: 'Работа успешно удалена',
-    deletedWork
+    deletedWork: guardWorkRow(event, deletedWork)
   }
 })

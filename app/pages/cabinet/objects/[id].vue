@@ -96,7 +96,7 @@
                 <span class="info-row__value">{{ groupStatusCounts.completed }} / {{ groupStatusCounts.canceled }}</span>
               </div>
             </div>
-            <div class="info-row">
+            <div v-if="canViewFinance" class="info-row">
               <Icon name="mdi:file-sign" size="16" class="info-row__icon" />
               <div class="info-row__body">
                 <span class="info-row__label">Договоры</span>
@@ -105,7 +105,7 @@
                 </span>
               </div>
             </div>
-            <div class="info-row">
+            <div v-if="canViewFinance" class="info-row">
               <Icon name="mdi:cash-check" size="16" class="info-row__icon" />
               <div class="info-row__body">
                 <span class="info-row__label">Счета</span>
@@ -114,7 +114,7 @@
                 </span>
               </div>
             </div>
-            <div class="info-row">
+            <div v-if="canViewFinance" class="info-row">
               <Icon name="mdi:file-check-outline" size="16" class="info-row__icon" />
               <div class="info-row__body">
                 <span class="info-row__label">Акты</span>
@@ -184,8 +184,8 @@
           </div>
         </div>
 
-        <!-- Баланс -->
-        <div class="balance-card">
+        <!-- Баланс (финансы — только для финансовых ролей) -->
+        <div v-if="canViewFinance" class="balance-card">
           <div class="balance-card__header">
             <span class="balance-card__title">{{ isGroupView ? 'Баланс организации' : 'Баланс объекта' }}</span>
           </div>
@@ -257,13 +257,13 @@
 
       <!-- Разбивка по объектам организации -->
       <PagesCabinetObjectsGroupFinanceBreakdown
-        v-if="isGroupView"
+        v-if="isGroupView && canViewFinance"
         :objects="groupObjects"
         :totals="totals"
       />
 
-      <!-- Договорённости (всегда видимый блок) -->
-      <div class="agreements-block">
+      <!-- Договорённости (суммы — только для финансовых ролей) -->
+      <div v-if="canViewFinance" class="agreements-block">
         <PagesCabinetObjectsGroupAgreements
           v-if="isGroupView"
           :objects="groupObjects"
@@ -276,8 +276,8 @@
         />
       </div>
 
-      <!-- Вкладки -->
-      <div class="tabs-card">
+      <!-- Вкладки (Операции/Материалы/Документы — финансовые разделы) -->
+      <div v-if="tabs.length" class="tabs-card">
         <div class="tabs-nav" role="tablist" aria-label="Разделы объекта">
           <button
             v-for="tab in tabs"
@@ -384,6 +384,9 @@ const route = useRoute()
 const router = useRouter()
 const api = useApi()
 const { can, hasRole } = usePermissions()
+// 💰 Финансовый контур: без финансовой роли денежные блоки/вкладки не рисуем
+// (сервер их и не отдаст — см. server/utils/financeGuard.ts).
+const { canViewFinance } = useFinanceAccess()
 const objectId = computed(() => Number(route.params.id))
 
 // Сводный режим запрашивается ссылкой (?view=all) — ещё до загрузки данных.
@@ -417,9 +420,13 @@ const allTabs = [
 type TabKey = typeof allTabs[number]['key']
 
 const canViewMaterials = computed(() => can('materials', 'view'))
-// «Материалы» доступны только при праве materials.view — иначе не показываем
-// вкладку, чтобы не ловить 403 и тосты от /api/materials.
-const tabs = computed(() => allTabs.filter(tab => tab.key !== 'materials' || canViewMaterials.value))
+// Вкладки объекта (Операции/Материалы/Документы) — все финансовые:
+// без финансовой роли не показываем ни одну (чтобы не ловить 403 и не светить
+// сметы/счета/акты). «Материалы» дополнительно требуют materials.view.
+const tabs = computed(() => {
+  if (!canViewFinance.value) return []
+  return allTabs.filter(tab => tab.key !== 'materials' || canViewMaterials.value)
+})
 
 function setTab(key: TabKey) {
   currentTab.value = key

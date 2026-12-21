@@ -21,6 +21,7 @@ import { db } from '../../../db'
 import { works, masters, workers, objects } from '../../../db/schema'
 import { eq, sql } from 'drizzle-orm'
 import { logDailyWork } from '../../../utils/workDailyLog'
+import { guardWorkRow } from '../../../utils/financeGuard'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -212,6 +213,6 @@ export default defineEventHandler(async (event) => {
         }
         await logDailyWork(event, 'updated', saved, changes)
       }
-      return saved
+      return guardWorkRow(event, saved)
     })
 })

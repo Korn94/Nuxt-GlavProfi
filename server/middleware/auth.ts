@@ -31,6 +31,14 @@ import {
   type DbUser
 } from '../utils/permissions'
 
+import { financeGuard } from '../utils/financeAccess'
+
+import {
+  getPathWithoutQuery,
+  matchPath,
+  resolveRequirement
+} from '../utils/authRouteRules'
+
 // ============================================
 // 1. ТИПЫ ДЛЯ КОНФИГУРАЦИИ ТРЕБОВАНИЙ К ПУТИ
 // ============================================
@@ -117,6 +125,63 @@ async function hasMineAgreementsAccess(user: DbUser): Promise<boolean> {
   return hasUserPermission(user, 'objects', 'view')
 }
 
+// ============================================
+// 💰 ФИНАНСОВЫЙ КОНТУР — готовые требования
+// ============================================
+// Чисто финансовые эндпоинты: нужно И право на действие, И финансовая роль
+// (`FINANCE_ROLES`). Ошибочно выданное право на страницу деньги не открывает.
+
+const canViewObjectFinance = financeGuard('objects', 'view')
+const canCreateObjectFinance = financeGuard('objects', 'create')
+const canEditObjectFinance = financeGuard('objects', 'edit')
+const canDeleteObjectFinance = financeGuard('objects', 'delete')
+const canSpecialObjectFinance = financeGuard('objects', 'special')
+
+const canViewOperationsFinance = financeGuard('operations', 'view')
+const canCreateOperationsFinance = financeGuard('operations', 'create')
+const canEditOperationsFinance = financeGuard('operations', 'edit')
+const canDeleteOperationsFinance = financeGuard('operations', 'delete')
+
+const canViewContractorsFinance = financeGuard('contractors', 'view')
+const canCreateContractorsFinance = financeGuard('contractors', 'create')
+const canEditContractorsFinance = financeGuard('contractors', 'edit')
+const canDeleteContractorsFinance = financeGuard('contractors', 'delete')
+const canSpecialContractorsFinance = financeGuard('contractors', 'special')
+
+const canViewPartnersFinance = financeGuard('partners', 'view')
+const canCreatePartnersFinance = financeGuard('partners', 'create')
+const canEditPartnersFinance = financeGuard('partners', 'edit')
+const canDeletePartnersFinance = financeGuard('partners', 'delete')
+
+// ============================================
+// 🕒 ПОДНЕВКА (исключение по продукту)
+// ============================================
+// Прораб ВИДИТ ставки и суммы в подневке, поэтому эндпоинты
+// `/api/works/daily-work/*` НЕ закрываются финансовым контуром — им достаточно
+// права на страницу `daily-work` (это же право проверяет и UI страницы).
+
+/**
+ * Создание работы: право `works.create` (страница «Работы») ИЛИ
+ * `daily-work.create` (прораб создаёт подённые назначения).
+ * Для второго случая хендлер `POST /api/works` принудительно ставит
+ * `workSource: 'daily'` и `paid: false` (см. server/api/works/index.post.ts).
+ */
+async function canCreateWork(user: DbUser): Promise<boolean> {
+  if (await hasUserPermission(user, 'works', 'create')) return true
+  return hasUserPermission(user, 'daily-work', 'create')
+}
+
+/**
+ * Удаление работы: право `works.delete` ИЛИ `daily-work.edit`
+ * (в подневке прораб редактирует день, заменяя назначения).
+ * Для второго случая хендлер `DELETE /api/works/[id]` разрешает удалять
+ * только подённые записи (`workSource === 'daily'`).
+ */
+async function canDeleteWork(user: DbUser): Promise<boolean> {
+  if (await hasUserPermission(user, 'works', 'delete')) return true
+  return hasUserPermission(user, 'daily-work', 'edit')
+}
+
 // ✅ Исправлено: тип теперь допускает массив требований для разных HTTP-методов
 const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
   // ═══════════════════════════════════════════════════════════════
@@ -136,116 +201,192 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
   // ═══════════════════════════════════════════════════════════════
   // 🏗️ ОБЪЕКТЫ (objects)
   // ═══════════════════════════════════════════════════════════════
-  // ✅ Специфичный маршрут должен идти ДО общих `/api/objects` и `/api/objects/[id]`,
-  //    т.к. первый match выигрывает (matchPath для `/api/objects` матчит любой вложенный путь).
-  '/api/objects/active': { type: 'page', value: 'objects', action: 'view' },
+  // ⚠️ Правила разведены по HTTP-методам: GET → view, POST → create,
+  //    PUT/PATCH → edit, DELETE → delete. Раньше `PUT/DELETE /api/objects/[id]`
+  //    проходили по праву `view` (и были затенены правилом-префиксом).
+  // 💰 Финансовые подресурсы (`budget/balance/operations/comings/expenses/
+  //    invoices/acts/contract`) дополнительно закрыты финансовым контуром:
+  //    нужно И право на действие, И финансовая роль (FINANCE_ROLES).
+  // 🏢 Организации (группы объектов) — нефинансовые; вложенные списки/итоги
+  //    чистятся санитайзером (server/utils/financeGuard.ts).
 
-  // 🏢 ОРГАНИЗАЦИИ (группы объектов одного клиента)
-  // ⚠️ Специфичные маршруты — ДО общего '/api/object-groups' (он матчит любой вложенный путь).
   '/api/object-groups/[id]/objects/[objectId]': { type: 'page', value: 'objects', action: 'edit' },
-  '/api/object-groups/[id]/objects': { type: 'page', value: 'objects', action: 'edit' },
+  '/api/object-groups/[id]/objects': [
+    { type: 'page', value: 'objects', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'objects', action: 'edit', methods: ['POST', 'PUT', 'PATCH', 'DELETE'] }
+  ],
   '/api/object-groups/[id]': [
     { type: 'page', value: 'objects', action: 'view', methods: ['GET'] },
-    { type: 'page', value: 'objects', action: 'edit', methods: ['PUT', 'PATCH', 'DELETE'] }
+    { type: 'page', value: 'objects', action: 'edit', methods: ['PUT', 'PATCH'] },
+    { type: 'page', value: 'objects', action: 'delete', methods: ['DELETE'] }
   ],
   '/api/object-groups': [
     { type: 'page', value: 'objects', action: 'view', methods: ['GET'] },
     { type: 'page', value: 'objects', action: 'create', methods: ['POST'] }
   ],
 
-  '/api/objects': { type: 'page', value: 'objects', action: 'view' },
-  '/api/objects/': { type: 'page', value: 'objects', action: 'create' },
-  '/api/objects/[id]': { type: 'page', value: 'objects', action: 'view' },
-  '/api/objects/[id]/full': { type: 'page', value: 'objects', action: 'view' },
-  '/api/objects/[id]/contract': { type: 'page', value: 'objects', action: 'view' },
-  '/api/objects/[id]/balance': { type: 'page', value: 'objects', action: 'view' },
-  '/api/objects/[id]/operations': { type: 'page', value: 'objects', action: 'view' },
-  '/api/objects/[id]/comings': { type: 'page', value: 'objects', action: 'view' },
-  '/api/objects/[id]/expenses': { type: 'page', value: 'objects', action: 'view' },
-  '/api/objects/contract/[id]': { type: 'page', value: 'objects', action: 'edit' },
+  // ── Объект: карточка и метаданные (ответ санитайзится) ──────────
+  '/api/objects/active': { type: 'page', value: 'objects', action: 'view', methods: ['GET'] },
+  '/api/objects/[id]/full': { type: 'page', value: 'objects', action: 'view', methods: ['GET'] },
+  '/api/objects/[id]/group': { type: 'page', value: 'objects', action: 'view', methods: ['GET'] },
 
-  '/api/objects/[id]/budget': { type: 'page', value: 'objects', action: 'view' },
-  '/api/objects/budget/[id]': { type: 'page', value: 'objects', action: 'edit' },
-  '/api/objects/budget/[id]/status': { type: 'page', value: 'objects', action: 'edit' },
+  // ── Объект: финансы (только финансовый контур) ──────────────────
+  '/api/objects/[id]/balance': { type: 'custom', value: canViewObjectFinance, methods: ['GET'] },
+  '/api/objects/[id]/operations': { type: 'custom', value: canViewObjectFinance, methods: ['GET'] },
+  '/api/objects/[id]/comings': { type: 'custom', value: canViewObjectFinance, methods: ['GET'] },
+  '/api/objects/[id]/expenses': { type: 'custom', value: canViewObjectFinance, methods: ['GET'] },
 
-  '/api/objects/[id]/acts': { type: 'page', value: 'objects', action: 'view' },
-  '/api/objects/acts/[id]': { type: 'page', value: 'objects', action: 'edit' },
+  '/api/objects/[id]/contract': [
+    { type: 'custom', value: canViewObjectFinance, methods: ['GET'] },
+    { type: 'custom', value: canEditObjectFinance, methods: ['POST', 'PUT', 'PATCH'] }
+  ],
+  '/api/objects/contract/[id]': [
+    { type: 'custom', value: canEditObjectFinance, methods: ['PUT', 'PATCH'] },
+    { type: 'custom', value: canDeleteObjectFinance, methods: ['DELETE'] }
+  ],
 
-  '/api/objects/[id]/invoices': { type: 'page', value: 'objects', action: 'view' },
-  '/api/objects/invoices/[id]': { type: 'page', value: 'objects', action: 'edit' },
+  '/api/objects/[id]/budget': [
+    { type: 'custom', value: canViewObjectFinance, methods: ['GET'] },
+    { type: 'custom', value: canEditObjectFinance, methods: ['POST'] }
+  ],
+  '/api/objects/budget/[id]': [
+    { type: 'custom', value: canEditObjectFinance, methods: ['PUT', 'PATCH'] },
+    { type: 'custom', value: canDeleteObjectFinance, methods: ['DELETE'] }
+  ],
+  '/api/objects/budget/[id]/status': { type: 'custom', value: canEditObjectFinance, methods: ['PUT', 'PATCH'] },
+
+  '/api/objects/[id]/acts': [
+    { type: 'custom', value: canViewObjectFinance, methods: ['GET'] },
+    { type: 'custom', value: canEditObjectFinance, methods: ['POST'] }
+  ],
+  '/api/objects/acts/[id]': [
+    { type: 'custom', value: canEditObjectFinance, methods: ['PUT', 'PATCH'] },
+    { type: 'custom', value: canDeleteObjectFinance, methods: ['DELETE'] }
+  ],
+
+  '/api/objects/[id]/invoices': [
+    { type: 'custom', value: canViewObjectFinance, methods: ['GET'] },
+    { type: 'custom', value: canEditObjectFinance, methods: ['POST'] }
+  ],
+  '/api/objects/invoices/[id]': [
+    { type: 'custom', value: canEditObjectFinance, methods: ['PUT', 'PATCH'] },
+    { type: 'custom', value: canDeleteObjectFinance, methods: ['DELETE'] }
+  ],
+
+  // ── Объект: CRUD (ответ санитайзится: без денежных колонок) ─────
+  '/api/objects': [
+    { type: 'page', value: 'objects', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'objects', action: 'create', methods: ['POST'] }
+  ],
+  '/api/objects/[id]': [
+    { type: 'page', value: 'objects', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'objects', action: 'edit', methods: ['PUT', 'PATCH'] },
+    { type: 'page', value: 'objects', action: 'delete', methods: ['DELETE'] }
+  ],
 
   // ═══════════════════════════════════════════════════════════════
   // 💰 ФИНАНСОВЫЕ ОПЕРАЦИИ (operations = comings + expenses)
   // ═══════════════════════════════════════════════════════════════
-  '/api/comings': { type: 'page', value: 'operations', action: 'view' },
-  '/api/comings/[id]': { type: 'page', value: 'operations', action: 'view' },
-  '/api/expenses': { type: 'page', value: 'operations', action: 'view' },
-  '/api/expenses/[id]': { type: 'page', value: 'operations', action: 'view' },
-  '/api/expenses/stats': { type: 'page', value: 'operations', action: 'view' },
-  '/api/balance': { type: 'page', value: 'operations', action: 'view' },
-  '/api/salary-deductions': { type: 'page', value: 'operations', action: 'view' },
+  // Всё это — чистые деньги: только финансовый контур (FINANCE_ROLES) + право страницы.
+  '/api/comings': [
+    { type: 'custom', value: canViewOperationsFinance, methods: ['GET'] },
+    { type: 'custom', value: canCreateOperationsFinance, methods: ['POST'] }
+  ],
+  '/api/comings/[id]': [
+    { type: 'custom', value: canViewOperationsFinance, methods: ['GET'] },
+    { type: 'custom', value: canEditOperationsFinance, methods: ['PUT', 'PATCH'] },
+    { type: 'custom', value: canDeleteOperationsFinance, methods: ['DELETE'] }
+  ],
+  '/api/expenses/stats': { type: 'custom', value: canViewOperationsFinance, methods: ['GET'] },
+  '/api/expenses': [
+    { type: 'custom', value: canViewOperationsFinance, methods: ['GET'] },
+    { type: 'custom', value: canCreateOperationsFinance, methods: ['POST'] }
+  ],
+  '/api/expenses/[id]': [
+    { type: 'custom', value: canViewOperationsFinance, methods: ['GET'] },
+    { type: 'custom', value: canEditOperationsFinance, methods: ['PUT', 'PATCH'] },
+    { type: 'custom', value: canDeleteOperationsFinance, methods: ['DELETE'] }
+  ],
+  '/api/balance': { type: 'custom', value: canViewOperationsFinance, methods: ['GET'] },
+  '/api/salary-deductions': { type: 'custom', value: canViewOperationsFinance, methods: ['GET'] },
 
   // ═══════════════════════════════════════════════════════════════
   // 📦 МАТЕРИАЛЫ (materials)
   // ═══════════════════════════════════════════════════════════════
-  '/api/materials': { type: 'page', value: 'materials', action: 'view' },
-  '/api/materials/[id]': { type: 'page', value: 'materials', action: 'view' },
+  // Право страницы остаётся за матрицей; суммы (`amount`) вырезаются
+  // санитайзером для не-финансовых ролей (server/utils/financeGuard.ts).
+  '/api/materials': [
+    { type: 'page', value: 'materials', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'materials', action: 'create', methods: ['POST'] }
+  ],
   '/api/materials/toggle-check/[id]': { type: 'page', value: 'materials', action: 'special' },
+  '/api/materials/[id]': [
+    { type: 'page', value: 'materials', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'materials', action: 'edit', methods: ['PUT', 'PATCH'] },
+    { type: 'page', value: 'materials', action: 'delete', methods: ['DELETE'] }
+  ],
 
   // ═══════════════════════════════════════════════════════════════
   // 🔨 РАБОТЫ (works)
   // ═══════════════════════════════════════════════════════════════
   // ✅ Self-эндпоинт «Мои договорённости» (только свои данные): контрагент
   //    получает доступ по isContractor (ID определяется на сервере), а админ/менеджер —
-  //    по праву objects.view (как раньше). ВАЖНО: этот паттерн ДОЛЖЕН идти ДО `/api/works`,
-  //    т.к. `/api/works` матчит любой вложенный путь через startsWith
-  //    (иначе `/api/works/agreements/mine` попадёт под требование `works.view`).
+  //    по праву objects.view. Специфичность матчинга гарантирует, что это правило
+  //    выигрывает у общего `/api/works`.
   '/api/works/agreements/mine': { type: 'custom', value: hasMineAgreementsAccess, methods: ['GET'] },
 
-  // Заявки на объём по прайс-карточкам (подтверждение/отклонение) — право objects.special,
-  // как у приёмки договорённостей. ВАЖНО: до `/api/works` — иначе матчится startsWith'ом
-  // и требование превратится в works.view (см. комментарий выше про mine).
+  // Заявки на объём по прайс-карточкам (подтверждение/отклонение) — финконтур + objects.special.
   '/api/works/agreements/[id]/confirm-proposal': {
-    type: 'page',
-    value: 'objects',
-    action: 'special',
+    type: 'custom',
+    value: canSpecialObjectFinance,
     methods: ['POST']
   },
   '/api/works/agreements/[id]/reject-proposal': {
-    type: 'page',
-    value: 'objects',
-    action: 'special',
+    type: 'custom',
+    value: canSpecialObjectFinance,
     methods: ['POST']
   },
 
-  '/api/works': { type: 'page', value: 'works', action: 'view' },
-  '/api/works/[id]': { type: 'page', value: 'works', action: 'view' },
-  '/api/works/daily-work/active-objects': { type: 'page', value: 'works', action: 'view' },
-  '/api/works/daily-work/daily-assignments': { type: 'page', value: 'works', action: 'view' },
-  '/api/works/daily-work/workers-with-daily-rate': { type: 'page', value: 'works', action: 'view' },
-  '/api/works/daily-work/bulk': { type: 'page', value: 'works', action: 'create' },
+  // 🕒 ПОДНЕВКА: прораб ВИДИТ ставки и суммы — финансовым контуром не закрываем.
+  //    Право страницы `daily-work` (совпадает с проверкой UI страницы).
+  '/api/works/daily-work/active-objects': { type: 'page', value: 'daily-work', action: 'view', methods: ['GET'] },
+  '/api/works/daily-work/daily-assignments': { type: 'page', value: 'daily-work', action: 'view', methods: ['GET'] },
+  '/api/works/daily-work/workers-with-daily-rate': { type: 'page', value: 'daily-work', action: 'view', methods: ['GET'] },
+  '/api/works/daily-work/log': { type: 'page', value: 'daily-work', action: 'view', methods: ['GET'] },
+  '/api/works/daily-work/bulk': { type: 'page', value: 'daily-work', action: 'create', methods: ['POST'] },
 
+  // Оплата работ — движение денег (баланс контрагента, totalWorks объекта) → финконтур.
+  '/api/works/pay-work/[id]': { type: 'custom', value: financeGuard('works', 'special') },
+  '/api/works/create-and-pay': { type: 'custom', value: financeGuard('works', 'special') },
+
+  // Приёмка/отклонение работ деньгами не оперируют — право страницы.
   '/api/works/accept/[id]': { type: 'page', value: 'works', action: 'special' },
   '/api/works/reject/[id]': { type: 'page', value: 'works', action: 'special' },
-  '/api/works/pay-work/[id]': { type: 'page', value: 'works', action: 'special' },
-  '/api/works/create-and-pay': { type: 'page', value: 'works', action: 'special' },
 
-  // Договорённости (agreements) — привязаны к objects
-  // ✅ Теперь разные методы проверяются по разным правилам
+  // Договорённости (agreements) — суммы, привязаны к objects → финконтур.
+  '/api/works/agreements/[id]/accept': { type: 'custom', value: canSpecialObjectFinance },
   '/api/works/agreements': [
-    { type: 'page', value: 'objects', action: 'view', methods: ['GET'] },
-    { type: 'page', value: 'objects', action: 'create', methods: ['POST'] }
+    { type: 'custom', value: canViewObjectFinance, methods: ['GET'] },
+    { type: 'custom', value: canCreateObjectFinance, methods: ['POST'] }
   ],
   '/api/works/agreements/[id]': [
-    { type: 'page', value: 'objects', action: 'view', methods: ['GET'] },
-    { type: 'page', value: 'objects', action: 'edit', methods: ['PATCH', 'PUT'] },
-    { type: 'page', value: 'objects', action: 'delete', methods: ['DELETE'] }
+    { type: 'custom', value: canViewObjectFinance, methods: ['GET'] },
+    { type: 'custom', value: canEditObjectFinance, methods: ['PATCH', 'PUT'] },
+    { type: 'custom', value: canDeleteObjectFinance, methods: ['DELETE'] }
   ],
-  '/api/works/agreements/[id]/accept': { 
-    type: 'page', 
-    value: 'objects', 
-    action: 'special' 
-  },
+
+  // Список/единичная работа: право страницы; сумма (`workerAmount`) вырезается
+  // санитайзером. Создание/удаление доступно и прорабу — через право `daily-work`
+  // (хендлеры дополнительно ограничивают такие записи признаком `workSource = 'daily'`).
+  '/api/works': [
+    { type: 'page', value: 'works', action: 'view', methods: ['GET'] },
+    { type: 'custom', value: canCreateWork, methods: ['POST'] }
+  ],
+  '/api/works/[id]': [
+    { type: 'page', value: 'works', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'works', action: 'edit', methods: ['PUT', 'PATCH'] },
+    { type: 'custom', value: canDeleteWork, methods: ['DELETE'] }
+  ],
 
   // ═══════════════════════════════════════════════════════════════
   // 👥 КОНТРАГЕНТЫ (contractors)
@@ -260,11 +401,21 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
   '/api/contractors/me/daily-stats': { type: 'custom', value: isContractor },
   '/api/contractors/me/daily-recent': { type: 'custom', value: isContractor },
 
-  '/api/contractors/[type]': { type: 'page', value: 'contractors', action: 'view' },
-  '/api/contractors/[type]/[id]': { type: 'page', value: 'contractors', action: 'view' },
-  '/api/contractors/[type]/[id]/expenses': { type: 'page', value: 'contractors', action: 'view' },
-  '/api/contractors/[type]/[id]/incomes': { type: 'page', value: 'contractors', action: 'view' },
-  '/api/contractors/[type]/[id]/recalculate-balance': { type: 'page', value: 'contractors', action: 'special' },
+  // Чужие контрагенты: чтение — по праву страницы (balance/dailyRate вырезаются
+  // санитайзером), запись и чисто финансовые подресурсы — только финконтур.
+  '/api/contractors/[type]/[id]/expenses': { type: 'custom', value: canViewContractorsFinance, methods: ['GET'] },
+  '/api/contractors/[type]/[id]/incomes': { type: 'custom', value: canViewContractorsFinance, methods: ['GET'] },
+  '/api/contractors/[type]/[id]/daily-stats': { type: 'custom', value: canViewContractorsFinance, methods: ['GET'] },
+  '/api/contractors/[type]/[id]/recalculate-balance': { type: 'custom', value: canSpecialContractorsFinance },
+  '/api/contractors/[type]/[id]': [
+    { type: 'page', value: 'contractors', action: 'view', methods: ['GET'] },
+    { type: 'custom', value: canEditContractorsFinance, methods: ['PUT', 'PATCH'] },
+    { type: 'custom', value: canDeleteContractorsFinance, methods: ['DELETE'] }
+  ],
+  '/api/contractors/[type]': [
+    { type: 'page', value: 'contractors', action: 'view', methods: ['GET'] },
+    { type: 'custom', value: canCreateContractorsFinance, methods: ['POST'] }
+  ],
 
   // ═══════════════════════════════════════════════════════════════
   // 💲 ПРАЙС-ЛИСТ (price)
@@ -374,23 +525,23 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
   '/api/partner/me': { type: 'custom', value: (user) => user.role === 'partner' },
   '/api/partner/check-phone': { type: 'custom', value: (user) => user.role === 'partner' },
 
-  // Админ: управление партнёрами
+  // Админ: управление партнёрами (выплаты/проценты = финансы → финконтур + право страницы)
   '/api/partners': [
-    { type: 'page', value: 'partners', action: 'view', methods: ['GET'] },
-    { type: 'page', value: 'partners', action: 'create', methods: ['POST'] },
+    { type: 'custom', value: canViewPartnersFinance, methods: ['GET'] },
+    { type: 'custom', value: canCreatePartnersFinance, methods: ['POST'] }
   ],
   '/api/partners/[id]': [
-    { type: 'page', value: 'partners', action: 'view', methods: ['GET'] },
-    { type: 'page', value: 'partners', action: 'edit', methods: ['PUT'] },
-    { type: 'page', value: 'partners', action: 'delete', methods: ['DELETE'] },
+    { type: 'custom', value: canViewPartnersFinance, methods: ['GET'] },
+    { type: 'custom', value: canEditPartnersFinance, methods: ['PUT'] },
+    { type: 'custom', value: canDeletePartnersFinance, methods: ['DELETE'] }
   ],
 
   // Админ: управление сделками (лидами)
   // (GET/POST /api/partners/[id]/leads покрываются префиксом /api/partners выше)
   '/api/partner-leads/[id]': [
-    { type: 'page', value: 'partners', action: 'view', methods: ['GET'] },
-    { type: 'page', value: 'partners', action: 'edit', methods: ['PUT'] },
-    { type: 'page', value: 'partners', action: 'delete', methods: ['DELETE'] },
+    { type: 'custom', value: canViewPartnersFinance, methods: ['GET'] },
+    { type: 'custom', value: canEditPartnersFinance, methods: ['PUT'] },
+    { type: 'custom', value: canDeletePartnersFinance, methods: ['DELETE'] }
   ],
 
   // 🪵 Серверные логи (страница «Диагностика»): только администратор.
@@ -403,23 +554,8 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
 // ============================================
 // 4. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ РОУТИНГА
 // ============================================
-
-function getPathWithoutQuery(path: string): string {
-  return path.split('?')[0] || ''
-}
-
-function matchPath(pattern: string, path: string): boolean {
-  if (!pattern.includes('**') && !pattern.includes('[')) {
-    return path === pattern || path.startsWith(pattern + '/') || path.startsWith(pattern)
-  }
-
-  let escaped = pattern.replace(/[-\/\\^$+?.()|{}]/g, '\\$&')
-  escaped = escaped.replace(/\[[^\]]+\]/g, '[^/]+')
-  escaped = escaped.replace(/\*\*/g, '.*')
-
-  const regex = new RegExp(`^${escaped}$`)
-  return regex.test(path)
-}
+// Матчинг путей и выбор самого специфичного правила вынесены в
+// server/utils/authRouteRules.ts (чистые функции + покрыты unit-тестами).
 
 function isPublicPath(path: string): boolean {
   for (const publicPath of PUBLIC_PATHS) {
@@ -436,27 +572,6 @@ function isPublicPath(path: string): boolean {
     if (publicPath.endsWith('/') && path.startsWith(publicPath)) return true
   }
   return false
-}
-
-// ✅ Исправлено: принимает method и корректно обрабатывает массивы
-function getRequirementForPath(path: string, method: string): PathRequirement | null {
-  for (const [pattern, requirement] of Object.entries(PROTECTED_PATHS)) {
-    if (!matchPath(pattern, path)) continue
-
-    // Если requirement — массив, ищем подходящий по методу
-    if (Array.isArray(requirement)) {
-      const matched = requirement.find(r => 
-        !r.methods || r.methods.includes(method.toUpperCase())
-      )
-      if (matched) return matched
-    } else {
-      // Если не массив и нет restrictions по методам — подходит
-      if (!requirement.methods || requirement.methods.includes(method.toUpperCase())) {
-        return requirement
-      }
-    }
-  }
-  return null
 }
 
 // ============================================
@@ -483,8 +598,8 @@ export default defineEventHandler(async (event) => {
   }
 
   // ✅ Исправлено: убран дублирующий вызов до try
-  // ✅ Исправлено: передаётся method
-  const requirement = getRequirementForPath(path, method)
+  // ✅ Исправлено: передаётся method; выигрывает САМОЕ СПЕЦИФИЧНОЕ правило
+  const { requirement, methodNotAllowed } = resolveRequirement(PROTECTED_PATHS, path, method)
 
   try {
     // ============================================
@@ -518,6 +633,14 @@ export default defineEventHandler(async (event) => {
 
     // Если требований нет — доступ разрешён (эндпоинт не защищён правами)
     if (!requirement) {
+      // Fail-closed: путь защищён, но для этого HTTP-метода правило не разрешено
+      if (methodNotAllowed) {
+        throw createError({
+          statusCode: 403,
+          statusMessage: `Метод ${(method || 'GET').toUpperCase()} запрещён для этого раздела`
+        })
+      }
+
       if (isPermissionsPath) {
         console.log(`[AuthMiddleware] ℹ️  Нет требований к пути, доступ разрешён`)
       }
@@ -596,3 +719,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 })
+
+// Экспорт политики путей — для unit-тестов (tests/auth-route-rules.test.ts).
+// Nitro использует только default-экспорт (обработчик), именованные игнорируются.
+export { PROTECTED_PATHS, PUBLIC_PATHS }
