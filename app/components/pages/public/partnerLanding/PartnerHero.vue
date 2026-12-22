@@ -7,6 +7,9 @@
       </div>
       <div class="partner__nav-links">
         <a class="navlink partner__nav-how" href="#how">Как это работает</a>
+        <NuxtLink class="navlink navlink--cases partner__nav-cases" to="/projects">
+          Кейсы
+        </NuxtLink>
         <NuxtLink class="navlink" to="/login?redirect=/cabinet/partner">Вход</NuxtLink>
         <NuxtLink class="navlink navlink--primary" to="/partner/register">
           Регистрация
@@ -190,12 +193,41 @@ $dark: #171a1c;
   align-items: center;
   gap: 18px;
 
+  // Чуть плотнее на планшетах: в шапке четыре пункта (включая «Кейсы»)
+  @media (max-width: 768px) { gap: 14px; }
   @media (max-width: 640px) { gap: 12px; }
 }
 
-// Ссылки «Вход» / «Регистрация» видны и на мобильных
-.partner__nav-links .navlink:not(.partner__nav-how) {
+// Ссылки «Вход» / «Регистрация» видны и на мобильных.
+// «Как это работает» и «Кейсы» на узких экранах скрыты: портфолио доступно
+// из нижней панели навигации сайта, а в шапке остаётся место под CTA.
+.partner__nav-links .navlink:not(.partner__nav-how):not(.partner__nav-cases) {
   @media (max-width: 640px) { display: inline-flex; }
+}
+
+// «Кейсы» — вторичная кнопка шапки (в тон .btn--light из hero):
+// ведёт на общее портфолио компании и не спорит с тёмной «Регистрацией».
+.navlink--cases {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #fff;
+  border: 1px solid $line;
+  color: $ink;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-weight: 700;
+  text-decoration: none;
+
+  &:hover {
+    color: $ink;
+    background: #fafaf6;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06);
+  }
+
+  // Явно, т.к. .navlink--cases идёт в стилях ниже .navlink и его display
+  // перебил бы мобильное скрытие из базового класса.
+  @media (max-width: 640px) { display: none; }
 }
 
 .navlink--primary {
