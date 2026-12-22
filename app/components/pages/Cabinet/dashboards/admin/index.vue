@@ -54,7 +54,7 @@
         </div>
 
         <PagesCabinetDashboardsAdminAttentionCard :data="data" />
-        <PagesCabinetDashboardsAdminKpiStrip :finance="data.finance" />
+        <PagesCabinetDashboardsAdminKpiStrip :finance="data.finance" :period="data.period" />
         <PagesCabinetDashboardsAdminFinanceCharts :data="data" />
 
         <div class="home-grid">

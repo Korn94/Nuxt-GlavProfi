@@ -2,18 +2,49 @@
 <!-- KPI за период со сравнением с предыдущим периодом такой же длины -->
 <template>
   <div class="kpi">
-    <div v-for="item in items" :key="item.key" class="kpi__item" :class="`kpi__item--${item.tone}`">
-      <div class="kpi__head">
-        <span class="kpi__icon"><Icon :name="item.icon" size="15" /></span>
-        <span class="kpi__label">{{ item.label }}</span>
-      </div>
-      <div class="kpi__value">{{ item.value }}</div>
-      <div class="kpi__foot">
-        <span v-if="item.delta !== null" class="kpi__delta" :class="`kpi__delta--${item.deltaTone}`">
-          <Icon :name="item.delta >= 0 ? 'mdi:arrow-up' : 'mdi:arrow-down'" size="12" />
-          {{ Math.abs(item.delta).toLocaleString('ru-RU') }}%
-        </span>
-        <span class="kpi__hint">{{ item.hint }}</span>
+    <!-- Контекст: какие даты сравниваются (прошлый период той же длины) -->
+    <div class="kpi__context">
+      <Icon name="mdi:calendar-range" size="14" />
+      <span>Период: <b>{{ compare.curRange }}</b></span>
+      <span class="kpi__context-sep">·</span>
+      <span>сравнение с предыдущим: <b>{{ compare.prevRange }}</b></span>
+    </div>
+
+    <div class="kpi__grid">
+      <div
+        v-for="item in compare.rows"
+        :key="item.key"
+        class="kpi__item"
+        :class="`kpi__item--${item.tone}`"
+        :title="item.tooltip"
+      >
+        <div class="kpi__head">
+          <span class="kpi__icon"><Icon :name="item.icon" size="15" /></span>
+          <span class="kpi__label">{{ item.label }}</span>
+        </div>
+
+        <div class="kpi__value">{{ item.cur }}</div>
+
+        <!-- Изменение к прошлому периоду -->
+        <div class="kpi__compare">
+          <span v-if="item.dir === null" class="kpi__delta kpi__delta--flat">{{ item.note }}</span>
+          <span v-else-if="item.dir === 0" class="kpi__delta kpi__delta--flat">без изменений</span>
+          <template v-else>
+            <span class="kpi__delta" :class="`kpi__delta--${item.deltaTone}`">
+              <Icon :name="item.dir > 0 ? 'mdi:arrow-up' : 'mdi:arrow-down'" size="12" />
+              {{ item.deltaAbs }}
+            </span>
+            <span v-if="item.deltaPct" class="kpi__pct" :class="`kpi__delta--${item.deltaTone}`">
+              ({{ item.deltaPct }})
+            </span>
+          </template>
+        </div>
+
+        <!-- База сравнения -->
+        <div class="kpi__prev">
+          <span>было {{ item.prev }}</span>
+          <span v-if="item.hint" class="kpi__hint">· {{ item.hint }}</span>
+        </div>
       </div>
     </div>
   </div>
@@ -22,61 +53,50 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { DashFinance } from '~/types/adminDashboard'
+import { buildFinanceCompare, type FinanceComparePeriod } from '~/utils/adminDashboardCompare'
 
-const props = defineProps<{ finance: DashFinance }>()
+const props = defineProps<{
+  finance: DashFinance
+  period: FinanceComparePeriod
+}>()
 
-type Tone = 'success' | 'danger' | 'warning' | 'info' | 'accent'
-
-const items = computed(() => {
-  const f = props.finance
-  const p = f.prev
-  const profit = f.comings - f.expenses
-  const prevProfit = p.comings - p.expenses
-  const margin = f.comings > 0 ? Math.round((profit / f.comings) * 1000) / 10 : null
-
-  // good: рост — это хорошо (приходы, прибыль); для расходов цвет инвертируем
-  const row = (
-    key: string, label: string, icon: string, value: string, tone: Tone,
-    cur: number, prev: number, good: boolean, hint: string
-  ) => {
-    const delta = dashDelta(cur, prev)
-    const up = (delta ?? 0) >= 0
-    return {
-      key, label, icon, value, tone, delta, hint,
-      deltaTone: delta === null || delta === 0 ? 'flat' : (up === good ? 'good' : 'bad')
-    }
-  }
-
-  return [
-    row('in', 'Приходы', 'mdi:trending-up', dashMoney(f.comings), 'success', f.comings, p.comings, true, 'к прошлому периоду'),
-    row('out', 'Расходы', 'mdi:trending-down', dashMoney(f.expenses), 'danger', f.expenses, p.expenses, false, 'к прошлому периоду'),
-    row('profit', 'Прибыль', 'mdi:cash-check', dashMoney(profit), profit >= 0 ? 'accent' : 'danger', profit, prevProfit, true, 'приходы − расходы'),
-    {
-      key: 'margin', label: 'Маржа', icon: 'mdi:percent-outline',
-      value: margin === null ? '—' : `${margin.toLocaleString('ru-RU')}%`,
-      tone: (margin ?? 0) >= 0 ? 'info' : 'danger' as Tone,
-      delta: null, deltaTone: 'flat', hint: 'прибыль / приходы'
-    },
-    {
-      key: 'pending', label: 'Работы к оплате', icon: 'mdi:clock-outline', value: dashMoney(f.pendingWorks),
-      tone: 'warning' as Tone, delta: null, deltaTone: 'flat', hint: 'неоплаченные работы'
-    }
-  ]
-})
+const compare = computed(() => buildFinanceCompare(props.finance, props.period))
 </script>
 
 <style lang="scss" scoped>
 .kpi {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 
-  @media (max-width: 1100px) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  &__context {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: var(--crm-text-sm);
+    color: var(--crm-text-muted);
+
+    b {
+      font-weight: 600;
+      color: var(--crm-text-primary);
+    }
   }
 
-  @media (max-width: 640px) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  &__context-sep { color: var(--crm-text-disabled); }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+
+    @media (max-width: 1100px) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    @media (max-width: 640px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 
   &__item {
@@ -132,28 +152,47 @@ const items = computed(() => {
     text-overflow: ellipsis;
   }
 
-  &__foot {
+  &__compare {
     display: flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 16px;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    min-height: 17px;
   }
 
   &__delta {
     display: inline-flex;
     align-items: center;
-    font-size: var(--crm-text-xs);
+    gap: 2px;
+    font-size: var(--crm-text-sm);
     font-weight: 700;
+    white-space: nowrap;
 
     &--good { color: var(--crm-success); }
     &--bad { color: var(--crm-danger); }
-    &--flat { color: var(--crm-text-muted); }
+    &--flat { color: var(--crm-text-muted); font-weight: 500; }
+    &--neutral { color: var(--crm-warning); }
+  }
+
+  &__pct {
+    font-size: var(--crm-text-xs);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  &__prev {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--crm-text-xs);
+    color: var(--crm-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   &__hint {
-    font-size: var(--crm-text-xs);
     color: var(--crm-text-disabled);
-    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }

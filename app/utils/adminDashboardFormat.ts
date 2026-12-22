@@ -58,3 +58,33 @@ export function dashDelta(current: number, previous: number): number | null {
   if (!previous) return null
   return Math.round(((current - previous) / Math.abs(previous)) * 1000) / 10
 }
+
+/** Знаковая сумма: +220 000 ₽ / −120 000 ₽ / 0 ₽ */
+export function dashSignedMoney(value: unknown): string {
+  const n = Number(value) || 0
+  const abs = dashMoney(Math.abs(n))
+  if (n > 0) return `+${abs}`
+  if (n < 0) return `−${abs}`
+  return abs
+}
+
+/** Знаковое число с единицей: dashSignedNumber(28.2, '%') → «+28,2%», dashSignedNumber(2.1, ' п.п.') → «+2,1 п.п.» */
+export function dashSignedNumber(value: number, suffix = ''): string {
+  const rounded = Math.round(value * 10) / 10
+  const text = Math.abs(rounded).toLocaleString('ru-RU', { maximumFractionDigits: 1 })
+  const sign = rounded > 0 ? '+' : rounded < 0 ? '−' : ''
+  return `${sign}${text}${suffix}`
+}
+
+/** Диапазон дат: «01.11.2026 — 30.11.2026»; compact — «01.11 — 30.11.2026» (если год один) */
+export function dashDateRange(start: string, end: string, compact = false): string {
+  if (!start || !end) return '—'
+  const fmt = (v: string, withYear: boolean) => {
+    const [y, m, d] = v.split('-')
+    if (!y || !m || !d) return v
+    return withYear ? `${d}.${m}.${y}` : `${d}.${m}`
+  }
+  const sameYear = start.slice(0, 4) === end.slice(0, 4)
+  if (compact && sameYear) return `${fmt(start, false)} — ${fmt(end, true)}`
+  return `${fmt(start, true)} — ${fmt(end, true)}`
+}
