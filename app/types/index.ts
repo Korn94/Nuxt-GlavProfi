@@ -19,6 +19,9 @@ declare module 'h3' {
 export interface User {
   id: number
   email: string
+  login?: string
+  /** Телефон (канонический РФ-номер 7XXXXXXXXXX) — заполняется у партнёров при регистрации */
+  phone?: string | null
   name: string
   role: string
   createdAt: string

@@ -97,6 +97,7 @@ export default defineEventHandler(async (event) => {
         login: resolved.user.login,
         role: resolved.user.role,
         name: resolved.user.name,
+        phone: resolved.user.phone ?? null,
         createdAt: resolved.user.createdAt,
         updatedAt: resolved.user.updatedAt
       },

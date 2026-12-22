@@ -309,6 +309,13 @@
       "when": 1797598641378,
       "tag": "0043_youthful_nemesis",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "5",
+      "when": 1797923156099,
+      "tag": "0044_broad_thanos",
+      "breakpoints": true
     }
   ]
 }

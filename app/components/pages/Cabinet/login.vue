@@ -5,10 +5,10 @@
     <div class="container">
       <h1>Вход в систему</h1>
 
-      <!-- Поле логина -->
+      <!-- Поле логина (можно ввести логин или номер телефона) -->
       <div class="input-container">
         <Icon name="mdi:account" class="icon" />
-        <input v-model="login" placeholder="Логин" />
+        <input v-model="login" placeholder="Логин или телефон" />
       </div>
 
       <!-- Поле пароля -->

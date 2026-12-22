@@ -26,6 +26,7 @@ import { users } from '../../db/schema'
 import { eq } from 'drizzle-orm'
 
 import { generateToken } from '../../utils/jwt'
+import { parseLoginIdentifier } from 'shared/utils/authIdentifier'
 import { getObjectsByUser } from '../../utils/objects'
 import { createSession, closeZombieSessions } from '../../utils/sessions'
 import { getUserPermissionsResponse } from '../../utils/permissions'
@@ -41,7 +42,8 @@ import bcryptjs from 'bcryptjs'
 // ============================================
 
 const LoginBodySchema = z.object({
-  login: z.string().min(1, 'Логин обязателен').max(100),
+  // В поле `login` можно передать как логин, так и номер телефона
+  login: z.string().min(1, 'Укажите логин или телефон').max(100),
   password: z.string().min(1, 'Пароль обязателен').max(255),
   visitorId: z.string().optional()
 })
@@ -74,15 +76,24 @@ export default eventHandler(async (event) => {
   const userAgent = getRequestHeader(event, 'user-agent') || undefined
 
   // ============================================
-  // ПОИСК ПОЛЬЗОВАТЕЛЯ В БД
+  // ПОИСК ПОЛЬЗОВАТЕЛЯ В БД (логин ИЛИ телефон)
   // ============================================
-  const [user] = await db.select().from(users).where(eq(users.login, body.login))
+  // Сначала — точное совпадение по логину (как раньше). Если не нашли и
+  // введена строка, распознаваемая как полный РФ-номер, — ищем по users.phone
+  // (там хранится канонический вид 7XXXXXXXXXX, см. server/api/partner/register.post.ts).
+  const identifier = parseLoginIdentifier(body.login)
+
+  let [user] = await db.select().from(users).where(eq(users.login, identifier.login))
+
+  if (!user && identifier.phone) {
+    [user] = await db.select().from(users).where(eq(users.phone, identifier.phone))
+  }
 
   if (!user) {
     // 📓 Аудит входов (logs/auth.log): неудачная попытка — нет такого логина.
     // Пароль не пишем никогда; UA обрезаем, чтобы не раздувать файл.
     await logAuth('login-failed', {
-      login: body.login,
+      login: identifier.login,
       reason: 'user-not-found',
       ip: ipAddress,
       userAgent: (userAgent || '').slice(0, 200)
@@ -103,7 +114,7 @@ export default eventHandler(async (event) => {
   if (!isPasswordValid) {
     // 📓 Аудит входов: логин существует, пароль неверный
     await logAuth('login-failed', {
-      login: body.login,
+      login: identifier.login,
       userId: user.id,
       reason: 'bad-password',
       ip: ipAddress,
@@ -113,6 +124,26 @@ export default eventHandler(async (event) => {
     throw createError({
       statusCode: 401,
       statusMessage: 'Неверные учётные данные'
+    })
+  }
+
+  // ============================================
+  // ПРОВЕРКА БЛОКИРОВКИ / УДАЛЕНИЯ
+  // ============================================
+  // Проверяем только ПОСЛЕ верного пароля — чтобы не раскрывать статус аккаунта
+  // посторонним (для публичной самостоятельной регистрации партнёров это важно).
+  if (user.isBlocked || user.deletedAt) {
+    await logAuth('login-failed', {
+      login: identifier.login,
+      userId: user.id,
+      reason: user.isBlocked ? 'blocked' : 'deleted',
+      ip: ipAddress,
+      userAgent: (userAgent || '').slice(0, 200)
+    }, 'WARN')
+
+    throw createError({
+      statusCode: 403,
+      statusMessage: user.isBlocked ? 'Аккаунт заблокирован' : 'Аккаунт недоступен'
     })
   }
 
@@ -175,6 +206,7 @@ export default eventHandler(async (event) => {
       id: user.id,
       login: user.login,
       name: user.name || user.login,
+      phone: user.phone ?? null,
       role: user.role,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,

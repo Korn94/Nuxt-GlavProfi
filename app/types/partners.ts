@@ -4,6 +4,8 @@ import type { PartnerLeadStatus } from 'shared/constants/partners'
 export interface Partner {
   id: number
   userId: number | null
+  /** Тип партнёра: 'realtor' | 'designer' (см. shared/constants/partners.ts) */
+  type?: string | null
   companyName: string | null
   contactPerson: string | null
   phone: string | null

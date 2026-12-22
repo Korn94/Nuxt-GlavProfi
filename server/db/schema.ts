@@ -9,6 +9,9 @@ export const users = mysqlTable('users', {
   login: varchar('login', { length: 255 }).unique().notNull(),
   password: varchar('password', { length: 255 }).notNull(),
   name: varchar('name', { length: 255 }).notNull(),
+  // 📱 Телефон для входа (и контакт для связи). Канонический РФ-номер: 7XXXXXXXXXX.
+  // Заполняется при самостоятельной регистрации партнёра; у остальных может быть null.
+  phone: varchar('phone', { length: 20 }),
   role: varchar('role', { 
     length: 50,
     enum: ['admin', 'manager', 'foreman', 'master', 'worker', 'partner']
@@ -32,6 +35,8 @@ export const users = mysqlTable('users', {
   // 🆕 Индексы для новых полей
   blockedIndex: index('users_blocked_idx').on(table.isBlocked),
   lastSeenIndex: index('users_last_seen_idx').on(table.lastSeenAt),
+  // 📱 Телефон — уникальный идентификатор для входа (NULL допускается многократно)
+  phoneIndex: uniqueIndex('users_phone_uq').on(table.phone),
 }))
 
 // Таблица сессий пользователей для отслеживания онлайн-статуса
@@ -1343,6 +1348,11 @@ export const partners = mysqlTable('partners', {
   id: serial('id').primaryKey(),
   userId: bigint('user_id', { mode: 'number', unsigned: true })
     .references(() => users.id, { onDelete: 'set null' }),
+  // Тип партнёра: риелтор (текущая страница /partner), дизайнер (будет отдельная страница) и т.д.
+  type: varchar('type', {
+    length: 30,
+    enum: ['realtor', 'designer']
+  }).default('realtor').notNull(),
   companyName: varchar('company_name', { length: 255 }),
   contactPerson: varchar('contact_person', { length: 255 }),
   phone: varchar('phone', { length: 255 }),

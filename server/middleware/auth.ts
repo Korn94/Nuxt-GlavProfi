@@ -62,6 +62,10 @@ const PUBLIC_PATHS = [
   '/api/auth/logout',
   '/api/auth/impersonate/exit',
 
+  // 🤝 Самостоятельная регистрация партнёра с публичной страницы (/partner, /partner/register).
+  // Создаёт пользователя роли 'partner' + профиль партнёра (внутри — rate limit по IP).
+  '/api/partner/register',
+
   '/api/permissions',
   '/api/me',
 

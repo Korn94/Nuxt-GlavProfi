@@ -381,73 +381,28 @@
       <div class="modal__box">
         <button class="modal__close" aria-label="Закрыть" @click="closeModal">×</button>
 
-        <template v-if="!isSubmitted">
-          <div class="eyebrow">Заявка партнёра</div>
-          <h2 class="modal__title">Начнём с знакомства.</h2>
-          <p class="modal__text">
-            Оставьте контакт — обсудим условия партнёрской программы и покажем, как передавать
-            лиды.
-          </p>
+        <div class="eyebrow">Регистрация партнёра</div>
+        <h2 class="modal__title">Создайте кабинет партнёра.</h2>
+        <p class="modal__text">
+          Логин, пароль и телефон для связи — этого достаточно, чтобы проверять клиентов и
+          следить за сделками. Войти потом можно и по логину, и по телефону.
+        </p>
 
-          <form class="modal__form" @submit.prevent="submitForm">
-            <input
-              v-model="form.name"
-              @input="textFilter"
-              required
-              placeholder="Ваше имя"
-            />
-            <input
-              v-model="form.phone"
-              v-phone-format
-              type="tel"
-              required
-              placeholder="Телефон"
-              :class="{ 'error-border': phoneError }"
-            />
-            <input v-model="form.company" placeholder="Агентство / компания" />
-            <textarea
-              v-model="form.comment"
-              placeholder="Например: работаю с арендой коммерции"
-            ></textarea>
-
-            <button class="btn btn--dark" type="submit" :disabled="isSubmitting">
-              {{ isSubmitting ? 'Отправка...' : 'Отправить заявку' }}
-            </button>
-
-            <div class="modal__small">
-              Нажимая кнопку, вы соглашаетесь на обработку персональных данных в соответствии с
-              <NuxtLink to="/privacy-policy">политикой конфиденциальности</NuxtLink>.
-            </div>
-          </form>
-        </template>
-
-        <template v-else>
-          <div class="eyebrow">Спасибо</div>
-          <h2 class="modal__title">Заявка отправлена.</h2>
-          <p class="modal__text">
-            Мы получили ваш контакт и скоро свяжемся, чтобы обсудить условия партнёрской
-            программы и показать, как передавать лиды.
-          </p>
-        </template>
+        <PartnerRegisterForm variant="modal" />
       </div>
     </div>
   </Transition>
 </template>
 
 <script setup lang="ts">
-import { usePartnerLeadForm } from '~/composables/usePartnerLeadForm'
+import { usePartnerRegistration } from '~/composables/usePartnerRegistration'
+import PartnerRegisterForm from '~/components/pages/public/partnerLanding/PartnerRegisterForm.vue'
 
 const {
   isModalOpen,
-  isSubmitted,
-  isSubmitting,
-  phoneError,
-  form,
   open: openModal,
   close: closeModal,
-  submit: submitForm,
-  textFilter,
-} = usePartnerLeadForm()
+} = usePartnerRegistration()
 </script>
 
 <style lang="scss" scoped>

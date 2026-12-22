@@ -94,3 +94,21 @@ export function getPartnerReward(cost: number): number {
   }
   return category.base
 }
+
+// ── Типы партнёров ───────────────────────────────────────────────────
+// Партнёрская программа развивается по сегментам: сейчас публичная страница
+// /partner — для риелторов/брокеров, позже появятся страницы для дизайнеров
+// и других категорий. Тип хранится в partners.type (см. server/db/schema.ts).
+
+export const PARTNER_TYPES = ['realtor', 'designer'] as const
+
+export type PartnerType = (typeof PARTNER_TYPES)[number]
+
+export const PARTNER_TYPE_LABELS: Record<PartnerType, string> = {
+  realtor: 'Риелтор / брокер',
+  designer: 'Дизайнер'
+}
+
+export function isPartnerType(value: unknown): value is PartnerType {
+  return typeof value === 'string' && (PARTNER_TYPES as readonly string[]).includes(value)
+}

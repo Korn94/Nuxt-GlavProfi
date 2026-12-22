@@ -5,7 +5,11 @@
       <div class="logo">
         Глав <span class="pill">Профи</span>
       </div>
-      <a class="navlink" href="#how">Как это работает</a>
+      <div class="partner__nav-links">
+        <a class="navlink partner__nav-how" href="#how">Как это работает</a>
+        <NuxtLink class="navlink" to="/login?redirect=/cabinet/partner">Вход</NuxtLink>
+        <NuxtLink class="navlink navlink--primary" to="/partner/register">Регистрация</NuxtLink>
+      </div>
     </nav>
   </div>
 
@@ -86,9 +90,9 @@
   </header>
 </template>
 <script setup lang="ts">
-import { usePartnerLeadForm } from '~/composables/usePartnerLeadForm'
+import { usePartnerRegistration } from '~/composables/usePartnerRegistration'
 
-const { open: openPartnerForm } = usePartnerLeadForm()
+const { open: openPartnerForm } = usePartnerRegistration()
 </script>
 
 <style lang="scss" scoped>
@@ -159,6 +163,29 @@ $dark: #171a1c;
   transition: color 0.2s;
   &:hover { color: $ink; }
   @media (max-width: 640px) { display: none; }
+}
+
+.partner__nav-links {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+
+  @media (max-width: 640px) { gap: 12px; }
+}
+
+// Ссылки «Вход» / «Регистрация» видны и на мобильных
+.partner__nav-links .navlink:not(.partner__nav-how) {
+  @media (max-width: 640px) { display: inline-flex; }
+}
+
+.navlink--primary {
+  background: $dark;
+  color: #fff;
+  padding: 9px 16px;
+  border-radius: 10px;
+  font-weight: 700;
+
+  &:hover { color: #fff; opacity: 0.9; }
 }
 
 .hero {

@@ -1,4 +1,10 @@
-<!-- app/pages/partner.vue -->
+<!-- app/pages/partner/index.vue -->
+<!--
+  Публичный лендинг партнёрской программы.
+  Лежит в папке partner/ вместе с register.vue: Nuxt считает partner.vue
+  родительским маршрутом для partner/register.vue, и дочерняя страница
+  не рендерилась бы без <NuxtPage /> в родителе.
+-->
 <template>
   <PartnerLanding />
 </template>
