@@ -69,6 +69,10 @@ const PUBLIC_PATHS = [
   '/api/permissions',
   '/api/me',
 
+  // 🏷️ Метка текущей сборки — для клиентской проверки обновления
+  // (app/plugins/app-update.client.ts). Нужна и анонимам на публичных страницах.
+  '/api/version',
+
   '/api/price/list',
   '/api/price/list/',
   '/api/price/calc/',

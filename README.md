@@ -983,6 +983,42 @@ TELEGRAM_WEBHOOK_URL=https://yourdomain.com/api/telegram
   `scripts/post-deploy-check.mjs` (sharp с реальной генерацией JPEG, busboy,
   drizzle-orm/mysql2, minisearch) и завершается с ошибкой, если зависимости
   не загружаются — вместо тихих 500 в проде.
+- **Мягкое обновление для открытых вкладок.** Раньше `rsync --delete-after`
+  сразу сносил старые `_nuxt/*.js` и `server/chunks/*`: у кого вкладка была
+  открыта со старым HTML/SPA, ленивый чанк отдавал 404 (ломался роутер), а
+  старый процесс в окне rsync → `pm2 reload` мог не найти свой серверный чанк.
+  Теперь:
+  - rsync **не удаляет выбывшие чанки** (`--filter='P /public/_nuxt/***'`,
+    `--filter='P /server/chunks/***'`); остальное удаляется как раньше, в т.ч.
+    устаревшие `public/llms*.txt` (см. выше);
+  - `scripts/prune-old-chunks.mjs` (шаг 5 в `deploy.sh`) удаляет файл только
+    когда он выбыл из сборки и отлежал grace-срок: `ASSET_GRACE_DAYS=7` для
+    `_nuxt`, `SERVER_CHUNKS_GRACE_HOURS=12` для `server/chunks` (константы в
+    шапке `deploy.sh`). Маркер «когда файл выбыл» —
+    `.deploy-obsolete-chunks.json` в корне проекта на сервере (вне `.output`,
+    чтобы `--delete-after` его не сносил). `find -mtime` для этого не годится:
+    неизменившийся чанк rsync не перезаписывает и mtime остаётся старым;
+  - `GET /api/version` (`server/api/version.get.ts`, публичный — в
+    `PUBLIC_PATHS`) отдаёт `runtimeConfig.buildTime`; клиент
+    (`app/plugins/app-update.client.ts`) сверяет его с запечённой
+    `runtimeConfig.public.buildVersion` и после деплоя показывает тост «Вышла
+    новая версия сайта — Обновить» (опрос раз в 3 мин у видимой вкладки,
+    `visibilitychange`/`online` и сразу после переподключения сокета — т.е.
+    через секунды после `pm2 reload`; `--skip-build` версию не меняет);
+  - ошибки загрузки чанков (`vite:preloadError`, `router.onError`) дают одну
+    перезагрузку на свежий билд с анти-циклом (`app/utils/appUpdate.ts`) —
+    вместо белого экрана;
+  - `ecosystem.config.cjs`: `kill_timeout: 10000` — Nitro node-server по
+    SIGINT/SIGTERM дренирует активные запросы (внутренний лимит 30 с), а не
+    обрывается на 1600 мс (дефолт PM2). Применяется только после пересоздания
+    процесса:
+    `pm2 delete glavprofi-app && pm2 start ecosystem.config.cjs --update-env && pm2 save`
+    (`deploy.sh` синхронизирует только `.output/`).
+  - Что остаётся: окно ~1–3 с, когда приложение перезапускается (возможен 502
+    на запрос именно в этот момент), и краткий сброс online-статусов
+    (`resetAllSessions()` при старте). Zero-downtime (cluster/blue-green)
+    требует Redis-adapter для Socket.IO и дедупликации cron-плагинов —
+    отдельная задача.
 - Корневой `node_modules` на сервере рантайму больше не нужен (нужен только для
   ручного запуска `drizzle-kit`/скриптов).
 - **Версия Node — 24.24.0 локально и на проде** (`.nvmrc`). На сервере её держит nvm,

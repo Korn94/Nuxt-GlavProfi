@@ -56,6 +56,16 @@ const swrRouteRules = htmlSwrSeconds > 0
   ? Object.fromEntries(SWR_ROUTES.map((route) => [route, { swr: htmlSwrSeconds }]))
   : {};
 
+/**
+ * 🏷️ Метка сборки (ISO). Вычисляется один раз при `nuxt build` и запекается в бандл.
+ * Одна и та же строка уходит:
+ * - на сервер: runtimeConfig.buildTime (llms.txt) и GET /api/version;
+ * - на клиент: runtimeConfig.public.buildVersion (проверка обновления,
+ *   app/plugins/app-update.client.ts).
+ * При `--skip-build` значение не меняется → ложных уведомлений «новая версия» нет.
+ */
+const buildTime = new Date().toISOString();
+
 export default defineNuxtConfig({
   app: {
     head: {
@@ -426,6 +436,10 @@ export default defineNuxtConfig({
     '~/plugins/analytics.client.ts',
     '~/plugins/telegram.client.ts',
     '~/plugins/socket.client.ts',
+    // 🏷️ Проверка новой версии сайта после деплоя + самовосстановление при
+    // ошибке загрузки чанка (устаревший билд). Идёт ПОСЛЕ socket.client.ts:
+    // переподключение сокета после рестарта — самый быстрый сигнал о деплое.
+    '~/plugins/app-update.client.ts',
     // ⚠️ `buffer.client.ts` здесь больше НЕТ: полифилл `window.Buffer` нужен
     // только socket.io-client и ставится в `services/socket.service.ts`
     // (модуль грузится динамически и только при наличии токена). Отдельный
@@ -435,8 +449,10 @@ export default defineNuxtConfig({
   runtimeConfig: {
     // 📅 Дата-время сборки (ISO). Запекается в бандл при `nuxt build`
     // (значение вычисляется в момент сборки, не в рантайме).
-    // Используется в /llms.txt и /llms-full.txt как «Сайт собран: … (МСК)».
-    buildTime: new Date().toISOString(),
+    // Используется в /llms.txt и /llms-full.txt как «Сайт собран: … (МСК)»
+    // и в GET /api/version (server/api/version.get.ts) — метка для клиентской
+    // проверки обновления после деплоя.
+    buildTime,
     telegramBotToken: process.env.TELEGRAM_BOT_TOKEN,
     telegramChatId: process.env.TELEGRAM_CHAT_ID,
     // 🔎 DaData (подсказки/реквизиты для модуля счетов).
@@ -507,6 +523,11 @@ export default defineNuxtConfig({
       visitorMicroViewMinMs: Number.isFinite(visitorMicroViewMinMs) && visitorMicroViewMinMs >= 0
         ? visitorMicroViewMinMs
         : 1200,
+      // 🏷️ Метка сборки для клиента (та же строка, что runtimeConfig.buildTime и /api/version).
+      // Клиент сверяет её с ответом /api/version и после деплоя предлагает обновиться
+      // (app/plugins/app-update.client.ts).
+      // ⚠️ Не переопределять через env: значение должно запекаться при `nuxt build`.
+      buildVersion: buildTime,
     },
     private: {
       dbHost: process.env.NUXT_DB_HOST,
