@@ -3,7 +3,8 @@
   <main>
     <!-- 🔄 Loading: есть cookie + идёт проверка (SSR → клиент переход) -->
     <div v-if="showLoading" class="login-layout-loading">
-      <div class="login-layout-spinner" />
+      <div class="login-layout-loading__glow" aria-hidden="true" />
+      <div class="login-layout-loading__spinner" />
     </div>
 
     <!-- ✅ Контент: проверка завершена ИЛИ cookie нет (гость) -->
@@ -37,20 +38,32 @@ const showLoading = computed(() => {
 </script>
 
 <style scoped>
+/* Тёмный сплэш в тон странице входа */
 .login-layout-loading {
   position: fixed;
   inset: 0;
+  z-index: 9999;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f9fafb;
-  z-index: 9999;
+  overflow: hidden;
+  background: #0b0d12;
 }
 
-.login-layout-spinner {
+.login-layout-loading__glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(60% 70% at 20% 20%, rgba(0, 195, 245, 0.14) 0%, transparent 62%),
+    radial-gradient(50% 60% at 85% 85%, rgba(0, 195, 245, 0.08) 0%, transparent 65%);
+  pointer-events: none;
+}
+
+.login-layout-loading__spinner {
+  position: relative;
   width: 32px;
   height: 32px;
-  border: 3px solid #e5e7eb;
+  border: 3px solid rgba(255, 255, 255, 0.12);
   border-top-color: #00c3f5;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
