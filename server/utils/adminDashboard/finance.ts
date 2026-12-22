@@ -79,6 +79,54 @@ export async function getTrend(periodEnd: Date) {
   })
 }
 
+/** Месяцев в году — для помесячного сравнения «год к году» */
+const YEAR_MONTHS = 12
+
+/**
+ * Помесячное сравнение финансов: текущий календарный год vs прошлый год.
+ * Возвращает 12 месяцев (январь…декабрь) с приходами/расходами/прибылью за оба года.
+ */
+export async function getYearCompare(now: Date = new Date()) {
+  const year = now.getFullYear()
+  const prevYear = year - 1
+  const from = new Date(prevYear, 0, 1)
+  const to = new Date(year, 11, 31, 23, 59, 59, 999)
+  // sql.raw для формата: параметризованный формат ломает GROUP BY (ONLY_FULL_GROUP_BY)
+  const ym = (column: any) => sql<string>`DATE_FORMAT(${column}, ${sql.raw("'%Y-%m'")})`
+
+  const [cRows, eRows] = await Promise.all([
+    db.select({ ym: ym(comings.operationDate), total: sql<string>`COALESCE(SUM(${comings.amount}), 0)` })
+      .from(comings)
+      .where(inRange(comings.operationDate, from, to))
+      .groupBy(ym(comings.operationDate)),
+    db.select({ ym: ym(expenses.operationDate), total: sql<string>`COALESCE(SUM(${expenses.amount}), 0)` })
+      .from(expenses)
+      .where(inRange(expenses.operationDate, from, to))
+      .groupBy(ym(expenses.operationDate))
+  ])
+
+  const cMap = new Map(cRows.map(r => [r.ym, num(r.total)]))
+  const eMap = new Map(eRows.map(r => [r.ym, num(r.total)]))
+
+  /** Итоги конкретного месяца конкретного года: приходы, расходы, прибыль */
+  const monthValues = (y: number, m: number) => {
+    const key = `${y}-${pad(m)}`
+    const income = cMap.get(key) || 0
+    const expense = eMap.get(key) || 0
+    return { comings: income, expenses: expense, profit: income - expense }
+  }
+
+  return {
+    year,
+    prevYear,
+    months: Array.from({ length: YEAR_MONTHS }, (_, i) => ({
+      month: i + 1,
+      cur: monthValues(year, i + 1),
+      prev: monthValues(prevYear, i + 1)
+    }))
+  }
+}
+
 /** Кол-во последних операций, которое берём из каждой таблицы (приходы / расходы) */
 const RECENT_PER_TYPE = 10
 

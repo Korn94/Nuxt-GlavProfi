@@ -7,12 +7,12 @@
  *
  * @query { startDate?: 'YYYY-MM-DD', endDate?: 'YYYY-MM-DD' } — период (по умолчанию текущий месяц).
  *   Конец периода включительный (до 23:59:59.999).
- * @returns { period, finance (+prev), categories, trend, objects, documents,
+ * @returns { period, finance (+prev), categories, trend, yearCompare, objects, documents,
  *            profitability, payments, contractors, tasks, recentOperations }
  */
 
 import { defineEventHandler, getQuery, createError } from 'h3'
-import { getFinance, getCategories, getTrend, getRecentOperations } from '../../utils/adminDashboard/finance'
+import { getFinance, getCategories, getTrend, getYearCompare, getRecentOperations } from '../../utils/adminDashboard/finance'
 import { getObjectsBlock } from '../../utils/adminDashboard/objects'
 import { getContractors } from '../../utils/adminDashboard/contractors'
 import { getTasks } from '../../utils/adminDashboard/tasks'
@@ -44,12 +44,13 @@ export default defineEventHandler(async (event) => {
 
   const userId = Number(event.context.user?.id || 0)
 
-  const [finance, prevFinance, categories, trend, objectsBlock, contractors, tasks, recentOperations] =
+  const [finance, prevFinance, categories, trend, yearCompare, objectsBlock, contractors, tasks, recentOperations] =
     await Promise.all([
       getFinance(from, to),
       getFinance(prevFrom, prevTo),
       getCategories(from, to),
       getTrend(to),
+      getYearCompare(now),
       getObjectsBlock(),
       getContractors(),
       getTasks(userId),
@@ -67,6 +68,7 @@ export default defineEventHandler(async (event) => {
     finance: { ...finance, prev: prevFinance },
     categories,
     trend,
+    yearCompare,
     objects: objectsBlock.objects,
     documents: objectsBlock.documents,
     profitability: objectsBlock.profitability,

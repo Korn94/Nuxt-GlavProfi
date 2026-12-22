@@ -1,8 +1,8 @@
 // app/utils/adminDashboardCompare.ts
 // Сравнение финансовых показателей текущего периода с предыдущим
 // Используется KPI-карточками со сравнением к прошлому периоду (KpiStrip.vue)
-import type { DashFinance } from '~/types/adminDashboard'
-import { dashDateRange, dashMoney, dashSignedMoney, dashSignedNumber } from './adminDashboardFormat'
+import type { DashFinance, DashYearCompare, DashYearMonth } from '~/types/adminDashboard'
+import { dashDateRange, dashMoney, dashMonthLabel, dashSignedMoney, dashSignedNumber } from './adminDashboardFormat'
 
 /** Тон карточки KPI (цвет иконки/акцента) */
 export type CompareTone = 'success' | 'danger' | 'warning' | 'info' | 'accent'
@@ -180,4 +180,74 @@ export function buildFinanceCompare(finance: DashFinance, period: FinanceCompare
   ]
 
   return { curRange, prevRange, rows }
+}
+
+/** Точка помесячного сравнения «год к году» (один месяц, оба года) */
+export interface YearCompareMonth {
+  month: number
+  /** Короткая подпись оси: «март» */
+  label: string
+  /** Заголовок тултипа: «март 2026 г. / март 2025 г.» */
+  title: string
+  cur: DashYearMonth
+  prev: DashYearMonth
+}
+
+export interface YearCompareView {
+  year: number
+  prevYear: number
+  months: YearCompareMonth[]
+  /** Итоги за показанные месяцы (январь — последний доступный месяц) обоих лет */
+  rows: FinanceCompareRow[]
+  /** Прибыль за год (приходы − расходы) по показанным месяцам */
+  curProfit: number
+  prevProfit: number
+}
+
+const padMonth = (m: number) => String(m).padStart(2, '0')
+
+/**
+ * Помесячное сравнение «текущий год vs прошлый год» по данным yearCompare из /api/dashboard/admin.
+ * Будущие месяцы текущего года отбрасываются: нули за оставшийся год выглядели бы как провал.
+ */
+export function buildYearCompare(yc: DashYearCompare, now: Date = new Date()): YearCompareView {
+  const lastMonth = yc.year === now.getFullYear() ? now.getMonth() + 1 : 12
+
+  const months: YearCompareMonth[] = yc.months
+    .filter(m => m.month <= lastMonth)
+    .map(m => {
+      const curKey = `${yc.year}-${padMonth(m.month)}`
+      const prevKey = `${yc.prevYear}-${padMonth(m.month)}`
+      return {
+        month: m.month,
+        label: dashMonthLabel(curKey, true),
+        title: `${dashMonthLabel(curKey)} / ${dashMonthLabel(prevKey)}`,
+        cur: m.cur,
+        prev: m.prev
+      }
+    })
+
+  const sum = (pick: (m: YearCompareMonth) => number) => months.reduce((s, m) => s + pick(m), 0)
+  const curProfit = sum(m => m.cur.profit)
+  const prevProfit = sum(m => m.prev.profit)
+
+  const curRange = `${yc.year} год`
+  const prevRange = `${yc.prevYear} год`
+
+  const rows: FinanceCompareRow[] = [
+    buildMoneyRow({
+      key: 'in', label: 'Приходы', icon: 'mdi:trending-up', tone: 'success',
+      cur: sum(m => m.cur.comings), prev: sum(m => m.prev.comings), good: true
+    }, curRange, prevRange),
+    buildMoneyRow({
+      key: 'out', label: 'Расходы', icon: 'mdi:trending-down', tone: 'danger',
+      cur: sum(m => m.cur.expenses), prev: sum(m => m.prev.expenses), good: false
+    }, curRange, prevRange),
+    buildMoneyRow({
+      key: 'profit', label: 'Прибыль', icon: 'mdi:cash-check', tone: curProfit >= 0 ? 'accent' : 'danger',
+      cur: curProfit, prev: prevProfit, good: true, hint: 'приходы − расходы'
+    }, curRange, prevRange)
+  ]
+
+  return { year: yc.year, prevYear: yc.prevYear, months, rows, curProfit, prevProfit }
 }

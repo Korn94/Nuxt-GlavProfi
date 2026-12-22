@@ -114,6 +114,20 @@ export interface DashTask {
   assigneeName: string | null
 }
 
+/** Итоги месяца (приходы / расходы / прибыль) */
+export interface DashYearMonth {
+  comings: number
+  expenses: number
+  profit: number
+}
+
+/** Помесячное сравнение финансов: текущий календарный год vs прошлый год */
+export interface DashYearCompare {
+  year: number
+  prevYear: number
+  months: Array<{ month: number; cur: DashYearMonth; prev: DashYearMonth }>
+}
+
 /** Цвета темы кабинета для графиков (canvas не понимает CSS var()) */
 export interface DashChartColors {
   text: string
@@ -129,6 +143,8 @@ export interface AdminDashboardData {
   finance: DashFinance
   categories: Array<{ type: string; total: number }>
   trend: Array<{ month: string; comings: number; expenses: number; profit: number }>
+  /** Помесячное сравнение: текущий год vs прошлый (для переключателя в блоке «Финансы») */
+  yearCompare: DashYearCompare
   objects: {
     stats: { active: number; waiting: number; completed: number; canceled: number; inProgress: number; total: number }
     overdueTotal: number
