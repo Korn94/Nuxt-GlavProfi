@@ -112,3 +112,26 @@ export const PARTNER_TYPE_LABELS: Record<PartnerType, string> = {
 export function isPartnerType(value: unknown): value is PartnerType {
   return typeof value === 'string' && (PARTNER_TYPES as readonly string[]).includes(value)
 }
+
+// ── Осведомлённость клиента о рекомендации ───────────────────────────
+// Партнёр при передаче лида отвечает, знает ли клиент, что его рекомендуют
+// в ГлавПрофи. От ответа зависит, как менеджер начинает работу с лидом:
+//  - aware      — клиент знает, можно звонить сразу (по умолчанию);
+//  - not_warned — клиент пока не в курсе: сначала связаться с партнёром;
+//  - hidden     — партнёр просит не сообщать клиенту о рекомендации вовсе.
+// Хранится пометкой в partner_leads.description (без отдельной колонки БД).
+
+export const PARTNER_LEAD_CLIENT_AWARENESS = ['aware', 'not_warned', 'hidden'] as const
+
+export type PartnerLeadClientAwareness = (typeof PARTNER_LEAD_CLIENT_AWARENESS)[number]
+
+export const PARTNER_LEAD_CLIENT_AWARENESS_LABELS: Record<PartnerLeadClientAwareness, string> = {
+  aware: 'Да, можно звонить',
+  not_warned: 'Пока нет — сначала свяжитесь со мной',
+  hidden: 'Не сообщать клиенту вовсе'
+}
+
+export function isPartnerLeadClientAwareness(value: unknown): value is PartnerLeadClientAwareness {
+  return typeof value === 'string'
+    && (PARTNER_LEAD_CLIENT_AWARENESS as readonly string[]).includes(value)
+}

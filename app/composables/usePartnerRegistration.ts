@@ -32,6 +32,14 @@ export const PARTNER_REGISTER_FORM_SOURCE = 'Регистрация партнё
 export const PARTNER_CABINET_PATH = '/cabinet/partner'
 export const PARTNER_LOGIN_PATH = `/login?redirect=${PARTNER_CABINET_PATH}`
 
+/**
+ * Одноразовый флаг «партнёр только что зарегистрировался» (sessionStorage).
+ * Кабинет забирает его при первом открытии и показывает приветствие.
+ * Надёжнее query-параметра: authStore.login() уводит в /cabinet, который сам
+ * редиректит в /cabinet/partner и мог бы потерять query по пути.
+ */
+export const PARTNER_WELCOME_STORAGE_KEY = 'partner:welcome'
+
 const isModalOpen = ref(false)
 const isSubmitted = ref(false)
 const isSubmitting = ref(false)
@@ -183,6 +191,15 @@ export function usePartnerRegistration() {
       triggerYandexGoal('FORM_SUBMITTED')
       notifications.success('Кабинет партнёра создан!')
       clearForm()
+
+      // Метка «только что из регистрации» — кабинет покажет приветствие один раз
+      if (typeof window !== 'undefined') {
+        try {
+          window.sessionStorage.setItem(PARTNER_WELCOME_STORAGE_KEY, '1')
+        } catch {
+          // приватный режим / запрет storage — приветствие просто не покажем
+        }
+      }
 
       try {
         // authStore.login сам ставит cookie/права/сокет и уводит в /cabinet

@@ -8,9 +8,8 @@
  * @returns { found: boolean }
  */
 import { defineEventHandler, readBody, createError } from 'h3'
-import { db } from '../../db'
-import { partnerLeads } from '../../db/schema'
 import { normalizeRuPhone } from 'shared/utils/phone'
+import { isPartnerLeadPhoneTaken } from '../../utils/partnerLeads'
 
 export default defineEventHandler(async (event) => {
   const user = event.context.user
@@ -27,11 +26,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Введите номер телефона полностью' })
   }
 
-  const rows = await db
-    .select({ clientPhone: partnerLeads.clientPhone })
-    .from(partnerLeads)
-
-  const found = rows.some((row) => normalizeRuPhone(row.clientPhone) === phone)
+  const found = await isPartnerLeadPhoneTaken(phone)
 
   // Никогда не возвращаем сам номер и его владельца — только факт наличия.
   return { found }

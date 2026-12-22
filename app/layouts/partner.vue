@@ -30,6 +30,16 @@
         <span>Кабинет партнёра</span>
       </div>
 
+      <!-- Главное действие партнёра — всегда на виду -->
+      <NuxtLink
+        to="/cabinet/partner/new-lead"
+        class="pc-sidebar__cta"
+        @click="sidebarOpen = false"
+      >
+        <Icon name="mdi:account-plus-outline" size="18" />
+        <span>Передать клиента</span>
+      </NuxtLink>
+
       <nav class="pc-nav">
         <NuxtLink
           v-for="item in navItems"
@@ -80,6 +90,7 @@ const sidebarOpen = ref(false)
 
 const navItems = [
   { to: '/cabinet/partner', title: 'Главная', icon: 'mdi:home-outline' },
+  { to: '/cabinet/partner/new-lead', title: 'Передать клиента', icon: 'mdi:account-plus-outline' },
   { to: '/cabinet/partner/check-phone', title: 'Проверить клиента', icon: 'mdi:phone-search-outline' },
   { to: '/cabinet/partner/payouts', title: 'Выплаты', icon: 'mdi:wallet-outline' },
   { to: '/cabinet/partner/history', title: 'История', icon: 'mdi:history' },
@@ -142,6 +153,28 @@ $pc-accent: #00c3f5;
     cursor: pointer;
 
     .icon { color: $pc-accent; }
+  }
+
+  &__cta {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin: 14px 12px 2px;
+    padding: 11px 12px;
+    border-radius: 11px;
+    background: $pc-ink;
+    color: #fff;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 700;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+
+    &:hover {
+      transform: translateY(-1px);
+      opacity: 0.92;
+      color: #fff;
+    }
   }
 
   &__foot {

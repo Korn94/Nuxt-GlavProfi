@@ -1,5 +1,5 @@
 // app/types/partners.ts
-import type { PartnerLeadStatus } from 'shared/constants/partners'
+import type { PartnerLeadStatus, PartnerLeadClientAwareness } from 'shared/constants/partners'
 
 export interface Partner {
   id: number
@@ -18,6 +18,25 @@ export interface Partner {
   login?: string | null
   userName?: string | null
   leadsCount?: number
+}
+
+/**
+ * Тело запроса на передачу клиента партнёром: POST /api/partner/leads.
+ * partnerId не передаём — сервер берёт его из сессии.
+ */
+export interface PartnerLeadCreatePayload {
+  clientName: string
+  clientPhone: string
+  objectAddress?: string
+  /** Площадь объекта, м² (пустое значение → null) */
+  objectArea?: number | null
+  /** Короткая задача клиента: что нужно сделать на объекте */
+  description?: string
+  /**
+   * Знает ли клиент о рекомендации (см. shared/constants/partners.ts).
+   * Для not_warned / hidden сервер добавит пометку в описание для менеджера.
+   */
+  clientAwareness?: PartnerLeadClientAwareness
 }
 
 export interface PartnerLead {

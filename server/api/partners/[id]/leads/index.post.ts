@@ -13,7 +13,7 @@ import { defineEventHandler, readBody, createError, getRouterParam } from 'h3'
 import { db } from '../../../../db'
 import { partners, partnerLeads } from '../../../../db/schema'
 import { eq } from 'drizzle-orm'
-import { generateLeadNumber } from '../../../../utils/partnerLeads'
+import { createPartnerLeadWithNumber } from '../../../../utils/partnerLeads'
 import { isPartnerLeadStatus, getPartnerReward } from 'shared/constants/partners'
 
 export default defineEventHandler(async (event) => {
@@ -58,10 +58,7 @@ export default defineEventHandler(async (event) => {
       ? String(getPartnerReward(contractAmountRaw))
       : '0.00'
 
-  const leadNumber = await generateLeadNumber()
-
-  await db.insert(partnerLeads).values({
-    leadNumber,
+  const leadNumber = await createPartnerLeadWithNumber({
     partnerId,
     clientName,
     clientPhone,

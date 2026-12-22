@@ -535,6 +535,9 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
   // Используем ТОЧНЫЙ путь (не /api/partner), чтобы не пересечься с /api/partners.
   '/api/partner/me': { type: 'custom', value: (user) => user.role === 'partner' },
   '/api/partner/check-phone': { type: 'custom', value: (user) => user.role === 'partner' },
+  // Передача клиента партнёром (POST /api/partner/leads): только роль 'partner',
+  // профиль партнёра и его активность проверяет сам обработчик.
+  '/api/partner/leads': { type: 'custom', value: (user) => user.role === 'partner' },
 
   // Админ: управление партнёрами (выплаты/проценты = финансы → финконтур + право страницы)
   '/api/partners': [

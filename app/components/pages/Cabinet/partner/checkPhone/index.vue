@@ -46,6 +46,13 @@
         <div class="pcp-result__body">
           <b>Номер свободен</b>
           <span>Такого номера в базе нет — можно передать клиента.</span>
+          <NuxtLink
+            :to="{ path: '/cabinet/partner/new-lead', query: { phone } }"
+            class="pcp-result__cta"
+          >
+            Передать этого клиента
+            <Icon name="mdi:arrow-right" size="14" />
+          </NuxtLink>
         </div>
       </div>
     </section>
@@ -56,42 +63,30 @@
 import { ref, computed, onMounted } from 'vue'
 import { navigateTo } from 'nuxt/app'
 import { useAuthStore } from 'stores/auth'
-import { useApi } from '~/composables/useApi'
+import { usePartnerPhoneCheck } from '~/composables/usePartnerPhoneCheck'
 import { isCompleteRuPhone } from 'shared/utils/phone'
 
 const authStore = useAuthStore()
-const api = useApi()
 
 const phone = ref('')
-const isChecking = ref(false)
-const result = ref<'found' | 'free' | null>(null)
-const error = ref('')
 
+// Проверка номера — общая логика с формой «Передать клиента»
+const { status, errorMessage, check: checkPhone, reset: resetCheck } = usePartnerPhoneCheck()
+
+const result = computed<'found' | 'free' | null>(() =>
+  status.value === 'found' || status.value === 'free' ? status.value : null
+)
+const isChecking = computed(() => status.value === 'checking')
+const error = computed(() => (status.value === 'error' ? errorMessage.value : ''))
 const isComplete = computed(() => isCompleteRuPhone(phone.value))
 
 function resetResult() {
-  result.value = null
-  error.value = ''
+  resetCheck()
 }
 
 async function check() {
   if (!isComplete.value || isChecking.value) return
-
-  isChecking.value = true
-  error.value = ''
-  result.value = null
-
-  try {
-    const data = await api.post<{ found: boolean }>('/api/partner/check-phone', {
-      phone: phone.value.trim(),
-    })
-    result.value = data.found ? 'found' : 'free'
-  } catch (err) {
-    const e = err as { data?: { statusMessage?: string }; message?: string }
-    error.value = e?.data?.statusMessage || e?.message || 'Не удалось проверить номер. Попробуйте позже.'
-  } finally {
-    isChecking.value = false
-  }
+  await checkPhone(phone.value)
 }
 
 onMounted(async () => {
@@ -235,6 +230,23 @@ $success: #28a745;
   &__body {
     b { display: block; font-size: 15px; font-weight: 700; }
     span { font-size: 13px; line-height: 1.5; }
+  }
+
+  &__cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    padding: 9px 14px;
+    border-radius: 9px;
+    background: $ink;
+    color: #fff;
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 700;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+
+    &:hover { transform: translateY(-1px); color: #fff; opacity: 0.92; }
   }
 
   &--found {

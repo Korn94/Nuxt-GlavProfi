@@ -6,10 +6,16 @@
         <h1 class="pp-head__title">Сделки</h1>
         <p class="pp-head__sub">Текущие сделки и партнёрское вознаграждение</p>
       </div>
-      <NuxtLink to="/" class="pp-head__link">
-        <Icon name="mdi:web" size="15" />
-        На сайт
-      </NuxtLink>
+      <div class="pp-head__actions">
+        <NuxtLink to="/cabinet/partner/new-lead" class="pp-head__cta">
+          <Icon name="mdi:account-plus-outline" size="15" />
+          Передать клиента
+        </NuxtLink>
+        <NuxtLink to="/" class="pp-head__link">
+          <Icon name="mdi:web" size="15" />
+          На сайт
+        </NuxtLink>
+      </div>
     </header>
 
     <div v-if="isLoading" class="pp-state">
@@ -34,21 +40,32 @@
         </div>
       </section>
 
-      <section class="pp-leads">
+      <div v-if="showWelcome" class="pp-welcome">
+        <Icon name="mdi:party-popper" size="18" />
+        <span>Добро пожаловать! Кабинет партнёра создан — начните с первого клиента.</span>
+        <button
+          type="button"
+          class="pp-welcome__close"
+          aria-label="Закрыть"
+          @click="showWelcome = false"
+        >
+          ×
+        </button>
+      </div>
+
+      <section v-if="leads.length > 0" class="pp-leads">
         <div class="pp-leads__head">
           <h2 class="pp-leads__title">Мои сделки</h2>
           <span class="pp-leads__count">Всего сделок: {{ leads.length }}</span>
         </div>
 
-        <div v-if="leads.length === 0" class="pp-empty">
-          <Icon name="mdi:file-document-outline" size="32" />
-          <p>Пока нет ни одной сделки. Мы свяжемся с вами, как только появится первая.</p>
-        </div>
-
-        <div v-else class="pp-lead-list">
+        <div class="pp-lead-list">
           <LeadProcessCard v-for="lead in leads" :key="lead.id" :lead="lead" />
         </div>
       </section>
+
+      <!-- Сделок ещё нет — вместо пассивной заглушки ведём к первому клиенту -->
+      <PartnerOnboarding v-else />
     </template>
   </div>
 </template>
@@ -58,7 +75,9 @@ import { ref, computed, onMounted } from 'vue'
 import { navigateTo } from 'nuxt/app'
 import { useAuthStore } from 'stores/auth'
 import { useApi } from '~/composables/useApi'
+import { PARTNER_WELCOME_STORAGE_KEY } from '~/composables/usePartnerRegistration'
 import LeadProcessCard from '~/components/pages/Cabinet/partner/ui/LeadProcessCard.vue'
+import PartnerOnboarding from '~/components/pages/Cabinet/partner/ui/PartnerOnboarding.vue'
 import type { Partner, PartnerLead } from '~/types/partners'
 
 const authStore = useAuthStore()
@@ -67,6 +86,20 @@ const api = useApi()
 const isLoading = ref(true)
 const partner = ref<Partner | null>(null)
 const leads = ref<PartnerLead[]>([])
+// Приветствие после регистрации: показывается один раз (флаг кладёт форма регистрации)
+const showWelcome = ref(false)
+
+/** Забрать одноразовый флаг «только что из регистрации» */
+function consumePartnerWelcomeFlag(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    if (window.sessionStorage.getItem(PARTNER_WELCOME_STORAGE_KEY) !== '1') return false
+    window.sessionStorage.removeItem(PARTNER_WELCOME_STORAGE_KEY)
+    return true
+  } catch {
+    return false
+  }
+}
 
 const profileInitials = computed(() => {
   const name = partner.value?.companyName || partner.value?.contactPerson || ''
@@ -84,6 +117,8 @@ onMounted(async () => {
     await navigateTo('/cabinet')
     return
   }
+
+  showWelcome.value = consumePartnerWelcomeFlag()
 
   try {
     const data = await api.get<{ partner: Partner | null; leads: PartnerLead[] }>('/api/partner/me')
@@ -128,6 +163,28 @@ $accent: #00c3f5;
     margin: 6px 0 0;
     font-size: 14px;
     color: $muted;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  &__cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 16px;
+    border-radius: 10px;
+    background: $ink;
+    color: #fff;
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 700;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+
+    &:hover { transform: translateY(-1px); color: #fff; opacity: 0.92; }
   }
 
   &__link {
@@ -257,23 +314,32 @@ $accent: #00c3f5;
   }
 }
 
-.pp-empty {
+.pp-welcome {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 48px 24px;
-  text-align: center;
-  background: $surface;
-  border: 1px dashed #d5d9db;
-  border-radius: 18px;
-  color: $muted;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(0, 195, 245, 0.1);
+  border: 1px solid rgba(0, 195, 245, 0.35);
+  color: #0b6c85;
+  font-size: 13.5px;
+  font-weight: 600;
 
-  p {
-    margin: 0;
-    font-size: 14px;
-    max-width: 380px;
-    line-height: 1.6;
+  :deep(.icon) { flex-shrink: 0; color: #00a6d3; }
+
+  &__close {
+    margin-left: auto;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 4px;
+    opacity: 0.6;
+
+    &:hover { opacity: 1; }
   }
 }
 
