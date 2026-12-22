@@ -80,14 +80,23 @@ $dark: #171a1c;
   color: $ink;
   font-family: 'Rubik', sans-serif;
   line-height: 1.45;
+
+  // На мобильных/планшетах снизу фиксированная панель навигации сайта
+  // (z-index: 300) — оставляем под неё место, чтобы футер не прятался за панелью.
+  @media (max-width: 840px) {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
+// Своя шапка страницы: фиксирована поверх шапки сайта (у неё z-index: 100),
+// поэтому верхнюю навигацию здесь играет именно этот блок.
 .preg__nav-wrap {
-  position: sticky;
-  margin-top: 4em;
+  position: fixed;
   top: 0;
-  z-index: 20;
-  background: rgba(244, 245, 243, 0.88);
+  left: 0;
+  right: 0;
+  z-index: 150;
+  background: rgba(244, 245, 243, 0.97);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid rgba(0, 0, 0, 0.06);
@@ -164,10 +173,11 @@ $dark: #171a1c;
 }
 
 .preg__main {
-  padding: 56px 0 40px;
+  // Верхний отступ = высота фиксированной навигации (82 / 72 / 64) + воздух
+  padding: 138px 0 40px;
 
-  @media (max-width: 768px) { padding: 36px 0 32px; }
-  @media (max-width: 480px) { padding: 24px 0 24px; }
+  @media (max-width: 768px) { padding: 108px 0 32px; }
+  @media (max-width: 480px) { padding: 88px 0 24px; }
 }
 
 .preg__container {

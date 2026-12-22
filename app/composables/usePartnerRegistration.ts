@@ -96,6 +96,18 @@ export function usePartnerRegistration() {
     clearErrors()
   }
 
+  /**
+   * Автопоказ формы — окно открывается само (посетитель долистал лендинг
+   * до конца, см. usePartnerEndPopup). Клика по CTA не было, поэтому
+   * trackCtaClick не отправляем; фиксируем только открытие формы.
+   */
+  function openAuto(): void {
+    if (isModalOpen.value) return
+    reset()
+    trackFormOpen(PARTNER_REGISTER_FORM_SOURCE)
+    isModalOpen.value = true
+  }
+
   function close() {
     isModalOpen.value = false
 
@@ -199,6 +211,7 @@ export function usePartnerRegistration() {
     errors,
     // методы
     open,
+    openAuto,
     close,
     submit,
     validate,

@@ -968,5 +968,11 @@ $dark-2: #1f2326;
   @media (max-width: 480px) { width: 18px; height: 18px; }
 }
 
-#how { scroll-margin-top: 90px; }
+// Отступ якоря: фиксированная навигация лендинга (82 / 72 / 64) + воздух
+#how {
+  scroll-margin-top: 100px;
+
+  @media (max-width: 768px) { scroll-margin-top: 88px; }
+  @media (max-width: 480px) { scroll-margin-top: 80px; }
+}
 </style>

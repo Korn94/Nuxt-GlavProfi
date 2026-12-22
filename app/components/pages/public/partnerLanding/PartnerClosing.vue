@@ -257,96 +257,106 @@
           <tbody>
             <tr>
               <td>
-                <span class="tbl__icon">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="m14.7 6.3 2.6-2.6a4 4 0 0 1 5.7 5.7L20.4 12" />
-                    <path d="M9.3 17.7 6.7 20.3a4 4 0 0 1-5.7-5.7L3.6 12" />
-                  </svg>
-                </span>
-                Новый арендатор получил помещение без отделки
+                <div class="tbl__cell">
+                  <span class="tbl__icon">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="m14.7 6.3 2.6-2.6a4 4 0 0 1 5.7 5.7L20.4 12" />
+                      <path d="M9.3 17.7 6.7 20.3a4 4 0 0 1-5.7-5.7L3.6 12" />
+                    </svg>
+                  </span>
+                  Новый арендатор получил помещение без отделки
+                </div>
               </td>
               <td class="tbl__value">от 30 000 ₽</td>
             </tr>
 
             <tr>
               <td>
-                <span class="tbl__icon">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M3 21h18M5 21V7l7-4 7 4v14" />
-                  </svg>
-                </span>
-                Компания открывает новый филиал
+                <div class="tbl__cell">
+                  <span class="tbl__icon">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M3 21h18M5 21V7l7-4 7 4v14" />
+                    </svg>
+                  </span>
+                  Компания открывает новый филиал
+                </div>
               </td>
               <td class="tbl__value">от 40 000 ₽</td>
             </tr>
 
             <tr>
               <td>
-                <span class="tbl__icon">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M3 21h18M5 21V7l7-4 7 4v14" />
-                  </svg>
-                </span>
-                Помещение требует реконструкции / перепланировки
+                <div class="tbl__cell">
+                  <span class="tbl__icon">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M3 21h18M5 21V7l7-4 7 4v14" />
+                    </svg>
+                  </span>
+                  Помещение требует реконструкции / перепланировки
+                </div>
               </td>
               <td class="tbl__value">от 50 000 ₽</td>
             </tr>
 
             <tr>
               <td>
-                <span class="tbl__icon">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M3 21h18M5 21V7l7-4 7 4v14" />
-                  </svg>
-                </span>
-                Крупный объект — склад, производство, ТЦ
+                <div class="tbl__cell">
+                  <span class="tbl__icon">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M3 21h18M5 21V7l7-4 7 4v14" />
+                    </svg>
+                  </span>
+                  Крупный объект — склад, производство, ТЦ
+                </div>
               </td>
               <td class="tbl__value">от 70 000 ₽</td>
             </tr>
 
             <tr>
               <td>
-                <span class="tbl__icon">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h.01M15 9h.01" />
-                  </svg>
-                </span>
-                Клиент купил коммерческий объект
+                <div class="tbl__cell">
+                  <span class="tbl__icon">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h.01M15 9h.01" />
+                    </svg>
+                  </span>
+                  Клиент купил коммерческий объект
+                </div>
               </td>
               <td class="tbl__value">от 40 000 ₽</td>
             </tr>
@@ -376,33 +386,15 @@
     </footer>
   </div>
 
-  <Transition name="fade">
-    <div v-if="isModalOpen" class="modal" @click.self="closeModal">
-      <div class="modal__box">
-        <button class="modal__close" aria-label="Закрыть" @click="closeModal">×</button>
-
-        <div class="eyebrow">Регистрация партнёра</div>
-        <h2 class="modal__title">Создайте кабинет партнёра.</h2>
-        <p class="modal__text">
-          Логин, пароль и телефон для связи — этого достаточно, чтобы проверять клиентов и
-          следить за сделками. Войти потом можно и по логину, и по телефону.
-        </p>
-
-        <PartnerRegisterForm variant="modal" />
-      </div>
-    </div>
-  </Transition>
+  <!-- Окно регистрации (открывается по кнопке CTA и автопопапом в конце страницы) -->
+  <PartnerRegisterModal />
 </template>
 
 <script setup lang="ts">
 import { usePartnerRegistration } from '~/composables/usePartnerRegistration'
-import PartnerRegisterForm from '~/components/pages/public/partnerLanding/PartnerRegisterForm.vue'
+import PartnerRegisterModal from '~/components/pages/public/partnerLanding/PartnerRegisterModal.vue'
 
-const {
-  isModalOpen,
-  open: openModal,
-  close: closeModal,
-} = usePartnerRegistration()
+const { open: openModal } = usePartnerRegistration()
 </script>
 
 <style lang="scss" scoped>
@@ -814,7 +806,10 @@ $dark-2: #1f2326;
   }
   &__th-right { text-align: right; }
   tr:last-child td { border-bottom: 0; }
-  td:first-child {
+  // Иконка + текст собираются флексом во вложенном .tbl__cell, а не на самом td:
+  // `display: flex` на ячейке выбивает её из табличной раскладки
+  // (ломаются границы строк и ширина колонок на узких экранах).
+  &__cell {
     display: flex;
     align-items: center;
     gap: 14px;
@@ -842,39 +837,15 @@ $dark-2: #1f2326;
 
   @media (max-width: 768px) {
     th, td { padding: 16px 18px; font-size: 13.5px; }
-    td:first-child { gap: 12px; }
+    &__cell { gap: 12px; }
     &__icon { width: 34px; height: 34px; }
   }
   @media (max-width: 480px) {
     th, td { padding: 12px 12px; font-size: 12.5px; }
-    td:first-child { gap: 10px; font-size: 12.5px; }
+    &__cell { gap: 10px; }
     td:last-child { font-size: 12.5px; white-space: normal; }
     &__icon { width: 30px; height: 30px; }
   }
-}
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  justify-content: center;
-  border: 0;
-  border-radius: 12px;
-  padding: 15px 24px;
-  font-weight: 800;
-  cursor: pointer;
-  font-size: 15px;
-  font-family: inherit;
-  text-decoration: none;
-  transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
-  &:hover { transform: translateY(-1px); }
-  &:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
-}
-
-.btn--dark {
-  background: $dark;
-  color: #fff;
-  &:hover { box-shadow: 0 12px 28px rgba(0, 0, 0, 0.18); color: #fff; }
 }
 
 .partner__footer {
@@ -886,120 +857,50 @@ $dark-2: #1f2326;
   flex-wrap: wrap;
   gap: 14px;
   border-top: 1px solid rgba(0, 0, 0, 0.06);
-  margin-top: 40px;
+  // Низ CTA-блока отдан футеру (см. #join) — держим тот же ритм, что у секций
+  margin-top: 90px;
 
-  @media (max-width: 640px) { flex-direction: column; gap: 8px; padding: 28px 0; }
+  @media (max-width: 640px) { flex-direction: column; gap: 8px; padding: 28px 0; margin-top: 40px; }
   @media (max-width: 480px) { font-size: 12px; }
 }
 
-.modal {
-  position: fixed;
-  inset: 0;
-  background: rgba(15, 17, 20, 0.62);
-  z-index: 50;
-  padding: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow-y: auto;
-  backdrop-filter: blur(4px);
+/*
+  CTA-блок — общий компонент UiCtaSection, поэтому его отступы и ширину
+  контейнера подгоняем точечно под ритм лендинга:
+  - контейнер 1180px / 28px (в компоненте — 1200px / 16px из глобального .container);
+  - компактный верх и нулевой низ (низ отдаём футеру), иначе между таблицей
+    и карточкой CTA получается двойной зазор;
+  - отступ якоря под фиксированную навигацию.
+*/
+#join {
+  padding-top: 20px;
+  padding-bottom: 0;
+  scroll-margin-top: 100px;
 
-  @media (max-width: 480px) { padding: 12px; }
-}
-
-.modal__box {
-  background: #fff;
-  max-width: 520px;
-  width: 100%;
-  border-radius: 22px;
-  padding: 34px;
-  position: relative;
-
-  @media (max-width: 520px) { padding: 24px; }
-  @media (max-width: 480px) { padding: 20px; border-radius: 16px; }
-}
-
-.modal__close {
-  position: absolute;
-  right: 18px;
-  top: 15px;
-  border: 0;
-  background: none;
-  font-size: 26px;
-  cursor: pointer;
-  color: #888;
-  line-height: 1;
-  padding: 4px 10px;
-  transition: color 0.2s ease;
-
-  &:hover { color: $ink; }
-}
-
-.modal__title {
-  font-size: 32px;
-  margin: 0 0 10px;
-  letter-spacing: -0.04em;
-  color: $ink;
-  font-weight: 800;
-  line-height: 1.15;
-
-  @media (max-width: 520px) { font-size: 26px; }
-  @media (max-width: 480px) { font-size: 22px; }
-}
-
-.modal__text {
-  color: #666;
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.55;
-
-  @media (max-width: 480px) { font-size: 14px; }
-}
-
-.modal__form {
-  display: grid;
-  gap: 12px;
-  margin-top: 22px;
-
-  input, textarea {
-    width: 100%;
-    border: 1px solid #d5d9db;
-    border-radius: 10px;
-    padding: 14px 16px;
-    font: inherit;
-    font-family: inherit;
-    font-size: 15px;
-    outline: none;
-    background: transparent;
-    color: inherit;
-    transition: border-color 0.2s;
-
-    &::placeholder { color: #888; }
-    &:focus { border-color: $accent; }
+  :deep(.container) {
+    max-width: 1180px;
+    padding-left: 28px;
+    padding-right: 28px;
   }
-  textarea { min-height: 90px; resize: vertical; }
 
-  .error-border { border-color: #e5484d; }
+  @media (max-width: 768px) {
+    padding-top: 16px;
+    scroll-margin-top: 88px;
+
+    :deep(.container) {
+      padding-left: 20px;
+      padding-right: 20px;
+    }
+  }
 
   @media (max-width: 480px) {
-    input, textarea { padding: 12px 14px; font-size: 14px; }
-    textarea { min-height: 80px; }
+    padding-top: 12px;
+    scroll-margin-top: 80px;
+
+    :deep(.container) {
+      padding-left: 16px;
+      padding-right: 16px;
+    }
   }
 }
-
-.modal__small {
-  font-size: 12px;
-  color: #888;
-  margin-top: 2px;
-  line-height: 1.5;
-  text-align: left;
-
-  a {
-    color: $accent;
-    text-decoration: underline;
-  }
-}
-
-.fade-enter-active, .fade-leave-active { transition: opacity 0.2s ease; }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
 </style>

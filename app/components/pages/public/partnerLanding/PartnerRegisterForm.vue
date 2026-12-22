@@ -125,7 +125,6 @@ onMounted(() => {
 
 <style lang="scss" scoped>
 $accent: #4dd6ff;
-$accent-2: #22bdf0;
 $ink: #0f1114;
 $line: #d5d9db;
 $dark: #171a1c;

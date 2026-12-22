@@ -8,7 +8,23 @@
       <div class="partner__nav-links">
         <a class="navlink partner__nav-how" href="#how">Как это работает</a>
         <NuxtLink class="navlink" to="/login?redirect=/cabinet/partner">Вход</NuxtLink>
-        <NuxtLink class="navlink navlink--primary" to="/partner/register">Регистрация</NuxtLink>
+        <NuxtLink class="navlink navlink--primary" to="/partner/register">
+          Регистрация
+          <svg
+            class="navlink__arrow"
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 12h14M12 5l7 7-7 7" />
+          </svg>
+        </NuxtLink>
       </div>
     </nav>
   </div>
@@ -111,12 +127,16 @@ $dark: #171a1c;
   @media (max-width: 480px) { padding: 0 16px; }
 }
 
+// Своя шапка лендинга: фиксирована поверх шапки сайта (у неё z-index: 100),
+// поэтому на /partner верхнюю навигацию играет именно этот блок —
+// логотип, «Как это работает», «Вход» и «Регистрация».
 .partner__nav-wrap {
-  position: sticky;
-  margin-top: 4em;
+  position: fixed;
   top: 0;
-  z-index: 20;
-  background: rgba(244, 245, 243, 0.88);
+  left: 0;
+  right: 0;
+  z-index: 150;
+  background: rgba(244, 245, 243, 0.97);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid rgba(0, 0, 0, 0.06);
@@ -179,6 +199,9 @@ $dark: #171a1c;
 }
 
 .navlink--primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: $dark;
   color: #fff;
   padding: 9px 16px;
@@ -186,12 +209,38 @@ $dark: #171a1c;
   font-weight: 700;
 
   &:hover { color: #fff; opacity: 0.9; }
+
+  @media (max-width: 480px) { padding: 8px 12px; gap: 5px; font-size: 13px; }
+}
+
+// Стрелка «подвигается»: короткий импульс раз в цикл, а при наведении
+// уезжает вправо и остаётся там (как у кнопок сайта).
+.navlink__arrow {
+  flex-shrink: 0;
+  animation: navArrowMove 2.6s ease-in-out infinite;
+  transition: transform 0.2s ease;
+
+  @media (prefers-reduced-motion: reduce) { animation: none; }
+}
+
+.navlink--primary:hover .navlink__arrow {
+  animation: none;
+  transform: translateX(4px);
+}
+
+@keyframes navArrowMove {
+  0%, 55%, 100% { transform: translateX(0); }
+  65% { transform: translateX(3px); }
+  80% { transform: translateX(0); }
+  90% { transform: translateX(2px); }
 }
 
 .hero {
-  padding: 36px 0 90px;
-  @media (max-width: 900px) { padding: 24px 0 60px; }
-  @media (max-width: 480px) { padding: 16px 0 40px; }
+  // Верхний отступ = высота фиксированной навигации (82 / 72 / 64) + воздух
+  padding: 118px 0 90px;
+  @media (max-width: 900px) { padding-bottom: 60px; }
+  @media (max-width: 768px) { padding-top: 96px; }
+  @media (max-width: 480px) { padding: 80px 0 40px; }
 }
 
 .hero__grid {
