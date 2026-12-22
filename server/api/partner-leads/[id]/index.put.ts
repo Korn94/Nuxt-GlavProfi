@@ -8,7 +8,11 @@ import { defineEventHandler, readBody, createError, getRouterParam } from 'h3'
 import { db } from '../../../db'
 import { partnerLeads } from '../../../db/schema'
 import { eq } from 'drizzle-orm'
-import { isPartnerLeadStatus, getPartnerReward } from 'shared/constants/partners'
+import {
+  isPartnerLeadStatus,
+  isPartnerLeadClientAwareness,
+  getPartnerReward
+} from 'shared/constants/partners'
 
 export default defineEventHandler(async (event) => {
   const idParam = getRouterParam(event, 'id')
@@ -31,6 +35,12 @@ export default defineEventHandler(async (event) => {
   }
 
   if (body.clientName !== undefined) update.clientName = body.clientName?.toString()?.trim()
+  if (body.clientAwareness !== undefined) {
+    if (!isPartnerLeadClientAwareness(body.clientAwareness)) {
+      throw createError({ statusCode: 400, statusMessage: 'Неизвестный вариант осведомлённости клиента' })
+    }
+    update.clientAwareness = body.clientAwareness
+  }
   if (body.clientPhone !== undefined) update.clientPhone = body.clientPhone?.toString()?.trim()
   if (body.objectAddress !== undefined) update.objectAddress = body.objectAddress?.toString()?.trim() || null
   if (body.description !== undefined) update.description = body.description?.toString()?.trim() || null

@@ -41,6 +41,7 @@
           <LeadProcessCard
             :lead="lead"
             show-actions
+            show-internal
             @edit="openEditLead"
             @delete="deleteLead"
           />

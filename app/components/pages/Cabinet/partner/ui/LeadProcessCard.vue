@@ -31,18 +31,25 @@
             <span v-if="lead.createdAt"> · {{ formatDate(lead.createdAt) }}</span>
           </div>
           <div class="lp-dash__lead-title">{{ lead.clientName }}</div>
-          <div class="lp-dash__lead-client">
-            <template v-if="lead.objectAddress">
-              Объект: {{ lead.objectAddress }}
-              <template v-if="lead.objectArea"> · {{ lead.objectArea }} м²</template>
-            </template>
-            <template v-else>
-              {{ lead.description || 'Адрес не указан' }}
+          <div v-if="lead.objectAddress || lead.objectArea" class="lp-dash__lead-client">
+            <template v-if="lead.objectAddress">Объект: {{ lead.objectAddress }}</template>
+            <template v-if="lead.objectArea">
+              {{ lead.objectAddress ? ' · ' : '' }}Площадь: {{ lead.objectArea }} м²
             </template>
           </div>
+          <!-- Что нужно клиенту: показываем всегда, даже если адрес заполнен -->
+          <div v-if="lead.description" class="lp-dash__lead-desc">{{ lead.description }}</div>
           <div v-if="lead.clientPhone" class="lp-dash__lead-phone">
             <Icon name="mdi:phone" size="12" />
             <a :href="`tel:${lead.clientPhone}`">{{ lead.clientPhone }}</a>
+          </div>
+          <!-- Осведомлённость клиента о рекомендации: внутренняя информация менеджера -->
+          <div
+            v-if="showInternal"
+            :class="['lp-dash__awareness', `lp-dash__awareness--${awarenessValue}`]"
+          >
+            <Icon :name="awarenessIcon" size="13" />
+            <span>Осведомлённость клиента: <b>{{ awarenessLabel }}</b></span>
           </div>
         </div>
         <div class="lp-dash__amount">
@@ -97,19 +104,25 @@
 import { computed } from 'vue'
 import {
   PARTNER_LEAD_STATUS_LABELS,
+  PARTNER_LEAD_CLIENT_AWARENESS_ADMIN_LABELS,
+  isPartnerLeadClientAwareness,
   getPartnerReward,
   getPartnerRewardCategory,
   type PartnerLeadStatus,
+  type PartnerLeadClientAwareness,
 } from 'shared/constants/partners'
 import type { PartnerLead } from '~/types/partners'
 
 interface Props {
   lead: PartnerLead
   showActions?: boolean
+  /** Показывать внутренние данные менеджера (осведомлённость клиента о рекомендации) */
+  showInternal?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   showActions: false,
+  showInternal: false,
 })
 
 defineEmits<{
@@ -150,6 +163,22 @@ const currentIndex = computed<number>(() => {
 const statusLabel = computed(() =>
   PARTNER_LEAD_STATUS_LABELS[props.lead.status] || props.lead.status
 )
+
+// ── Осведомлённость клиента о рекомендации (видно менеджеру) ──────────
+// У старых лидов поле могло не прийти — считаем, что клиент знает (aware).
+const awarenessValue = computed<PartnerLeadClientAwareness>(() =>
+  isPartnerLeadClientAwareness(props.lead.clientAwareness) ? props.lead.clientAwareness : 'aware'
+)
+
+const awarenessLabel = computed(() => PARTNER_LEAD_CLIENT_AWARENESS_ADMIN_LABELS[awarenessValue.value])
+
+const AWARENESS_ICONS: Record<PartnerLeadClientAwareness, string> = {
+  aware: 'mdi:account-check-outline',
+  not_warned: 'mdi:account-alert-outline',
+  hidden: 'mdi:eye-off-outline',
+}
+
+const awarenessIcon = computed(() => AWARENESS_ICONS[awarenessValue.value])
 
 // ── Индикатор состояния в шапке ──────────────────────────────────────
 // Цвет кодирует состояние сделки, пульсация — «процесс ждёт/движется сейчас».
@@ -395,6 +424,42 @@ $danger: #ff5f57;
     color: inherit;
     text-decoration: none;
     &:hover { text-decoration: underline; }
+  }
+}
+
+// Что нужно клиенту (описание от партнёра)
+.lp-dash__lead-desc {
+  margin-top: 8px;
+  font-size: 13px;
+  color: $text-dim;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+// Осведомлённость клиента о рекомендации — внутренняя пометка для менеджера
+.lp-dash__awareness {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: $surface-2;
+  border: 1px solid $border;
+  font-size: 12px;
+  color: $text-dim;
+  line-height: 1.4;
+
+  b { color: #fff; font-weight: 700; }
+
+  // Клиент не предупреждён / рекомендацию нужно скрыть — обращаем внимание
+  &--not_warned,
+  &--hidden {
+    background: rgba($warning, 0.12);
+    border-color: rgba($warning, 0.35);
+    color: $warning;
+
+    b { color: $warning; }
   }
 }
 

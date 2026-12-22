@@ -17,6 +17,10 @@
  * вознаграждение по сетке появятся, когда менеджер их проставит.
  * Номер лида (GP-XXXXX) подбирается с защитой от гонки (см. partnerLeads.ts).
  *
+ * Ответ на вопрос «Клиент знает, что вы рекомендуете ГлавПрофи?» сохраняется
+ * в отдельную колонку partner_leads.client_awareness (aware | not_warned | hidden)
+ * и виден менеджеру в админке — в описание он больше не подмешивается.
+ *
  * ⚠️ Доступ — только роль 'partner' (server/middleware/auth.ts, '/api/partner/leads').
  *
  * @body {
@@ -59,13 +63,6 @@ const CreateLeadBodySchema = z.object({
 // Партнёр может передать несколько клиентов подряд — это нормально, но не флуд.
 const CREATE_LEAD_RATE_LIMIT = 20
 const CREATE_LEAD_RATE_WINDOW_MS = 60 * 60 * 1000
-
-// Пометки в описании для менеджера — зависят от того, что партнёр выбрал
-// в вопросе «Клиент знает, что вы рекомендуете ГлавПрофи?».
-//  - not_warned: клиент пока не в курсе — сначала связаться с партнёром;
-//  - hidden: партнёр просит не сообщать клиенту о рекомендации вовсе.
-const CLIENT_NOT_WARNED_NOTE = 'Клиент не предупреждён о рекомендации — сначала связаться с партнёром'
-const CLIENT_HIDDEN_NOTE = 'Партнёр просит не сообщать клиенту о рекомендации — не упоминать, что контакт передан партнёром'
 
 // ============================================
 // 2. ОБРАБОТЧИК
@@ -158,13 +155,8 @@ export default defineEventHandler(async (event) => {
     clientAwareness = body.clientAwareness
   }
 
-  // ── Описание: задача клиента + пометка для менеджера по осведомлённости ──
-  const descriptionParts: string[] = []
-  const descriptionText = (body.description ?? '').trim()
-  if (descriptionText) descriptionParts.push(descriptionText)
-  if (clientAwareness === 'not_warned') descriptionParts.push(CLIENT_NOT_WARNED_NOTE)
-  else if (clientAwareness === 'hidden') descriptionParts.push(CLIENT_HIDDEN_NOTE)
-  const description = descriptionParts.join('\n\n') || null
+  // ── Описание: только задача клиента (осведомлённость — в отдельной колонке) ──
+  const description = (body.description ?? '').trim() || null
 
   // ── Создание лида: статус «new», вознаграждение посчитает менеджер ──
   const leadNumber = await createPartnerLeadWithNumber({
@@ -174,6 +166,7 @@ export default defineEventHandler(async (event) => {
     objectAddress,
     objectArea,
     description,
+    clientAwareness,
     status: 'new',
     contractAmount: null,
     rewardAmount: '0.00'

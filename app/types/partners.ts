@@ -34,7 +34,7 @@ export interface PartnerLeadCreatePayload {
   description?: string
   /**
    * Знает ли клиент о рекомендации (см. shared/constants/partners.ts).
-   * Для not_warned / hidden сервер добавит пометку в описание для менеджера.
+   * Сохраняется в partner_leads.client_awareness и видно менеджеру в админке.
    */
   clientAwareness?: PartnerLeadClientAwareness
 }
@@ -49,6 +49,8 @@ export interface PartnerLead {
   objectAddress: string | null
   objectArea: string | null
   description: string | null
+  /** Знает ли клиент о рекомендации (см. shared/constants/partners.ts) */
+  clientAwareness: PartnerLeadClientAwareness
   status: PartnerLeadStatus
   contractAmount: string | null
   rewardAmount: string

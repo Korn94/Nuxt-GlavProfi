@@ -119,16 +119,25 @@ export function isPartnerType(value: unknown): value is PartnerType {
 //  - aware      — клиент знает, можно звонить сразу (по умолчанию);
 //  - not_warned — клиент пока не в курсе: сначала связаться с партнёром;
 //  - hidden     — партнёр просит не сообщать клиенту о рекомендации вовсе.
-// Хранится пометкой в partner_leads.description (без отдельной колонки БД).
+// Хранится в отдельной колонке partner_leads.client_awareness
+// (см. server/db/schema.ts).
 
 export const PARTNER_LEAD_CLIENT_AWARENESS = ['aware', 'not_warned', 'hidden'] as const
 
 export type PartnerLeadClientAwareness = (typeof PARTNER_LEAD_CLIENT_AWARENESS)[number]
 
+/** Подписи вариантов в форме партнёра — от первого лица («что делать мне»). */
 export const PARTNER_LEAD_CLIENT_AWARENESS_LABELS: Record<PartnerLeadClientAwareness, string> = {
   aware: 'Да, можно звонить',
   not_warned: 'Пока нет — сначала свяжитесь со мной',
   hidden: 'Не сообщать клиенту вовсе'
+}
+
+/** Подписи для менеджера/админа — от третьего лица («как вести лид»). */
+export const PARTNER_LEAD_CLIENT_AWARENESS_ADMIN_LABELS: Record<PartnerLeadClientAwareness, string> = {
+  aware: 'Клиент знает о рекомендации',
+  not_warned: 'Клиент не предупреждён — сначала связаться с партнёром',
+  hidden: 'Не сообщать клиенту о рекомендации'
 }
 
 export function isPartnerLeadClientAwareness(value: unknown): value is PartnerLeadClientAwareness {

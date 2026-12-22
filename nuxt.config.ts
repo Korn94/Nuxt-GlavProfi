@@ -267,7 +267,12 @@ export default defineNuxtConfig({
       '/requisites',
       '/requisites-ip',
       // Партнёрский лендинг в разработке — noindex до запуска.
+      // Вложенные страницы (/partner/register и будущие) тоже отдают robots
+      // noindex, nofollow (app/pages/partner/*.vue), поэтому закрываем их
+      // паттерном /** — одиночный путь модуль матчит только точно, и
+      // /partner/register иначе попадал в sitemap.xml.
       '/partner',
+      '/partner/**',
       // /offers/** — коммерческие предложения (app/pages/offers): сметы для конкретных
       // клиентов, не для индексации. Страницы уже отдают robots noindex, nofollow;
       // здесь убираем их из карты сайта. Паттерн покрывает и /offers, и все вложенные.

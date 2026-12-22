@@ -45,6 +45,12 @@
         <span>Описание</span>
         <textarea v-model="form.description" rows="2" class="input" />
       </label>
+      <label class="field">
+        <span>Клиент знает, что его рекомендуют в ГлавПрофи?</span>
+        <select v-model="form.clientAwareness" class="input select">
+          <option v-for="o in awarenessOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
+        </select>
+      </label>
       <p v-if="error" class="error-msg">{{ error }}</p>
     </form>
     <template #footer>
@@ -64,9 +70,12 @@ import { useNotifications } from '~/composables/useNotifications'
 import {
   PARTNER_LEAD_STATUSES,
   PARTNER_LEAD_STATUS_LABELS,
+  PARTNER_LEAD_CLIENT_AWARENESS,
+  PARTNER_LEAD_CLIENT_AWARENESS_ADMIN_LABELS,
   getPartnerReward,
   getPartnerRewardCategory,
   type PartnerLeadStatus,
+  type PartnerLeadClientAwareness,
 } from 'shared/constants/partners'
 import type { PartnerLead } from '~/types/partners'
 
@@ -85,6 +94,12 @@ const api = useApi()
 const notifications = useNotifications()
 
 const statuses = PARTNER_LEAD_STATUSES as readonly PartnerLeadStatus[]
+
+// Варианты ответа на вопрос «Клиент знает, что его рекомендуют в ГлавПрофи?»
+const awarenessOptions = PARTNER_LEAD_CLIENT_AWARENESS.map((value) => ({
+  value,
+  label: PARTNER_LEAD_CLIENT_AWARENESS_ADMIN_LABELS[value],
+}))
 
 const isSaving = ref(false)
 const error = ref('')
@@ -107,6 +122,7 @@ function emptyForm() {
     status: 'new' as PartnerLeadStatus,
     contractAmount: '' as string | number,
     description: '',
+    clientAwareness: 'aware' as PartnerLeadClientAwareness,
   }
 }
 
@@ -143,6 +159,7 @@ watch(() => props.visible, (open) => {
       status: props.lead.status,
       contractAmount: props.lead.contractAmount ?? '',
       description: props.lead.description || '',
+      clientAwareness: props.lead.clientAwareness || 'aware',
     }
   } else {
     form.value = emptyForm()
@@ -171,6 +188,7 @@ async function save() {
       status: form.value.status,
       contractAmount: form.value.contractAmount === '' ? null : form.value.contractAmount,
       description: form.value.description,
+      clientAwareness: form.value.clientAwareness,
     }
 
     if (props.lead) {

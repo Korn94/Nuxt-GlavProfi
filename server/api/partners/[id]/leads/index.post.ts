@@ -6,7 +6,8 @@
  *
  * @body {
  *   clientName: string, clientPhone: string, objectAddress?: string, objectArea?: number,
- *   description?: string, status?: LeadStatus, contractAmount?: number
+ *   description?: string, clientAwareness?: 'aware' | 'not_warned' | 'hidden',
+ *   status?: LeadStatus, contractAmount?: number
  * }
  */
 import { defineEventHandler, readBody, createError, getRouterParam } from 'h3'
@@ -14,7 +15,12 @@ import { db } from '../../../../db'
 import { partners, partnerLeads } from '../../../../db/schema'
 import { eq } from 'drizzle-orm'
 import { createPartnerLeadWithNumber } from '../../../../utils/partnerLeads'
-import { isPartnerLeadStatus, getPartnerReward } from 'shared/constants/partners'
+import {
+  isPartnerLeadStatus,
+  isPartnerLeadClientAwareness,
+  getPartnerReward,
+  type PartnerLeadClientAwareness
+} from 'shared/constants/partners'
 
 export default defineEventHandler(async (event) => {
   const idParam = getRouterParam(event, 'id')
@@ -44,6 +50,15 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Недопустимый этап сделки' })
   }
 
+  // Осведомлённость клиента о рекомендации: по умолчанию — знает.
+  let clientAwareness: PartnerLeadClientAwareness = 'aware'
+  if (body.clientAwareness !== undefined && body.clientAwareness !== null && body.clientAwareness !== '') {
+    if (!isPartnerLeadClientAwareness(body.clientAwareness)) {
+      throw createError({ statusCode: 400, statusMessage: 'Неизвестный вариант осведомлённости клиента' })
+    }
+    clientAwareness = body.clientAwareness
+  }
+
   // Сумма договора + авторасчёт вознаграждения по сетке.
   const contractAmountRaw =
     body.contractAmount !== undefined && body.contractAmount !== null
@@ -65,6 +80,7 @@ export default defineEventHandler(async (event) => {
     objectAddress: body.objectAddress?.toString()?.trim() || null,
     objectArea: body.objectArea !== undefined && body.objectArea !== null ? String(body.objectArea) : null,
     description: body.description?.toString()?.trim() || null,
+    clientAwareness,
     status,
     contractAmount,
     rewardAmount,

@@ -1,0 +1,3 @@
+ALTER TABLE `partner_leads` ADD `client_awareness` varchar(20) DEFAULT 'aware' NOT NULL;--> statement-breakpoint
+UPDATE `partner_leads` SET `client_awareness` = 'not_warned' WHERE `description` LIKE '%Клиент не предупреждён о рекомендации%';--> statement-breakpoint
+UPDATE `partner_leads` SET `client_awareness` = 'hidden' WHERE `description` LIKE '%Партнёр просит не сообщать клиенту о рекомендации%';

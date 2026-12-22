@@ -1382,6 +1382,15 @@ export const partnerLeads = mysqlTable('partner_leads', {
   objectArea: decimal('object_area', { precision: 10, scale: 2 }),
   description: text('description'),
 
+  // Осведомлённость клиента о рекомендации (см. shared/constants/partners.ts):
+  //  - aware      — клиент знает, можно звонить сразу (по умолчанию);
+  //  - not_warned — клиент пока не в курсе: сначала связаться с партнёром;
+  //  - hidden     — партнёр просит не сообщать клиенту о рекомендации вовсе.
+  clientAwareness: varchar('client_awareness', {
+    length: 20,
+    enum: ['aware', 'not_warned', 'hidden']
+  }).default('aware').notNull(),
+
   // Этапы сделки
   status: varchar('status', {
     length: 30,
