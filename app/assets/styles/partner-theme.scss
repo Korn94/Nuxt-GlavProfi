@@ -1,0 +1,157 @@
+// app/assets/styles/partner-theme.scss
+// ============================================================
+// ТЕМА КАБИНЕТА ПАРТНЁРА (/cabinet/partner) — CSS-переменные
+// Подключается ТОЛЬКО в app/layouts/partner.vue
+//
+// • `.pc--light` (по умолчанию) — ровно та палитра, что была в коде до
+//   появления тем: светлая тема выглядит как раньше.
+// • `.pc--dark` — токены тёмной темы админки (crm-theme.scss → .crm--dark),
+//   чтобы «тёмная была как в админке».
+//
+// Компоненты кабинета партнёра не знают о темах: они читают только var(--pc-*).
+// Значения меняются здесь, а не в компонентах.
+// ============================================================
+
+.pc--light {
+  // Фоны
+  --pc-bg: #f4f5f3;            // фон страницы
+  --pc-surface: #ffffff;       // карточки, сайдбар, шапка
+  --pc-surface-2: #fafbf9;     // вложенные блоки (шаги онбординга)
+  --pc-input-bg: #ffffff;      // поля ввода и чипы
+
+  // Текст
+  --pc-ink: #0f1114;           // заголовки, основной текст
+  --pc-text-secondary: #5a5e61;
+  --pc-text-tertiary: #4a4d50;
+  --pc-muted: #8a8f94;
+  --pc-placeholder: #a3a8ac;
+  --pc-icon-muted: #a3a8ac;
+
+  // Границы
+  --pc-border: #e5e7eb;
+  --pc-border-soft: #f0f1ef;       // внутренние разделители
+  --pc-border-input: #d5d9db;
+  --pc-border-input-hover: #b9bfc2;
+  --pc-border-dashed: #d5d9db;
+  --pc-nav-hover-bg: #f4f5f3;      // ховер пункта меню (как фон страницы)
+
+  // Акцент
+  --pc-accent: #00c3f5;
+  --pc-accent-strong: #00b2e0;     // аватар, активный пункт меню
+  --pc-accent-ink: #00a6d3;        // ссылки/иконки акцента
+  --pc-accent-dim: rgba(0, 195, 245, 0.12);
+  --pc-accent-dim-soft: rgba(0, 195, 245, 0.08);
+  --pc-accent-ring: rgba(0, 195, 245, 0.15);
+  --pc-accent-border: rgba(0, 195, 245, 0.35);
+  --pc-info-bg: rgba(0, 195, 245, 0.1);   // фон инфо-баннера
+  --pc-info-text: #0b6c85;                // текст инфо-баннера
+
+  // Главная кнопка (в светлой — тёмная заливка, как было)
+  --pc-btn-primary-bg: #0f1114;
+  --pc-btn-primary-text: #ffffff;
+  // Второстепенная кнопка
+  --pc-btn-secondary-bg: #ffffff;
+  --pc-btn-secondary-border: #e5e7eb;
+  --pc-btn-secondary-text: #0f1114;
+
+  // Статусы
+  --pc-danger: #dc3545;
+  --pc-danger-bg: #fff1f0;
+  --pc-danger-border: #f2a9a7;
+  --pc-danger-text: #c62828;
+
+  --pc-success: #28a745;
+  --pc-success-bg: #f0fbf2;
+  --pc-success-border: #bfe6c4;
+  --pc-success-text: #1e7e34;
+
+  // Прочее
+  --pc-overlay: rgba(15, 17, 20, 0.5);
+  --pc-shadow: none;               // в светлой теме тени не использовались
+  --pc-color-scheme: light;
+}
+
+.pc--dark {
+  // Фоны — как в админке (crm-theme.scss → .crm--dark)
+  --pc-bg: #0d0f14;
+  --pc-surface: #13161e;
+  --pc-surface-2: #1a1e28;
+  --pc-input-bg: #1a1e28;
+
+  // Текст
+  --pc-ink: #e2e4ec;
+  --pc-text-secondary: #9aa0b8;
+  --pc-text-tertiary: #9aa0b8;
+  --pc-muted: #7a7f96;
+  --pc-placeholder: #7a7f96;
+  --pc-icon-muted: #7a7f96;
+
+  // Границы
+  --pc-border: rgba(255, 255, 255, 0.07);
+  --pc-border-soft: rgba(255, 255, 255, 0.07);
+  --pc-border-input: rgba(255, 255, 255, 0.12);
+  --pc-border-input-hover: rgba(255, 255, 255, 0.22);
+  --pc-border-dashed: rgba(255, 255, 255, 0.15);
+  --pc-nav-hover-bg: #1a1e28;
+
+  // Акцент
+  --pc-accent: #00c3f5;
+  --pc-accent-strong: #00c3f5;
+  --pc-accent-ink: #00c3f5;
+  --pc-accent-dim: rgba(0, 195, 245, 0.15);
+  --pc-accent-dim-soft: rgba(0, 195, 245, 0.1);
+  --pc-accent-ring: rgba(0, 195, 245, 0.25);
+  --pc-accent-border: rgba(0, 195, 245, 0.35);
+  --pc-info-bg: rgba(0, 195, 245, 0.1);
+  --pc-info-text: #00c3f5;
+
+  // Главная кнопка — сплошная акцентная, как .crm-btn--solid в админке
+  --pc-btn-primary-bg: #00c3f5;
+  --pc-btn-primary-text: #ffffff;
+  // Второстепенная кнопка — приподнятая поверхность
+  --pc-btn-secondary-bg: #1a1e28;
+  --pc-btn-secondary-border: rgba(255, 255, 255, 0.12);
+  --pc-btn-secondary-text: #e2e4ec;
+
+  // Статусы (адаптированы под тёмный фон, как в админке)
+  --pc-danger: #f25f5c;
+  --pc-danger-bg: rgba(242, 95, 92, 0.15);
+  --pc-danger-border: rgba(242, 95, 92, 0.35);
+  --pc-danger-text: #f25f5c;
+
+  --pc-success: #3dd68c;
+  --pc-success-bg: rgba(61, 214, 140, 0.15);
+  --pc-success-border: rgba(61, 214, 140, 0.35);
+  --pc-success-text: #3dd68c;
+
+  // Прочее
+  --pc-overlay: rgba(0, 0, 0, 0.6);
+  --pc-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --pc-color-scheme: dark;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Уведомления (app/components/ui/notifications/Container.vue)
+//
+// Контейнер телепортируется в body и берёт переменные --crm-* с фолбэками
+// светлой темы. В тёмной теме кабинета партнёра подменяем их на тёмные
+// значения админки — иначе тосты остаются светлыми.
+// В светлой теме работают штатные фолбэки, переопределять нечего.
+// ═══════════════════════════════════════════════════════════════════
+body.pc--dark {
+  --crm-bg-elevated: #1a1e28;
+  --crm-bg-overlay: #222736;
+  --crm-border: rgba(255, 255, 255, 0.07);
+  --crm-border-hover: rgba(255, 255, 255, 0.12);
+  --crm-text-primary: #e2e4ec;
+  --crm-text-secondary: #9aa0b8;
+  --crm-text-muted: #7a7f96;
+  --crm-accent: #00c3f5;
+  --crm-accent-dim: rgba(0, 195, 245, 0.15);
+  --crm-accent-border: rgba(0, 195, 245, 0.35);
+  --crm-success: #3dd68c;
+  --crm-danger: #f25f5c;
+  --crm-warning: #f5a623;
+  --crm-info: #5b8def;
+  --crm-shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
+}

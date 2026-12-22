@@ -41,11 +41,8 @@ useHead({
 </script>
 
 <style lang="scss" scoped>
-$ink: #0f1114;
-$surface: #ffffff;
-$muted: #8a8f94;
-$accent: #00c3f5;
-
+// Цвета — только из токенов темы кабинета партнёра
+// (app/assets/styles/partner-theme.scss): светлая = как было, тёмная = как в админке.
 .stub {
   display: flex;
   flex-direction: column;
@@ -58,13 +55,13 @@ $accent: #00c3f5;
     font-size: 28px;
     font-weight: 800;
     letter-spacing: -0.02em;
-    color: $ink;
+    color: var(--pc-ink);
   }
 
   &__sub {
     margin: 6px 0 0;
     font-size: 14px;
-    color: $muted;
+    color: var(--pc-muted);
   }
 }
 
@@ -75,12 +72,13 @@ $accent: #00c3f5;
   gap: 14px;
   padding: 56px 24px;
   text-align: center;
-  background: $surface;
-  border: 1px dashed #d5d9db;
+  background: var(--pc-surface);
+  border: 1px dashed var(--pc-border-dashed);
   border-radius: 18px;
-  color: $muted;
+  color: var(--pc-muted);
+  box-shadow: var(--pc-shadow);
 
-  .icon { color: $accent; }
+  .icon { color: var(--pc-accent); }
 
   p {
     margin: 0;

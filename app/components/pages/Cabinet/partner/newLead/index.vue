@@ -393,14 +393,8 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss" scoped>
-$ink: #0f1114;
-$surface: #ffffff;
-$border: #e5e7eb;
-$muted: #8a8f94;
-$accent: #00c3f5;
-$danger: #dc3545;
-$success: #28a745;
-
+// Цвета — только из токенов темы кабинета партнёра
+// (app/assets/styles/partner-theme.scss): светлая = как было, тёмная = как в админке.
 .pnl {
   display: flex;
   flex-direction: column;
@@ -413,26 +407,27 @@ $success: #28a745;
     font-size: 28px;
     font-weight: 800;
     letter-spacing: -0.02em;
-    color: $ink;
+    color: var(--pc-ink);
   }
 
   &__sub {
     margin: 8px 0 0;
     font-size: 14px;
-    color: $muted;
+    color: var(--pc-muted);
     max-width: 560px;
     line-height: 1.6;
   }
 }
 
 .pnl-card {
-  background: $surface;
-  border: 1px solid $border;
+  background: var(--pc-surface);
+  border: 1px solid var(--pc-border);
   border-radius: 18px;
   padding: 24px;
   display: flex;
   flex-direction: column;
   gap: 22px;
+  box-shadow: var(--pc-shadow);
 }
 
 .pnl-block {
@@ -442,7 +437,7 @@ $success: #28a745;
 
   & + & {
     padding-top: 22px;
-    border-top: 1px solid #f0f1ef;
+    border-top: 1px solid var(--pc-border-soft);
   }
 
   &__eyebrow {
@@ -450,7 +445,7 @@ $success: #28a745;
     font-weight: 800;
     letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: $muted;
+    color: var(--pc-muted);
   }
 }
 
@@ -464,7 +459,7 @@ $success: #28a745;
   display: block;
   font-size: 13px;
   font-weight: 600;
-  color: $ink;
+  color: var(--pc-ink);
 }
 
 .pnl-grid {
@@ -476,23 +471,23 @@ $success: #28a745;
 .pnl-input {
   width: 100%;
   padding: 13px 15px;
-  border: 1px solid #d5d9db;
+  border: 1px solid var(--pc-border-input);
   border-radius: 11px;
   font: inherit;
   font-size: 16px;
-  color: $ink;
-  background: #fff;
+  color: var(--pc-ink);
+  background: var(--pc-input-bg);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 
-  &::placeholder { color: #a3a8ac; }
+  &::placeholder { color: var(--pc-placeholder); }
 
   &:focus {
     outline: none;
-    border-color: $accent;
-    box-shadow: 0 0 0 3px rgba(0, 195, 245, 0.15);
+    border-color: var(--pc-accent);
+    box-shadow: 0 0 0 3px var(--pc-accent-ring);
   }
 
-  &--error { border-color: $danger; }
+  &--error { border-color: var(--pc-danger); }
 }
 
 .pnl-textarea {
@@ -510,22 +505,22 @@ $success: #28a745;
 .pnl-chip {
   padding: 7px 12px;
   border-radius: 100px;
-  border: 1px solid $border;
-  background: #fff;
-  color: #5a5e61;
+  border: 1px solid var(--pc-border);
+  background: var(--pc-input-bg);
+  color: var(--pc-text-secondary);
   font: inherit;
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
   transition: border-color 0.15s ease, color 0.15s ease;
 
-  &:hover { border-color: $accent; color: $ink; }
+  &:hover { border-color: var(--pc-accent); color: var(--pc-ink); }
 }
 
 .pnl-hint {
   margin: 0;
   font-size: 12px;
-  color: $muted;
+  color: var(--pc-muted);
   line-height: 1.5;
 }
 
@@ -544,9 +539,21 @@ $success: #28a745;
     margin-top: 1px;
   }
 
-  &--checking { background: #f4f5f3; border-color: $border; color: #5a5e61; }
-  &--free { background: #f0fbf2; border-color: #bfe6c4; color: #1e7e34; }
-  &--found { background: #fff1f0; border-color: #f2a9a7; color: #c62828; }
+  &--checking {
+    background: var(--pc-bg);
+    border-color: var(--pc-border);
+    color: var(--pc-text-secondary);
+  }
+  &--free {
+    background: var(--pc-success-bg);
+    border-color: var(--pc-success-border);
+    color: var(--pc-success-text);
+  }
+  &--found {
+    background: var(--pc-danger-bg);
+    border-color: var(--pc-danger-border);
+    color: var(--pc-danger-text);
+  }
 }
 
 .pnl-radio-row {
@@ -561,21 +568,21 @@ $success: #28a745;
   align-items: center;
   gap: 8px;
   padding: 10px 14px;
-  border: 1px solid #d5d9db;
+  border: 1px solid var(--pc-border-input);
   border-radius: 11px;
   cursor: pointer;
   font-size: 13.5px;
-  color: #4a4d50;
+  color: var(--pc-text-tertiary);
   transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 
-  input { accent-color: $accent; margin: 0; }
+  input { accent-color: var(--pc-accent); margin: 0; }
 
-  &:hover { border-color: #b9bfc2; }
+  &:hover { border-color: var(--pc-border-input-hover); }
 
   &--active {
-    border-color: $accent;
-    background: rgba(0, 195, 245, 0.08);
-    color: $ink;
+    border-color: var(--pc-accent);
+    background: var(--pc-accent-dim-soft);
+    color: var(--pc-ink);
     font-weight: 600;
   }
 }
@@ -584,9 +591,9 @@ $success: #28a745;
   margin: 0;
   padding: 11px 14px;
   border-radius: 11px;
-  background: #fff1f0;
-  border: 1px solid #f2a9a7;
-  color: $danger;
+  background: var(--pc-danger-bg);
+  border: 1px solid var(--pc-danger-border);
+  color: var(--pc-danger);
   font-size: 13px;
   line-height: 1.45;
 }
@@ -602,19 +609,19 @@ $success: #28a745;
 .pnl-link {
   font-size: 13px;
   font-weight: 600;
-  color: #5a5e61;
+  color: var(--pc-text-secondary);
   text-decoration: underline;
   text-underline-offset: 3px;
 
-  &:hover { color: $ink; }
+  &:hover { color: var(--pc-ink); }
 }
 
 .pnl-note {
   margin: 0;
   padding-top: 16px;
-  border-top: 1px solid #f0f1ef;
+  border-top: 1px solid var(--pc-border-soft);
   font-size: 12.5px;
-  color: $muted;
+  color: var(--pc-muted);
   line-height: 1.55;
 }
 
@@ -635,21 +642,21 @@ $success: #28a745;
   transition: transform 0.15s ease, opacity 0.15s ease, border-color 0.15s ease;
 
   &--dark {
-    background: $ink;
-    color: #fff;
+    background: var(--pc-btn-primary-bg);
+    color: var(--pc-btn-primary-text);
 
     &:hover:not(:disabled) {
       transform: translateY(-1px);
-      color: #fff;
+      color: var(--pc-btn-primary-text);
     }
   }
 
   &--light {
-    background: #fff;
-    border: 1px solid $border;
-    color: $ink;
+    background: var(--pc-btn-secondary-bg);
+    border: 1px solid var(--pc-btn-secondary-border);
+    color: var(--pc-btn-secondary-text);
 
-    &:hover:not(:disabled) { border-color: $accent; }
+    &:hover:not(:disabled) { border-color: var(--pc-accent); }
   }
 
   &:disabled {
@@ -666,7 +673,7 @@ $success: #28a745;
   width: 16px;
   height: 16px;
   border: 2px solid rgba(0, 195, 245, 0.35);
-  border-top-color: $accent;
+  border-top-color: var(--pc-accent);
   border-radius: 50%;
   animation: pnl-spin 0.7s linear infinite;
   flex-shrink: 0;
@@ -686,10 +693,11 @@ $success: #28a745;
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
-  background: $surface;
-  border: 1px solid $border;
+  background: var(--pc-surface);
+  border: 1px solid var(--pc-border);
   border-radius: 18px;
   padding: 32px 28px;
+  box-shadow: var(--pc-shadow);
 
   &__icon {
     width: 64px;
@@ -698,8 +706,8 @@ $success: #28a745;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #f0fbf2;
-    color: $success;
+    background: var(--pc-success-bg);
+    color: var(--pc-success);
   }
 
   &__title {
@@ -707,13 +715,13 @@ $success: #28a745;
     font-size: 24px;
     font-weight: 800;
     letter-spacing: -0.02em;
-    color: $ink;
+    color: var(--pc-ink);
   }
 
   &__text {
     margin: 0;
     font-size: 14px;
-    color: #5a5e61;
+    color: var(--pc-text-secondary);
     line-height: 1.6;
     max-width: 520px;
   }

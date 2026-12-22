@@ -100,14 +100,8 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-$ink: #0f1114;
-$surface: #ffffff;
-$border: #e5e7eb;
-$muted: #8a8f94;
-$accent: #00c3f5;
-$danger: #dc3545;
-$success: #28a745;
-
+// Цвета — только из токенов темы кабинета партнёра
+// (app/assets/styles/partner-theme.scss): светлая = как было, тёмная = как в админке.
 .pcp {
   display: flex;
   flex-direction: column;
@@ -120,23 +114,24 @@ $success: #28a745;
     font-size: 28px;
     font-weight: 800;
     letter-spacing: -0.02em;
-    color: $ink;
+    color: var(--pc-ink);
   }
 
   &__sub {
     margin: 8px 0 0;
     font-size: 14px;
-    color: $muted;
+    color: var(--pc-muted);
     max-width: 560px;
     line-height: 1.6;
   }
 }
 
 .pcp-card {
-  background: $surface;
-  border: 1px solid $border;
+  background: var(--pc-surface);
+  border: 1px solid var(--pc-border);
   border-radius: 18px;
   padding: 24px;
+  box-shadow: var(--pc-shadow);
 }
 
 .pcp-form {
@@ -144,7 +139,7 @@ $success: #28a745;
     display: block;
     font-size: 13px;
     font-weight: 600;
-    color: $ink;
+    color: var(--pc-ink);
     margin-bottom: 8px;
   }
 
@@ -158,23 +153,23 @@ $success: #28a745;
   &__input {
     flex: 1 1 260px;
     padding: 13px 15px;
-    border: 1px solid #d5d9db;
+    border: 1px solid var(--pc-border-input);
     border-radius: 11px;
     font: inherit;
     font-size: 16px;
-    color: $ink;
-    background: #fff;
+    color: var(--pc-ink);
+    background: var(--pc-input-bg);
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 
-    &::placeholder { color: #a3a8ac; }
+    &::placeholder { color: var(--pc-placeholder); }
 
     &:focus {
       outline: none;
-      border-color: $accent;
-      box-shadow: 0 0 0 3px rgba(0, 195, 245, 0.15);
+      border-color: var(--pc-accent);
+      box-shadow: 0 0 0 3px var(--pc-accent-ring);
     }
 
-    &--error { border-color: $danger; }
+    &--error { border-color: var(--pc-danger); }
   }
 
   &__btn {
@@ -186,8 +181,8 @@ $success: #28a745;
     padding: 13px 22px;
     border-radius: 11px;
     border: 0;
-    background: $ink;
-    color: #fff;
+    background: var(--pc-btn-primary-bg);
+    color: var(--pc-btn-primary-text);
     font: inherit;
     font-size: 15px;
     font-weight: 700;
@@ -199,8 +194,8 @@ $success: #28a745;
     &:disabled { opacity: 0.45; cursor: not-allowed; }
   }
 
-  &__hint { margin: 10px 0 0; font-size: 12px; color: $muted; }
-  &__error { margin: 10px 0 0; font-size: 13px; color: $danger; }
+  &__hint { margin: 10px 0 0; font-size: 12px; color: var(--pc-muted); }
+  &__error { margin: 10px 0 0; font-size: 13px; color: var(--pc-danger); }
 }
 
 .pcp-spinner {
@@ -239,30 +234,30 @@ $success: #28a745;
     margin-top: 10px;
     padding: 9px 14px;
     border-radius: 9px;
-    background: $ink;
-    color: #fff;
+    background: var(--pc-btn-primary-bg);
+    color: var(--pc-btn-primary-text);
     text-decoration: none;
     font-size: 13px;
     font-weight: 700;
     transition: transform 0.15s ease, opacity 0.15s ease;
 
-    &:hover { transform: translateY(-1px); color: #fff; opacity: 0.92; }
+    &:hover { transform: translateY(-1px); color: var(--pc-btn-primary-text); opacity: 0.92; }
   }
 
   &--found {
-    background: #fff1f0;
-    border-color: #f2a9a7;
-    color: #c62828;
+    background: var(--pc-danger-bg);
+    border-color: var(--pc-danger-border);
+    color: var(--pc-danger-text);
 
-    .pcp-result__icon { color: $danger; }
+    .pcp-result__icon { color: var(--pc-danger); }
   }
 
   &--free {
-    background: #f0fbf2;
-    border-color: #bfe6c4;
-    color: #1e7e34;
+    background: var(--pc-success-bg);
+    border-color: var(--pc-success-border);
+    color: var(--pc-success-text);
 
-    .pcp-result__icon { color: $success; }
+    .pcp-result__icon { color: var(--pc-success); }
   }
 }
 

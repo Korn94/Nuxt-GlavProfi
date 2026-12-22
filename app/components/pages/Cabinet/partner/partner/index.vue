@@ -133,12 +133,8 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-$ink: #0f1114;
-$surface: #ffffff;
-$border: #e5e7eb;
-$muted: #8a8f94;
-$accent: #00c3f5;
-
+// Цвета — только из токенов темы кабинета партнёра
+// (app/assets/styles/partner-theme.scss): светлая = как было, тёмная = как в админке.
 .pp {
   display: flex;
   flex-direction: column;
@@ -156,13 +152,13 @@ $accent: #00c3f5;
     font-size: 28px;
     font-weight: 800;
     letter-spacing: -0.02em;
-    color: $ink;
+    color: var(--pc-ink);
   }
 
   &__sub {
     margin: 6px 0 0;
     font-size: 14px;
-    color: $muted;
+    color: var(--pc-muted);
   }
 
   &__actions {
@@ -177,14 +173,14 @@ $accent: #00c3f5;
     gap: 7px;
     padding: 10px 16px;
     border-radius: 10px;
-    background: $ink;
-    color: #fff;
+    background: var(--pc-btn-primary-bg);
+    color: var(--pc-btn-primary-text);
     text-decoration: none;
     font-size: 13px;
     font-weight: 700;
     transition: transform 0.15s ease, opacity 0.15s ease;
 
-    &:hover { transform: translateY(-1px); color: #fff; opacity: 0.92; }
+    &:hover { transform: translateY(-1px); color: var(--pc-btn-primary-text); opacity: 0.92; }
   }
 
   &__link {
@@ -193,15 +189,15 @@ $accent: #00c3f5;
     gap: 6px;
     padding: 9px 14px;
     border-radius: 10px;
-    background: $surface;
-    border: 1px solid $border;
-    color: #5a5e61;
+    background: var(--pc-btn-secondary-bg);
+    border: 1px solid var(--pc-btn-secondary-border);
+    color: var(--pc-text-secondary);
     text-decoration: none;
     font-size: 13px;
     font-weight: 600;
     transition: all 0.15s ease;
 
-    &:hover { border-color: $accent; color: $ink; }
+    &:hover { border-color: var(--pc-accent); color: var(--pc-ink); }
   }
 }
 
@@ -209,7 +205,7 @@ $accent: #00c3f5;
   display: flex;
   align-items: center;
   gap: 10px;
-  color: $muted;
+  color: var(--pc-muted);
   font-size: 14px;
   padding: 32px 0;
 }
@@ -217,8 +213,8 @@ $accent: #00c3f5;
 .pp-spinner {
   width: 18px;
   height: 18px;
-  border: 2px solid $border;
-  border-top-color: $accent;
+  border: 2px solid var(--pc-border);
+  border-top-color: var(--pc-accent);
   border-radius: 50%;
   animation: pp-spin 0.8s linear infinite;
 }
@@ -231,10 +227,11 @@ $accent: #00c3f5;
   display: flex;
   align-items: flex-start;
   gap: 16px;
-  background: $surface;
-  border: 1px solid $border;
+  background: var(--pc-surface);
+  border: 1px solid var(--pc-border);
   border-radius: 18px;
   padding: 20px 22px;
+  box-shadow: var(--pc-shadow);
 
   &__avatar {
     width: 52px;
@@ -244,8 +241,8 @@ $accent: #00c3f5;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(0, 195, 245, 0.12);
-    color: #00b2e0;
+    background: var(--pc-accent-dim);
+    color: var(--pc-accent-strong);
     font-size: 20px;
     font-weight: 800;
   }
@@ -256,13 +253,13 @@ $accent: #00c3f5;
     margin: 0;
     font-size: 20px;
     font-weight: 700;
-    color: $ink;
+    color: var(--pc-ink);
   }
 
   &__sub {
     margin: 2px 0 0;
     font-size: 14px;
-    color: $muted;
+    color: var(--pc-muted);
   }
 
   &__meta {
@@ -271,14 +268,14 @@ $accent: #00c3f5;
     gap: 18px;
     margin-top: 12px;
     padding-top: 12px;
-    border-top: 1px solid $border;
+    border-top: 1px solid var(--pc-border-soft);
 
     span {
       display: inline-flex;
       align-items: center;
       gap: 6px;
       font-size: 13px;
-      color: #5a5e61;
+      color: var(--pc-text-secondary);
     }
   }
 }
@@ -295,7 +292,7 @@ $accent: #00c3f5;
     margin: 0;
     font-size: 19px;
     font-weight: 700;
-    color: $ink;
+    color: var(--pc-ink);
   }
 
   &__count {
@@ -305,12 +302,12 @@ $accent: #00c3f5;
     min-width: 24px;
     height: 24px;
     padding: 0 10px;
-    background: #fff;
-    border: 1px solid $border;
+    background: var(--pc-surface);
+    border: 1px solid var(--pc-border);
     border-radius: 12px;
     font-size: 12px;
     font-weight: 600;
-    color: $muted;
+    color: var(--pc-muted);
   }
 }
 
@@ -320,13 +317,13 @@ $accent: #00c3f5;
   gap: 10px;
   padding: 12px 16px;
   border-radius: 12px;
-  background: rgba(0, 195, 245, 0.1);
-  border: 1px solid rgba(0, 195, 245, 0.35);
-  color: #0b6c85;
+  background: var(--pc-info-bg);
+  border: 1px solid var(--pc-accent-border);
+  color: var(--pc-info-text);
   font-size: 13.5px;
   font-weight: 600;
 
-  :deep(.icon) { flex-shrink: 0; color: #00a6d3; }
+  :deep(.icon) { flex-shrink: 0; color: var(--pc-accent-ink); }
 
   &__close {
     margin-left: auto;
