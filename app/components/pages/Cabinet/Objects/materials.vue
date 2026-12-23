@@ -188,6 +188,8 @@ const props = defineProps<{
   objectId: number
   groupMode?: boolean
   groupId?: number | null
+  /** Тик realtime-обновлений от страницы объекта: изменение → перечитать материалы */
+  refreshKey?: number
 }>()
 
 // Список материалов компонент ведёт сам: родителю нужен только сигнал
@@ -226,6 +228,11 @@ const localMaterials = ref<any[]>([])
 
 // При переключении объекта/сводного режима — перезагружаем данные
 watch(() => [props.groupMode, props.groupId, props.objectId], () => {
+  fetchMaterials()
+})
+
+// Realtime: изменения материалов другим пользователем/вкладкой
+watch(() => props.refreshKey, () => {
   fetchMaterials()
 })
 

@@ -14,6 +14,7 @@
 import { defineEventHandler, readBody, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
 import { objectInvoices } from '../../../db/schema'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 import { eq } from 'drizzle-orm'
 
 const VALID_STATUSES = ['prepared', 'sent', 'paid'] as const
@@ -72,6 +73,13 @@ export default defineEventHandler(async (event) => {
 
   const [updated] = await db.select().from(objectInvoices).where(eq(objectInvoices.id, invoiceId))
   if (!updated) throw createError({ statusCode: 404, message: 'Счёт не найден' })
+
+  // Realtime: счёт изменён (сумма/статус оплаты)
+  await notifyObjectChanged({
+    objectIds: [updated.objectId],
+    entity: 'invoice',
+    action: 'updated'
+  })
 
   return { ...updated, amount: parseFloat(updated.amount) }
 })

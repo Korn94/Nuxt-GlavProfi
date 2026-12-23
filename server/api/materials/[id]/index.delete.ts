@@ -11,6 +11,7 @@ import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
 import { materials } from '../../../db/schema'
 import { eq } from 'drizzle-orm'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -22,6 +23,13 @@ export default defineEventHandler(async (event) => {
 
   // 🗑️ Удаляем запись материала
   await db.delete(materials).where(eq(materials.id, parseInt(id)))
+
+  // Realtime: материал удалён → вкладка «Материалы» и финансы объекта
+  await notifyObjectChanged({
+    objectIds: [deleted.objectId],
+    entity: 'material',
+    action: 'deleted'
+  })
 
   return { message: 'Материал успешно удален', deleted }
 })

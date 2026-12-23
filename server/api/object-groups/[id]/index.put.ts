@@ -8,6 +8,7 @@ import { defineEventHandler, getRouterParam, readBody, createError } from 'h3'
 import { db } from '../../../db'
 import { objectGroups, objects } from '../../../db/schema'
 import { eq, sql } from 'drizzle-orm'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 
 function normalizeString(value: unknown, maxLength: number): string | null {
   if (value === undefined || value === null) return null
@@ -55,6 +56,13 @@ export default defineEventHandler(async (event) => {
     .select({ count: sql<number>`COUNT(*)`.mapWith(Number) })
     .from(objects)
     .where(eq(objects.groupId, id))
+
+  // Realtime: карточка организации и groupName в списке объектов
+  await notifyObjectChanged({
+    groupIds: [id],
+    entity: 'object-group',
+    action: 'updated'
+  })
 
   return {
     ...updated,

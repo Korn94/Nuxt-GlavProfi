@@ -23,6 +23,7 @@ import { eq, sql } from 'drizzle-orm'
 import { logDailyWork, buildDeletionSnapshot } from '../../../utils/workDailyLog'
 import { hasUserPermission, type DbUser } from '../../../utils/permissions'
 import { guardWorkRow } from '../../../utils/financeGuard'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -100,6 +101,13 @@ export default defineEventHandler(async (event) => {
     //    ON DELETE SET NULL по FK обнулит work_id у строки журнала —
     //    журнал переживает удаление подневки (остаются снапшот-поля + changes)
     await tx.delete(works).where(eq(works.id, workId))
+  })
+
+  // Realtime: работа удалена → операции/финансы объекта изменились
+  await notifyObjectChanged({
+    objectIds: [deletedWork.objectId],
+    entity: 'work',
+    action: 'deleted'
   })
 
   return {

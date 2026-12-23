@@ -12,6 +12,7 @@ import { db } from '../../db'
 import { works } from '../../db/schema'
 import { logDailyWork } from '../../utils/workDailyLog'
 import { hasUserPermission, type DbUser } from '../../utils/permissions'
+import { notifyObjectChanged } from '../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -73,6 +74,13 @@ export default defineEventHandler(async (event) => {
       workerAmount: body.workerAmount
     })
   }
+
+  // Realtime: новая работа → операции и финансы объекта (+ список объектов)
+  await notifyObjectChanged({
+    objectIds: [body.objectId],
+    entity: 'work',
+    action: 'created'
+  })
 
   return newWork
 })

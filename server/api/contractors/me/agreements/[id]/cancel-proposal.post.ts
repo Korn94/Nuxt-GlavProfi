@@ -9,6 +9,7 @@
 import { defineEventHandler, createError, getRouterParam } from 'h3'
 import { eq } from 'drizzle-orm'
 import { db } from '../../../../../db'
+import { notifyObjectChanged } from '../../../../../socket/handlers/objects'
 import { workAgreements } from '../../../../../db/schema'
 
 export default defineEventHandler(async (event) => {
@@ -67,6 +68,13 @@ export default defineEventHandler(async (event) => {
       updatedBy: user.id
     })
     .where(eq(workAgreements.id, id))
+
+  // Realtime: заявка отозвана → статус заявки в блоке договорённостей объекта
+  await notifyObjectChanged({
+    objectIds: [proposal.objectId],
+    entity: 'agreement',
+    action: 'updated'
+  })
 
   return {
     success: true

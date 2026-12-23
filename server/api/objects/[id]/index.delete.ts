@@ -28,6 +28,7 @@ import {
   boards
 } from '../../../db/schema'
 import { eq, sql } from 'drizzle-orm'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -87,7 +88,7 @@ export default defineEventHandler(async (event) => {
   const deletedBoardsCount = boardsCountResult?.count || 0
 
   // ✅ Всё в одной транзакции
-  return await db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     // ───────── ВЕТВЛЕНИЕ: SOFT DELETE vs HARD DELETE ─────────
     if (hasOperations) {
       // ═══════════ SOFT DELETE ═══════════
@@ -135,4 +136,15 @@ export default defineEventHandler(async (event) => {
       }
     }
   })
+
+  // Realtime: soft delete = смена статуса на canceled, hard delete = объект удалён.
+  // groupId передаём явно: для hard delete строки объекта в БД уже нет.
+  await notifyObjectChanged({
+    objectIds: [objectId],
+    groupIds: [object.groupId],
+    entity: 'object',
+    action: hasOperations ? 'updated' : 'deleted'
+  })
+
+  return result
 })

@@ -17,6 +17,7 @@ import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
 import { works, masters, workers, foremans, objects } from '../../../db/schema'
 import { eq, sql } from 'drizzle-orm'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -35,7 +36,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // ✅ Всё в одной транзакции
-  return await db.transaction(async (tx) => {
+  const updatedWork = await db.transaction(async (tx) => {
     // 1. Обновляем баланс контрагента (если применимо)
     if (work.contractorId && (work.contractorType === 'master' || work.contractorType === 'worker' || work.contractorType === 'foreman')) {
       const ContractorModel = work.contractorType === 'master' ? masters :
@@ -70,4 +71,13 @@ export default defineEventHandler(async (event) => {
     const [updatedWork] = await tx.select().from(works).where(eq(works.id, workId))
     return updatedWork || work
   })
+
+  // Realtime: оплата работы изменила операции и финансы объекта
+  await notifyObjectChanged({
+    objectIds: [work.objectId],
+    entity: 'work',
+    action: 'updated'
+  })
+
+  return updatedWork
 })

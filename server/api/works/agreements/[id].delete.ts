@@ -2,6 +2,7 @@
 import { defineEventHandler, createError, getRouterParam } from 'h3'
 import { eq } from 'drizzle-orm'
 import { db } from '../../../db'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 import {
   workAgreements,
   workAgreementAcceptances
@@ -52,6 +53,13 @@ export default defineEventHandler(async (event) => {
   await db
     .delete(workAgreements)
     .where(eq(workAgreements.id, id))
+
+  // Realtime: договорённость удалена
+  await notifyObjectChanged({
+    objectIds: [agreement.objectId],
+    entity: 'agreement',
+    action: 'deleted'
+  })
 
   return {
     success: true

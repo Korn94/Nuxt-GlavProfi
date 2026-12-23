@@ -323,6 +323,7 @@ import { useRouter } from 'vue-router'
 import { useApi } from '~/composables/useApi'
 import { usePermissions } from '~/composables/usePermissions'
 import { useNotifications } from '~/composables/useNotifications'
+import { useObjectsListRealtime } from '~/composables/objects/useObjectRealtime'
 
 // ============================================
 // ИНИЦИАЛИЗАЦИЯ
@@ -662,8 +663,9 @@ function getActTooltip(obj: any) {
 // API ЗАПРОСЫ
 // ============================================
 
-async function fetchObjects() {
-  loading.value = true
+async function fetchObjects(options: { silent?: boolean } = {}) {
+  // silent — фоновая перезагрузка по realtime-событию: не показываем скелетон
+  if (!options.silent) loading.value = true
   try {
     objects.value = await api.get<any[]>('/api/objects') || []
   } catch (e: any) {
@@ -675,7 +677,7 @@ async function fetchObjects() {
       router.push('/cabinet')
     }
   } finally {
-    loading.value = false
+    if (!options.silent) loading.value = false
   }
 }
 
@@ -719,6 +721,15 @@ onMounted(async () => {
   // Загружаем объекты только если есть права на просмотр
   if (canView.value) {
     await fetchObjects()
+  }
+})
+
+// ── Realtime ──────────────────────────────────────────────────────────
+// Любое изменение объекта/организации (создание, статус, финансы, документы)
+// приходит в комнату objects:list → тихо перечитываем список без скелетона.
+useObjectsListRealtime({
+  onChanged: () => {
+    if (canView.value) fetchObjects({ silent: true })
   }
 })
 </script>

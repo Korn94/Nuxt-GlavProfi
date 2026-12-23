@@ -454,6 +454,8 @@ import { usePermissions } from '~/composables/usePermissions'
 const props = defineProps < {
   objectId: number
   groupMode?: boolean
+  /** Тик realtime-обновлений от страницы объекта: изменение → перечитать операции */
+  refreshKey?: number
 } > ()
 
 // Список операций компонент ведёт сам: родителю нужен только сигнал
@@ -707,6 +709,11 @@ async function fetchOperations() {
 
 // ── Синхронизация при переключении объекта / сводного режима ─────────
 watch(() => [props.groupMode, props.objectId], () => {
+  fetchOperations()
+})
+
+// ── Realtime: изменения операций другим пользователем/вкладкой ───────
+watch(() => props.refreshKey, () => {
   fetchOperations()
 })
 

@@ -22,6 +22,7 @@ import { works, masters, workers, foremans, objects } from '../../../db/schema'
 import { eq, sql } from 'drizzle-orm'
 import { logDailyWork } from '../../../utils/workDailyLog'
 import { guardWorkRow } from '../../../utils/financeGuard'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -216,6 +217,14 @@ export default defineEventHandler(async (event) => {
         }
         await logDailyWork(event, 'updated', saved, changes)
       }
+
+      // Realtime: работа изменена. При смене объекта уведомляем и старый, и новый.
+      await notifyObjectChanged({
+        objectIds: [currentWork.objectId, saved?.objectId],
+        entity: 'work',
+        action: 'updated'
+      })
+
       return guardWorkRow(event, saved)
     })
 })

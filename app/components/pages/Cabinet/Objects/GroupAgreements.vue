@@ -24,6 +24,7 @@
         <PagesCabinetObjectsAgreements
           v-if="isLoaded(obj.id)"
           :object-id="obj.id"
+          :refresh-key="refreshKey"
           @changed="$emit('changed')"
         />
       </div>
@@ -34,7 +35,11 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 
-const props = defineProps<{ objects: any[] }>()
+const props = defineProps<{
+  objects: any[]
+  /** Тик realtime-обновлений: прокидывается в дочерние блоки договорённостей */
+  refreshKey?: number
+}>()
 defineEmits<{ changed: [] }>()
 
 // В сводном режиме по умолчанию всё свёрнуто: договорённости объекта грузятся

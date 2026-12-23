@@ -11,6 +11,7 @@ import { defineEventHandler, readBody, createError } from 'h3'
 import { db } from '../../../db'
 import { works } from '../../../db/schema'
 import { logDailyWork } from '../../../utils/workDailyLog'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 
 export interface BulkWorkPayload {
   workerId: number
@@ -58,6 +59,13 @@ export default defineEventHandler(async (event) => {
   // 📝 Журнал изменений подневки: фиксируем создание
   const created = recordsToInsert.map((r, i) => ({ ...r, id: result[i]?.id }))
   await logDailyWork(event, 'created', created)
+
+  // Realtime: подневка создана сразу по нескольким объектам
+  await notifyObjectChanged({
+    objectIds: body.assignments.map(a => Number(a.objectId)),
+    entity: 'work',
+    action: 'created'
+  })
 
   return {
     success: true,

@@ -11,6 +11,7 @@
 import { defineEventHandler, readBody, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
 import { objectBudget } from '../../../db/schema'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 import { eq } from 'drizzle-orm'
 
 export default defineEventHandler(async (event) => {
@@ -36,6 +37,13 @@ export default defineEventHandler(async (event) => {
 
   const [updated] = await db.select().from(objectBudget).where(eq(objectBudget.id, itemId))
   if (!updated) throw createError({ statusCode: 404, message: 'Позиция не найдена' })
+
+  // Realtime: позиция сметы изменена
+  await notifyObjectChanged({
+    objectIds: [updated.objectId],
+    entity: 'budget',
+    action: 'updated'
+  })
 
   return updated
 })

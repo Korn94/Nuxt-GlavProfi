@@ -16,6 +16,7 @@ import { io, type Socket } from 'socket.io-client'
 import { useCookie, useRuntimeConfig } from 'nuxt/app'
 import { Buffer as BufferPolyfill } from 'buffer'
 import type { Subtask, Task, BoardColumn } from '~/types/boards'
+import type { ObjectChangedPayload } from 'shared/types/objectRealtime'
 import { handleInvalidSocketAuth, isInvalidSocketAuthError } from 'services/helpers/socketAuthError'
 
 // ============================================
@@ -62,6 +63,13 @@ interface EventHandlerMap {
   'tab:registered': SocketEventHandler<{ tabId: string; currentPath: string }>
   'board:subscribed': SocketEventHandler<{ boardId: number; success: boolean }>
   'board:unsubscribed': SocketEventHandler<{ success: boolean }>
+
+  // События объектов (страница /cabinet/objects/[id], организация, список /cabinet/objects)
+  'object:changed': SocketEventHandler<ObjectChangedPayload>
+  'object:subscribed': SocketEventHandler<{ objectId: number; groupId: number | null; success: boolean }>
+  'object:unsubscribed': SocketEventHandler<{ objectId: number; groupId: number | null; success: boolean }>
+  'objects:subscribed': SocketEventHandler<{ success: boolean }>
+  'objects:unsubscribed': SocketEventHandler<{ success: boolean }>
 
   // События задач
   'board:task:created': SocketEventHandler<{ task: Task; boardId: number }>
@@ -135,6 +143,14 @@ export class SocketService {
   private socket: Socket | null = null
   private currentBoardId: number | null = null
   private subscribedBoards = new Set<number>()
+  /**
+   * ✅ Realtime объектов: подписки на комнаты object:{id} (+ object-group:{groupId}).
+   * Map: objectId → запрошенный groupId (null — без группы).
+   * Источник правды для переподписки после реконнекта.
+   */
+  private objectSubscriptions = new Map<number, number | null>()
+  /** ✅ Подписка на комнату списка объектов (objects:list) */
+  private objectsListSubscribed: boolean = false
   private isConnected: boolean = false
   private config: Required<SocketServiceConfig>
   private isInitialized: boolean = false
@@ -366,6 +382,8 @@ export class SocketService {
     this.socket.disconnect()
     this.socket = null
     this.socketWrappers.clear()
+    this.objectSubscriptions.clear()
+    this.objectsListSubscribed = false
     this.isConnected = false
     this.isInitialized = false
   }
@@ -608,6 +626,82 @@ export class SocketService {
   }
 
   // ============================================
+  // ✅ Realtime объектов (страница объекта / список объектов)
+  // ============================================
+
+  /** Отправить (или повторить) подписку на комнаты объекта */
+  private emitObjectSubscribe(objectId: number, groupId: number | null): void {
+    if (!this.socket || !this.isConnected) return
+    this.socket.emit('object:subscribe', { objectId, groupId })
+  }
+
+  /**
+   * Подписаться на события объекта (комната object:{objectId}) и его организации
+   * (object-group:{groupId}, если объект привязан к группе).
+   *
+   * ⚠️ Если сокет ещё не подключён — подписка запоминается и отправится при connect
+   * (см. resubscribe в setupConnectionHandlers), поэтому вызывать можно до connect.
+   */
+  subscribeToObject(objectId: number, groupId: number | null = null): void {
+    if (!Number.isInteger(objectId) || objectId <= 0) return
+
+    const normalizedGroupId = Number.isInteger(Number(groupId)) && Number(groupId) > 0
+      ? Number(groupId)
+      : null
+
+    // Уже подписаны ровно на эту пару objectId + groupId
+    if (this.objectSubscriptions.has(objectId) && this.objectSubscriptions.get(objectId) === normalizedGroupId) {
+      return
+    }
+
+    this.objectSubscriptions.set(objectId, normalizedGroupId)
+    console.log(`[SocketService] 📡 Подписка на объект ${objectId}` + (normalizedGroupId ? ` (группа ${normalizedGroupId})` : ''))
+    this.emitObjectSubscribe(objectId, normalizedGroupId)
+  }
+
+  /** Отписаться от событий объекта (и его организации) */
+  unsubscribeFromObject(objectId: number, groupId?: number | null): void {
+    if (!Number.isInteger(objectId) || objectId <= 0) return
+
+    const knownGroupId = this.objectSubscriptions.get(objectId) ?? null
+    this.objectSubscriptions.delete(objectId)
+
+    const effectiveGroupId = groupId != null ? Number(groupId) : knownGroupId
+    const normalizedGroupId = Number.isInteger(effectiveGroupId) && Number(effectiveGroupId) > 0
+      ? Number(effectiveGroupId)
+      : null
+
+    console.log(`[SocketService] 📴 Отписка от объекта ${objectId}`)
+    this.socket?.emit('object:unsubscribe', { objectId, groupId: normalizedGroupId })
+  }
+
+  /** Подписаться на все события объектов/организаций (страница списка объектов) */
+  subscribeToObjectsList(): void {
+    if (this.objectsListSubscribed) return
+    this.objectsListSubscribed = true
+    console.log('[SocketService] 📡 Подписка на список объектов (objects:list)')
+    if (this.socket && this.isConnected) {
+      this.socket.emit('objects:subscribe')
+    }
+  }
+
+  /** Отписаться от событий списка объектов */
+  unsubscribeFromObjectsList(): void {
+    if (!this.objectsListSubscribed) return
+    this.objectsListSubscribed = false
+    console.log('[SocketService] 📴 Отписка от списка объектов')
+    this.socket?.emit('objects:unsubscribe')
+  }
+
+  getSubscribedObjects(): number[] {
+    return Array.from(this.objectSubscriptions.keys())
+  }
+
+  isSubscribedToObjectsList(): boolean {
+    return this.objectsListSubscribed
+  }
+
+  // ============================================
   // PUBLIC METHODS - Utility
   // ============================================
   getConnected(): boolean {
@@ -655,6 +749,14 @@ export class SocketService {
       this.subscribedBoards.forEach(boardId => {
         this.socket?.emit('join', `board:${boardId}`)
       })
+
+      // Восстанавливаем подписки на объекты / организации / список объектов
+      this.objectSubscriptions.forEach((groupId, objectId) => {
+        this.socket?.emit('object:subscribe', { objectId, groupId })
+      })
+      if (this.objectsListSubscribed) {
+        this.socket?.emit('objects:subscribe')
+      }
 
       // Авто-восстановление подписки на онлайн после переподключения
       import('stores/online').then(({ useOnlineStore }) => {
@@ -1013,6 +1115,12 @@ export function useSocket() {
   const subscribeToBoard = (boardId: number) => socketService.subscribeToBoard(boardId)
   const unsubscribeFromBoard = (boardId: number) => socketService.unsubscribeFromBoard(boardId)
   const unsubscribeFromAll = () => socketService.unsubscribeFromAll()
+  const subscribeToObject = (objectId: number, groupId: number | null = null) =>
+    socketService.subscribeToObject(objectId, groupId)
+  const unsubscribeFromObject = (objectId: number, groupId?: number | null) =>
+    socketService.unsubscribeFromObject(objectId, groupId)
+  const subscribeToObjectsList = () => socketService.subscribeToObjectsList()
+  const unsubscribeFromObjectsList = () => socketService.unsubscribeFromObjectsList()
   const isConnected = () => socketService.getConnected()
   const getSocketId = () => socketService.getSocketId()
   const getCurrentBoardId = () => socketService.getCurrentBoardId()
@@ -1021,6 +1129,8 @@ export function useSocket() {
   return {
     init, connect, disconnect, on, off, emit, emitNoAck,
     subscribeToBoard, unsubscribeFromBoard, unsubscribeFromAll,
+    subscribeToObject, unsubscribeFromObject,
+    subscribeToObjectsList, unsubscribeFromObjectsList,
     isConnected, getSocketId, getCurrentBoardId, getSubscribedBoards
   }
 }

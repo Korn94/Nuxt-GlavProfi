@@ -11,6 +11,7 @@ import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
 import { objectGroups, objects } from '../../../db/schema'
 import { eq } from 'drizzle-orm'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   const id = Number(getRouterParam(event, 'id'))
@@ -35,6 +36,14 @@ export default defineEventHandler(async (event) => {
       .where(eq(objects.groupId, id))
 
     await tx.delete(objectGroups).where(eq(objectGroups.id, id))
+  })
+
+  // Realtime: организация удалена, объекты отвязаны → обновить и их страницы
+  await notifyObjectChanged({
+    objectIds: groupObjects.map(row => row.id),
+    groupIds: [id],
+    entity: 'object-group',
+    action: 'deleted'
   })
 
   return {

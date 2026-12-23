@@ -11,6 +11,7 @@ import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
 import { works } from '../../../db/schema'
 import { eq } from 'drizzle-orm'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -29,6 +30,13 @@ export default defineEventHandler(async (event) => {
     acceptedDate: new Date(),
     rejectedReason: null
   }).where(eq(works.id, parseInt(id)))
+
+  // Realtime: работа принята → статус в списке операций объекта
+  await notifyObjectChanged({
+    objectIds: [work.objectId],
+    entity: 'work',
+    action: 'updated'
+  })
 
   return { success: true }
 })

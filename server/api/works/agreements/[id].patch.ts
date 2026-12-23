@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../../../db'
 import { workAgreements } from '../../../db/schema'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 import {
   canEditWorkAgreements,
   calcAgreementAmount,
@@ -374,6 +375,13 @@ export default defineEventHandler(async (event) => {
     .select()
     .from(workAgreements)
     .where(eq(workAgreements.id, id))
+
+  // Realtime: договорённость изменена (objectId у договорённости не меняется)
+  await notifyObjectChanged({
+    objectIds: [updatedAgreement?.objectId ?? agreement.objectId],
+    entity: 'agreement',
+    action: 'updated'
+  })
 
   return updatedAgreement
 })

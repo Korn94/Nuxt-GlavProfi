@@ -39,6 +39,7 @@
               :is-admin="isAdmin"
               :object-income="doc.object.finance?.totalIncome || 0"
               :preloaded="doc.budget"
+              :refresh-key="refreshKey"
               @refresh="$emit('refresh')"
             />
 
@@ -76,6 +77,7 @@
         :object-id="objectId"
         :is-admin="isAdmin"
         :object-income="object.finances?.totalIncome || 0"
+        :refresh-key="refreshKey"
         @refresh="$emit('refresh')"
       />
 
@@ -107,6 +109,8 @@ const props = defineProps<{
   isAdmin?: boolean
   mode?: 'object' | 'group'
   documents?: any[]
+  /** Тик realtime-обновлений от страницы объекта (прокидывается в смету) */
+  refreshKey?: number
 }>()
 
 defineEmits(['refresh'])

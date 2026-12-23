@@ -143,6 +143,8 @@ const props = defineProps < {
   objectIncome: number
   // В сводном режиме смета уже пришла в /full?view=all — свой запрос не нужен.
   preloaded?: any[] | null
+  /** Тик realtime-обновлений от страницы объекта: изменение → перечитать смету */
+  refreshKey?: number
 } > ()
 
 const emit = defineEmits < { refresh: [] } > ()
@@ -240,6 +242,12 @@ watch(() => props.objectId, () => {
 // Сводный режим: смета приходит из родителя — синхронизируем при обновлении.
 watch(() => props.preloaded, list => {
   if (list) items.value = normalizeItems(list)
+})
+
+// Realtime: смета изменилась (свой запрос в другой вкладке/другой пользователь).
+// В сводном режиме данные обновляются через props.preloaded (см. watch выше).
+watch(() => props.refreshKey, () => {
+  if (!props.preloaded) loadBudget()
 })
 
 if (!props.preloaded) loadBudget()

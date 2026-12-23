@@ -13,6 +13,7 @@ import { db } from '../../../db'
 import { materials } from '../../../db/schema'
 import { eq } from 'drizzle-orm'
 import { guardMaterialRow } from '../../../utils/financeGuard'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -32,6 +33,13 @@ export default defineEventHandler(async (event) => {
 
   const [updated] = await db.select().from(materials).where(eq(materials.id, parseInt(id)))
   if (!updated) throw createError({ statusCode: 404, message: 'Материал не найден' })
+
+  // Realtime: отметка о чеке изменилась
+  await notifyObjectChanged({
+    objectIds: [updated.objectId],
+    entity: 'material',
+    action: 'updated'
+  })
 
   return guardMaterialRow(event, updated)
 })

@@ -12,6 +12,7 @@ import { defineEventHandler, readBody, createError } from 'h3'
 import { db } from '../../db'
 import { objectGroups, objects } from '../../db/schema'
 import { eq } from 'drizzle-orm'
+import { notifyObjectChanged } from '../../socket/handlers/objects'
 
 function normalizeString(value: unknown, maxLength: number): string | null {
   if (value === undefined || value === null) return null
@@ -36,7 +37,7 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  return await db.transaction(async (tx) => {
+  const group = await db.transaction(async (tx) => {
     const [created] = await tx
       .insert(objectGroups)
       .values({
@@ -83,4 +84,14 @@ export default defineEventHandler(async (event) => {
 
     return { ...group, objectsCount }
   })
+
+  // Realtime: новая организация (+ привязанный объект, если передан attachObjectId)
+  await notifyObjectChanged({
+    objectIds: attachObjectId ? [attachObjectId] : [],
+    groupIds: [group.id],
+    entity: 'object-group',
+    action: 'created'
+  })
+
+  return group
 })

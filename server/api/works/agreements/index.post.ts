@@ -3,6 +3,7 @@ import { defineEventHandler, readBody, createError } from 'h3'
 import { z } from 'zod'
 import { db } from '../../../db'
 import { workAgreements } from '../../../db/schema'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 import {
   canCreateWorkAgreements,
   calcAgreementAmount,
@@ -250,6 +251,13 @@ export default defineEventHandler(async (event) => {
       updatedAt: now
     })
     .$returningId()
+
+  // Realtime: новая договорённость на объекте
+  await notifyObjectChanged({
+    objectIds: [data.objectId],
+    entity: 'agreement',
+    action: 'created'
+  })
 
   return newAgreement
 })

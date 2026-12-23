@@ -16,6 +16,7 @@ import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
 import { comings, objects } from '../../../db/schema'
 import { eq, sql } from 'drizzle-orm'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -29,7 +30,7 @@ export default defineEventHandler(async (event) => {
   if (!deletedComing) throw createError({ statusCode: 404, message: 'Приход не найден' })
 
   // ✅ Всё в одной транзакции
-  return await db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     // 🔄 1. Восстанавливаем баланс объекта: вычитаем сумму прихода из totalIncome
     if (deletedComing.objectId) {
       // ✅ Атомарное обновление через SQL (без чтения в JS)
@@ -47,4 +48,13 @@ export default defineEventHandler(async (event) => {
 
     return { message: 'Приход успешно удален', deletedComing }
   })
+
+  // Realtime: приход удалён → операции и финансы объекта изменились
+  await notifyObjectChanged({
+    objectIds: [deletedComing.objectId],
+    entity: 'coming',
+    action: 'deleted'
+  })
+
+  return result
 })

@@ -11,6 +11,7 @@
 import { defineEventHandler, readBody, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
 import { objectActs } from '../../../db/schema'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -32,6 +33,13 @@ export default defineEventHandler(async (event) => {
     order,
     status
   }).$returningId()
+
+  // Realtime: новый акт → вкладка «Документы» и счётчики актов
+  await notifyObjectChanged({
+    objectIds: [id],
+    entity: 'act',
+    action: 'created'
+  })
 
   return newAct
 })

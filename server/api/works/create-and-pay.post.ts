@@ -19,6 +19,7 @@ import { defineEventHandler, readBody, createError } from 'h3'
 import { db } from '../../db'
 import { works, expenses, objects, masters, workers, foremans } from '../../db/schema'
 import { eq, sql } from 'drizzle-orm'
+import { notifyObjectChanged } from '../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -37,7 +38,7 @@ export default defineEventHandler(async (event) => {
 
   const operationDate = body.operationDate ? new Date(body.operationDate) : new Date()
 
-  return await db.transaction(async (tx) => {
+  const newWork = await db.transaction(async (tx) => {
     const now = new Date()
 
     // 1. Создаём работу как принятую и оплаченную
@@ -110,4 +111,13 @@ export default defineEventHandler(async (event) => {
 
     return newWork
   })
+
+  // Realtime: создана и сразу оплачена работа → операции + финансы объекта
+  await notifyObjectChanged({
+    objectIds: [body.objectId],
+    entity: 'work',
+    action: 'created'
+  })
+
+  return newWork
 })

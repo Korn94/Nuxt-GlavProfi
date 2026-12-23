@@ -11,6 +11,7 @@
 import { defineEventHandler, readBody, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
 import { objectBudget } from '../../../db/schema'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -33,6 +34,13 @@ export default defineEventHandler(async (event) => {
     workProgress,
     actStatus
   }).$returningId()
+
+  // Realtime: новая позиция сметы → вкладка «Документы» и блок «Смета» на странице объекта
+  await notifyObjectChanged({
+    objectIds: [id],
+    entity: 'budget',
+    action: 'created'
+  })
 
   return newItem
 })

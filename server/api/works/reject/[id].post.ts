@@ -13,6 +13,7 @@ import { defineEventHandler, getRouterParam, readBody, createError } from 'h3'
 import { db } from '../../../db'
 import { works } from '../../../db/schema'
 import { eq } from 'drizzle-orm'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 
 const MAX_REASON_LENGTH = 2000
 
@@ -32,7 +33,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: `Причина не длиннее ${MAX_REASON_LENGTH} символов` })
   }
 
-  const [work] = await db.select({ id: works.id }).from(works).where(eq(works.id, workId))
+  const [work] = await db.select({ id: works.id, objectId: works.objectId }).from(works).where(eq(works.id, workId))
   if (!work) throw createError({ statusCode: 404, message: 'Работа не найдена' })
 
   await db.update(works)
@@ -41,6 +42,13 @@ export default defineEventHandler(async (event) => {
       rejectedReason: reason
     })
     .where(eq(works.id, workId))
+
+  // Realtime: работа отклонена → статус и причина в списке операций объекта
+  await notifyObjectChanged({
+    objectIds: [work.objectId],
+    entity: 'work',
+    action: 'updated'
+  })
 
   return { success: true, rejectedReason: reason }
 })

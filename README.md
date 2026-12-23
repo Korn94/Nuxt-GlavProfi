@@ -648,6 +648,11 @@ Markdown-версия недоступна: /partner.md
 
 ### События клиента → сервер
 - `join` / `leave` — подписка/отписка от комнаты `board:{id}` (с ACL-проверкой на `join`)
+- `object:subscribe` / `object:unsubscribe` — подписка/отписка на комнаты объекта
+  `object:{id}` и его организации `object-group:{id}` (ACL: `objects.view`;
+  см. `server/socket/handlers/objects.ts`)
+- `objects:subscribe` / `objects:unsubscribe` — подписка на комнату `objects:list`
+  (страница списка объектов `/cabinet/objects`)
 - `activity` — активность пользователя (`online`/`afk`/`offline`, троттлинг 1 минута)
 - `activity:resume` / `activity:afk` — возврат из AFK / уход в AFK (сразу broadcast)
 - `tab:register` — регистрация вкладки (мультивкладочность)
@@ -661,6 +666,14 @@ Markdown-версия недоступна: /partner.md
 - `permissions:changed` — права пользователя изменились (комната `user:{id}`)
 - `force:disconnect` — принудительное отключение (блокировка/отзыв прав)
 - `board:task:*`, `board:subtask:*`, `board:column:*` — изменения на доске (комната `board:{id}`)
+- `object:changed` — изменились данные объекта/организации (комнаты `object:{id}`,
+  `object-group:{id}`, `objects:list`). Рассылается из REST-эндпоинтов через
+  `notifyObjectChanged()`; payload — только `{ objectId, objectIds, groupId, entity, action }`
+  без денежных данных. Клиент (`app/composables/objects/useObjectRealtime.ts`)
+  дебаунсит события и перечитывает GET-эндпоинты — так страница объекта и список
+  объектов обновляются у всех пользователей без F5
+- `object:subscribed` / `object:unsubscribed`, `objects:subscribed` / `objects:unsubscribed` —
+  подтверждения подписок
 
 ### Переменные окружения сокета
 | Переменная | Назначение | По умолчанию |

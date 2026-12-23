@@ -11,6 +11,7 @@
 import { defineEventHandler, readBody, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
 import { objectInvoices } from '../../../db/schema'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 import { eq, desc } from 'drizzle-orm'
 
 export default defineEventHandler(async (event) => {
@@ -41,6 +42,13 @@ export default defineEventHandler(async (event) => {
     .limit(1)
 
   if (!newInvoice) throw createError({ statusCode: 500, message: 'Не удалось создать счёт' })
+
+  // Realtime: новый счёт → вкладка «Документы» и счётчики счетов
+  await notifyObjectChanged({
+    objectIds: [id],
+    entity: 'invoice',
+    action: 'created'
+  })
 
   return { ...newInvoice, amount: parseFloat(newInvoice.amount) }
 })

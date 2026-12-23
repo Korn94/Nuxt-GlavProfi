@@ -21,7 +21,8 @@ import type { Server, Socket } from 'socket.io'
 import { socketAuthMiddleware } from './middleware/auth'
 import {
   setupUserHandlers,
-  setupActivityHandlers
+  setupActivityHandlers,
+  setupObjectHandlers
 } from './handlers'
 import { socketLog } from './logger'
 
@@ -168,6 +169,9 @@ export function setupSocketServer(io: Server): void {
 
       setupUserHandlers(socket, user, io)
       setupActivityHandlers(socket, user, io)
+      // Realtime страницы объекта / списка объектов: подписки на комнаты
+      // object:{id}, object-group:{id} и objects:list (ACL: objects.view)
+      setupObjectHandlers(socket, user)
       // ✅ P7: setupStatusHandlers() удалён — единственный его обработчик
       // 'status:update' не отправлялся ни одним клиентом (статусы меняются
       // через 'activity:afk'/'activity:resume' в setupActivityHandlers).

@@ -11,6 +11,7 @@
 import { defineEventHandler, readBody, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
 import { objectContracts } from '../../../db/schema'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 import { eq } from 'drizzle-orm'
 
 const VALID_TYPES = ['edo', 'paper', 'invoice'] as const
@@ -60,6 +61,13 @@ export default defineEventHandler(async (event) => {
   if (normalizedStatusDate) values.statusDate = normalizedStatusDate
 
   const [newContract] = await db.insert(objectContracts).values(values as any).$returningId()
+
+  // Realtime: у объекта появился договор
+  await notifyObjectChanged({
+    objectIds: [id],
+    entity: 'contract',
+    action: 'created'
+  })
 
   return newContract
 })

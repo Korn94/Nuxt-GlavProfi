@@ -11,6 +11,7 @@
 import { defineEventHandler, readBody, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
 import { objectActs } from '../../../db/schema'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 import { eq } from 'drizzle-orm'
 
 const VALID_STATUSES = ['prepared', 'awaiting', 'signed'] as const
@@ -41,6 +42,13 @@ export default defineEventHandler(async (event) => {
 
   const [updated] = await db.select().from(objectActs).where(eq(objectActs.id, actId))
   if (!updated) throw createError({ statusCode: 404, message: 'Акт не найден' })
+
+  // Realtime: акт изменён (сумма/статус)
+  await notifyObjectChanged({
+    objectIds: [updated.objectId],
+    entity: 'act',
+    action: 'updated'
+  })
 
   return { ...updated, amount: parseFloat(updated.amount) }
 })

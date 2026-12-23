@@ -8,6 +8,7 @@ import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { db } from '../../../../../db'
 import { objects } from '../../../../../db/schema'
 import { eq } from 'drizzle-orm'
+import { notifyObjectChanged } from '../../../../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   const groupId = Number(getRouterParam(event, 'id'))
@@ -29,6 +30,15 @@ export default defineEventHandler(async (event) => {
     .update(objects)
     .set({ groupId: null, updatedAt: new Date() })
     .where(eq(objects.id, objectId))
+
+  // Realtime: объект отвязан — обновить его страницу, организацию и список объектов.
+  // groupId передаём явно: после отвязки объект в организации уже не числится.
+  await notifyObjectChanged({
+    objectIds: [objectId],
+    groupIds: [groupId],
+    entity: 'object',
+    action: 'updated'
+  })
 
   return {
     objectId,

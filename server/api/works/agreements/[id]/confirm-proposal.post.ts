@@ -15,6 +15,7 @@ import { defineEventHandler, readBody, createError, getRouterParam } from 'h3'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../../../../db'
+import { notifyObjectChanged } from '../../../../socket/handlers/objects'
 import { workAgreements } from '../../../../db/schema'
 import {
   canAcceptWorkAgreements,
@@ -138,6 +139,13 @@ export default defineEventHandler(async (event) => {
     accepted: true,
     user,
     newStatus: 'active'
+  })
+
+  // Realtime: заявка подтверждена → у договорённости новые объёмы/суммы
+  await notifyObjectChanged({
+    objectIds: [agreement.objectId],
+    entity: 'agreement',
+    action: 'updated'
   })
 
   return {

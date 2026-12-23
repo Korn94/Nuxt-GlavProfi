@@ -11,6 +11,7 @@ import { defineEventHandler, getRouterParam, readBody, createError } from 'h3'
 import { db } from '../../../../db'
 import { objectGroups, objects } from '../../../../db/schema'
 import { eq, inArray } from 'drizzle-orm'
+import { notifyObjectChanged } from '../../../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   const groupId = Number(getRouterParam(event, 'id'))
@@ -58,6 +59,14 @@ export default defineEventHandler(async (event) => {
     .update(objects)
     .set({ groupId, updatedAt: new Date() })
     .where(inArray(objects.id, objectIds))
+
+  // Realtime: привязанные объекты + их прежние организации (при переносе)
+  await notifyObjectChanged({
+    objectIds,
+    groupIds: [groupId, ...conflicts.map(row => row.groupId)],
+    entity: 'object',
+    action: 'updated'
+  })
 
   return {
     groupId,

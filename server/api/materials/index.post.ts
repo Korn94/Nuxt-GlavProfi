@@ -11,6 +11,7 @@ import { defineEventHandler, readBody, createError } from 'h3'
 import { db } from '../../db'
 import { materials } from '../../db/schema'
 import { guardMaterialRow } from '../../utils/financeGuard'
+import { notifyObjectChanged } from '../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -40,5 +41,13 @@ export default defineEventHandler(async (event) => {
   })
 
   const [newMaterial] = await db.select().from(materials).orderBy(materials.id).limit(1)
+
+  // Realtime: новый материал → вкладка «Материалы» и финансы объекта
+  await notifyObjectChanged({
+    objectIds: [parseInt(body.objectId)],
+    entity: 'material',
+    action: 'created'
+  })
+
   return guardMaterialRow(event, newMaterial)
 })

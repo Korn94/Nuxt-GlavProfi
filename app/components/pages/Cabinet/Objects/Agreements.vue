@@ -354,6 +354,8 @@ interface AgreementSection {
 
 const props = defineProps<{
   objectId: number
+  /** Тик realtime-обновлений от страницы объекта: изменение → перечитать договорённости */
+  refreshKey?: number
 }>()
 
 const emit = defineEmits<{
@@ -684,6 +686,11 @@ watch(() => props.objectId, () => {
   formModalOpen.value = false
   acceptModalOpen.value = false
   selectedAgreement.value = null
+  loadAgreements()
+})
+
+// Realtime: договорённости изменились (своё действие из другой вкладки/другой пользователь).
+watch(() => props.refreshKey, () => {
   loadAgreements()
 })
 

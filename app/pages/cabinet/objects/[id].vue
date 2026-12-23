@@ -267,11 +267,13 @@
         <PagesCabinetObjectsGroupAgreements
           v-if="isGroupView"
           :objects="groupObjects"
+          :refresh-key="realtimeTick"
           @changed="handleTabChanged"
         />
         <PagesCabinetObjectsAgreements
           v-else
           :object-id="objectId"
+          :refresh-key="realtimeTick"
           @changed="handleTabChanged"
         />
       </div>
@@ -297,6 +299,7 @@
             v-if="currentTab === 'operations'"
             :object-id="objectId"
             :group-mode="isGroupView"
+            :refresh-key="realtimeTick"
             @changed="handleTabChanged"
           />
           <PagesCabinetObjectsMaterials
@@ -304,6 +307,7 @@
             :object-id="objectId"
             :group-mode="isGroupView"
             :group-id="groupContext?.group?.id || null"
+            :refresh-key="realtimeTick"
             @changed="handleTabChanged"
           />
           <PagesCabinetObjectsDocuments
@@ -313,6 +317,7 @@
             :is-admin="isAdmin"
             :mode="isGroupView ? 'group' : 'object'"
             :documents="object.documentsByObject || []"
+            :refresh-key="realtimeTick"
             @refresh="handleTabChanged"
           />
         </div>
@@ -360,6 +365,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '~/composables/useApi'
 import { usePermissions } from '~/composables/usePermissions'
+import { useObjectRealtime } from '~/composables/objects/useObjectRealtime'
 
 // ── Мета ─────────────────────────────────────────────────────────────
 definePageMeta({
@@ -405,6 +411,9 @@ const object = ref < any > ({
 const currentTab = ref<TabKey>('operations')
 const isEditModalOpen = ref(false)
 const isSwitching = ref(false)
+// Тик realtime-обновлений: передаётся во вкладки как refreshKey,
+// чтобы они перечитали свои данные после изменений (своих и чужих).
+const realtimeTick = ref(0)
 
 // Ошибки загрузки: не подменяем их «пустыми» данными и показываем баннер с повтором.
 const loadError = ref('')
@@ -455,6 +464,12 @@ const canCreate = computed(() => can('objects', 'create'))
 // Роль берём из стора (её уже загрузил auth-мидлварь) — без лишнего /api/me.
 const isAdmin = computed(() => hasRole('admin'))
 const groupObjects = computed<any[]>(() => groupContext.value?.objects || [])
+// ID организации текущего объекта — для подписки на её realtime-комнату
+// (сводный режим ?view=all и карточка организации).
+const objectGroupId = computed<number | null>(() => {
+  const id = Number(groupContext.value?.group?.id)
+  return Number.isInteger(id) && id > 0 ? id : null
+})
 const currentGroupObject = computed<any | null>(() =>
   groupObjects.value.find((obj: any) => Number(obj.id) === objectId.value) || null
 )
@@ -637,6 +652,19 @@ function handleCompleted(u: any) {
 function handleTabChanged() {
   refreshFinances()
 }
+
+// ── Realtime ──────────────────────────────────────────────────────────
+// Подписка на комнаты объекта и его организации: любое изменение (своё или
+// другого пользователя) → перезагрузка данных страницы + сигнал вкладкам
+// (refreshKey), чтобы они перечитали свои списки.
+useObjectRealtime({
+  objectId,
+  groupId: objectGroupId,
+  onChanged: () => {
+    realtimeTick.value++
+    refreshObjectData()
+  }
+})
 
 // ── Организация: обработчики ─────────────────────────────────────────
 function openGroupEdit() {

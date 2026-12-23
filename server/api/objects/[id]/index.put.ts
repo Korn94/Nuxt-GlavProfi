@@ -14,6 +14,7 @@ import { db } from '../../../db'
 import { objects, objectGroups } from '../../../db/schema'
 import { eq } from 'drizzle-orm'
 import { guardObjectRow } from '../../../utils/financeGuard'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -69,6 +70,15 @@ export default defineEventHandler(async (event) => {
 
   const [updated] = await db.select().from(objects).where(eq(objects.id, id))
   if (!updated) throw createError({ statusCode: 404, message: 'Объект не найден' })
+
+  // Realtime: данные/статус объекта изменились. Передаём и старую, и новую
+  // организацию — при переносе обновиться должны обе (плюс сам объект и список).
+  await notifyObjectChanged({
+    objectIds: [id],
+    groupIds: [currentObject.groupId, updated.groupId],
+    entity: 'object',
+    action: 'updated'
+  })
 
   return guardObjectRow(event, updated)
 })

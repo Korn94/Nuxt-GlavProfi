@@ -14,6 +14,7 @@ import { db } from '../../db'
 import { objects, objectGroups } from '../../db/schema'
 import { eq } from 'drizzle-orm'
 import { guardObjectRow } from '../../utils/financeGuard'
+import { notifyObjectChanged } from '../../socket/handlers/objects'
 
 const VALID_STATUSES = ['active', 'waiting', 'completed', 'canceled'] as const
 
@@ -90,6 +91,14 @@ export default defineEventHandler(async (event) => {
     .select()
     .from(objects)
     .where(eq(objects.id, created.id))
+
+  // Realtime: новый объект в списке объектов (+ в организации, если задана)
+  await notifyObjectChanged({
+    objectIds: [created.id],
+    groupIds: [groupId],
+    entity: 'object',
+    action: 'created'
+  })
 
   return guardObjectRow(event, newObject)
 })

@@ -17,6 +17,7 @@ import { defineEventHandler, readBody, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
 import { comings, objects } from '../../../db/schema'
 import { eq, sql } from 'drizzle-orm'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -49,7 +50,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // ✅ ОДНА транзакция: обновление + корректировка агрегатов
-  return await db.transaction(async (tx) => {
+  const updatedComing = await db.transaction(async (tx) => {
     // 3. Обновляем запись прихода
     await tx.update(comings).set(updates).where(eq(comings.id, comingId))
 
@@ -103,4 +104,13 @@ export default defineEventHandler(async (event) => {
 
     return updatedComing
   })
+
+  // Realtime: приход изменён. При смене объекта уведомляем и старый, и новый.
+  await notifyObjectChanged({
+    objectIds: [currentComing.objectId, updatedComing.objectId],
+    entity: 'coming',
+    action: 'updated'
+  })
+
+  return updatedComing
 })

@@ -16,6 +16,7 @@ import { defineEventHandler, readBody, createError } from 'h3'
 import { db } from '../../db'
 import { comings, objects } from '../../db/schema'
 import { eq, sql } from 'drizzle-orm'
+import { notifyObjectChanged } from '../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -41,9 +42,9 @@ export default defineEventHandler(async (event) => {
   if (!object) throw createError({ statusCode: 404, message: 'Объект не найден' })
 
   // ✅ Всё в одной транзакции
-  return await db.transaction(async (tx) => {
+  const newComing = await db.transaction(async (tx) => {
     // 1. Создание записи прихода
-    const [newComing] = await tx.insert(comings).values({
+    const [created] = await tx.insert(comings).values({
       amount: amount.toString(),
       comment,
       objectId: parseInt(objectId),
@@ -60,6 +61,15 @@ export default defineEventHandler(async (event) => {
       })
       .where(eq(objects.id, parseInt(objectId)))
 
-    return newComing
+    return created
   })
+
+  // Realtime: приход изменил операции и финансы объекта (+ список объектов)
+  await notifyObjectChanged({
+    objectIds: [parseInt(objectId)],
+    entity: 'coming',
+    action: 'created'
+  })
+
+  return newComing
 })

@@ -11,6 +11,7 @@ import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
 import { objectBudget } from '../../../db/schema'
 import { eq } from 'drizzle-orm'
+import { notifyObjectChanged } from '../../../socket/handlers/objects'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -21,6 +22,13 @@ export default defineEventHandler(async (event) => {
   if (!deleted) throw createError({ statusCode: 404, message: 'Позиция не найдена' })
 
   await db.delete(objectBudget).where(eq(objectBudget.id, id))
+
+  // Realtime: позиция сметы удалена
+  await notifyObjectChanged({
+    objectIds: [deleted.objectId],
+    entity: 'budget',
+    action: 'deleted'
+  })
 
   return { message: 'Позиция удалена', id }
 })
