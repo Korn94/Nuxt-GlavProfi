@@ -10,6 +10,13 @@
       @update:model-value="setVariant"
     />
 
+    <!-- Заметный баннер под шапкой (например, «расчёт ориентировочный») -->
+    <KpCallout
+      v-if="activeData.notice"
+      v-bind="activeData.notice"
+      class="kp-section--notice"
+    />
+
     <KpSummary :cards="doc.summaryCards" />
 
     <KpEstimate

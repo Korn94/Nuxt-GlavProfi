@@ -35,7 +35,13 @@
           <header class="kp-table-block__head">
             <div class="kp-table-block__num">{{ pad(index + 1) }}</div>
             <h3 class="kp-table-block__title">{{ section.title }}</h3>
-            <div class="kp-table-block__total">{{ formatPrice(section.total) }} ₽</div>
+            <!-- Раздел из одних optional-позиций («Дополнительные опции»): суммы у него нет -->
+            <div v-if="section.hasCountable" class="kp-table-block__total">
+              {{ formatPrice(section.total) }} ₽
+            </div>
+            <div v-else class="kp-table-block__total kp-table-block__total--note">
+              опции · не входят в итог
+            </div>
           </header>
 
           <p v-if="section.hint" class="kp-table-block__hint">{{ section.hint }}</p>
@@ -218,13 +224,16 @@ const totalRowsData = computed<KpTotalRow[]>(() => {
 
   if (props.totalRows === 'sections') {
     return props.groups.flatMap<KpTotalRow>((group) => {
-      const sections = group.sections.map<KpTotalRow>((section, index) => ({
-        key: `${group.key}-${section.key}-${index}`,
-        label: section.title,
-        value: section.total,
-        // Вторичный стиль — только когда есть подзаголовки групп
-        kind: groupSections.value ? 'section' : 'plain',
-      }))
+      // Разделы из одних optional-позиций («Дополнительные опции») в итог не попадают
+      const sections = group.sections
+        .filter(section => section.total > 0)
+        .map<KpTotalRow>((section, index) => ({
+          key: `${group.key}-${section.key}-${index}`,
+          label: section.title,
+          value: section.total,
+          // Вторичный стиль — только когда есть подзаголовки групп
+          kind: groupSections.value ? 'section' : 'plain',
+        }))
 
       if (!groupSections.value) return sections
 

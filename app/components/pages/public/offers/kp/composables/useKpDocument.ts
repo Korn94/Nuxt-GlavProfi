@@ -14,6 +14,12 @@ export interface KpResolvedSection extends KpSection {
   count: number
   /** Есть ли в разделе хотя бы одна позиция с материалом */
   hasMaterial: boolean
+  /**
+   * Есть ли позиции, входящие в итог.
+   * Раздел из одних `optional`-позиций («Дополнительные опции») даёт total = 0 —
+   * в шапке раздела сумма не печатается, в итоговый блок он не попадает.
+   */
+  hasCountable: boolean
 }
 
 export interface KpResolvedGroup extends Omit<KpGroup, 'sections'> {
@@ -71,6 +77,7 @@ const resolveSection = (section: KpSection): KpResolvedSection => ({
   total: getSectionTotal(section),
   count: section.items.length,
   hasMaterial: section.items.some(item => !!item.material),
+  hasCountable: section.items.some(isCountable),
 })
 
 const isMaterialsGroup = (group: KpGroup): boolean =>

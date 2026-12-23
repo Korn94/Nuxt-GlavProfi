@@ -41,8 +41,6 @@ export interface KpVariantSummary {
   /** Итог варианта с учётом корректировок */
   total: number
   isDefault: boolean
-  /** Отклонение от варианта по умолчанию, % (например -18) */
-  deltaPercent: number | null
 }
 
 /** Ключ варианта по умолчанию: флаг default → первый в списке */
@@ -127,6 +125,7 @@ const applyVariantPatch = (base: KpData, patch: KpVariantPatch): KpData => ({
   summary: patch.summary ?? base.summary,
   estimate: patch.estimate ? { ...base.estimate, ...patch.estimate } : base.estimate,
   charts: patch.charts ? { ...base.charts, ...patch.charts } : base.charts,
+  notice: patch.notice ?? base.notice,
   callouts: patch.callouts ?? base.callouts,
   notesTitle: patch.notesTitle ?? base.notesTitle,
   notes: applyNotesPatch(patch.notes ?? base.notes ?? [], patch.notesPatch),
@@ -157,7 +156,7 @@ export function resolveKpData(base: KpData, variantKey?: string | null): KpData 
 }
 
 /**
- * Данные для переключателя: подпись, итог и отклонение от варианта по умолчанию.
+ * Данные для переключателя: подпись и итог варианта.
  * Меньше двух вариантов — переключатель не нужен, возвращается пустой список.
  */
 export function getVariantSummary(data: KpData): KpVariantSummary[] {
@@ -165,13 +164,9 @@ export function getVariantSummary(data: KpData): KpVariantSummary[] {
   if (variants.length < 2) return []
 
   const defaultKey = getDefaultVariantKey(data)
-  const defaultTotal = defaultKey ? getDocumentTotal(resolveKpData(data, defaultKey)) : 0
 
   return variants.map((variant) => {
     const total = getDocumentTotal(resolveKpData(data, variant.key))
-    const deltaPercent = defaultKey && variant.key !== defaultKey && defaultTotal > 0
-      ? Math.round(((total - defaultTotal) / defaultTotal) * 100)
-      : null
 
     return {
       key: variant.key,
@@ -182,7 +177,6 @@ export function getVariantSummary(data: KpData): KpVariantSummary[] {
       badge: variant.badge,
       total,
       isDefault: variant.key === defaultKey,
-      deltaPercent,
     }
   })
 }

@@ -202,6 +202,8 @@ export interface KpVariantPatch {
   summary?: KpSummaryCard[]
   estimate?: KpEstimateConfig
   charts?: KpChartsConfig
+  /** Заметный баннер под шапкой (см. `KpData.notice`) */
+  notice?: KpCalloutData
   callouts?: KpCalloutData[]
   notesTitle?: string
   /** Полная замена примечаний */
@@ -250,6 +252,13 @@ export interface KpData {
   summary?: KpSummaryCard[]
   estimate?: KpEstimateConfig
   charts?: KpChartsConfig
+  /**
+   * Заметный баннер под шапкой (до сводки и сметы) — например, о том, что расчёт
+   * предварительный. Оформляется блоком `KpCallout` (тёмная плашка с иконкой).
+   * В печать/PDF не попадает: важные оговорки дублируйте в `meta.totalNote`
+   * и `estimate.lead` — они печатаются.
+   */
+  notice?: KpCalloutData
   callouts?: KpCalloutData[]
   notesTitle?: string
   notes?: KpNote[]

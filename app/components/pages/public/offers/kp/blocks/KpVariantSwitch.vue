@@ -28,14 +28,6 @@
 
           <span class="kp-variant-switch__sum">{{ formatPrice(variant.total) }} ₽</span>
 
-          <span
-            v-if="variant.deltaPercent"
-            class="kp-variant-switch__delta"
-            :class="{ 'is-up': variant.deltaPercent > 0 }"
-          >
-            {{ variant.deltaPercent > 0 ? '+' : '' }}{{ variant.deltaPercent }}%
-          </span>
-
           <span v-if="variant.badge" class="kp-variant-switch__tag">{{ variant.badge }}</span>
         </button>
       </div>
