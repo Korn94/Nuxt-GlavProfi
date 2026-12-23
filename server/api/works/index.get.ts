@@ -3,7 +3,7 @@
  * Назначение: Получение списка работ с фильтрацией по контрагенту
  * ⚠️ Требует право `canViewObjects` (проверяется в мидлваре)
  * 
- * @query { contractorType?: 'master'|'worker', contractorId?: number }
+ * @query { contractorType?: 'master'|'worker'|'foreman', contractorId?: number }
  * @returns { WorkWithObject[] } — массив работ с названием объекта (`objectName`)
  */
 
@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
   const contractorTypeParam = query?.searchParams.get('contractorType')
   const contractorIdParam = query?.searchParams.get('contractorId')
 
-  const allowedTypes = ['master', 'worker'] as const
+  const allowedTypes = ['master', 'worker', 'foreman'] as const
   if (contractorTypeParam && !allowedTypes.includes(contractorTypeParam as typeof allowedTypes[number])) {
     return []
   }
@@ -45,7 +45,7 @@ export default defineEventHandler(async (event) => {
   }
 
   if (contractorTypeParam && contractorIdParam) {
-    const contractorType = contractorTypeParam as 'master' | 'worker'
+    const contractorType = contractorTypeParam as typeof allowedTypes[number]
     const contractorId = parseInt(contractorIdParam)
     
     const filtered = await db

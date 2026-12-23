@@ -15,7 +15,7 @@
 
 import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
-import { works, masters, workers, objects } from '../../../db/schema'
+import { works, masters, workers, foremans, objects } from '../../../db/schema'
 import { eq, sql } from 'drizzle-orm'
 
 export default defineEventHandler(async (event) => {
@@ -37,8 +37,9 @@ export default defineEventHandler(async (event) => {
   // ✅ Всё в одной транзакции
   return await db.transaction(async (tx) => {
     // 1. Обновляем баланс контрагента (если применимо)
-    if (work.contractorId && (work.contractorType === 'master' || work.contractorType === 'worker')) {
-      const ContractorModel = work.contractorType === 'master' ? masters : workers
+    if (work.contractorId && (work.contractorType === 'master' || work.contractorType === 'worker' || work.contractorType === 'foreman')) {
+      const ContractorModel = work.contractorType === 'master' ? masters :
+        work.contractorType === 'worker' ? workers : foremans
       
       // ✅ Атомарное обновление: SQL сам вычтет из текущего баланса
       await tx.update(ContractorModel)

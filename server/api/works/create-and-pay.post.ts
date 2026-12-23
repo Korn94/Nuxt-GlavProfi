@@ -17,7 +17,7 @@
 
 import { defineEventHandler, readBody, createError } from 'h3'
 import { db } from '../../db'
-import { works, expenses, objects, masters, workers } from '../../db/schema'
+import { works, expenses, objects, masters, workers, foremans } from '../../db/schema'
 import { eq, sql } from 'drizzle-orm'
 
 export default defineEventHandler(async (event) => {
@@ -26,6 +26,13 @@ export default defineEventHandler(async (event) => {
 
   if (!body.workerAmount || !body.contractorId || !body.contractorType || !body.objectId) {
     throw createError({ statusCode: 400, message: 'Недостаточно данных' })
+  }
+
+  // Тип контрагента работы: мастер / рабочий / прораб (прораб — когда работы
+  // списываются на него вместе с бригадой).
+  const WORK_CONTRACTOR_TYPES = ['master', 'worker', 'foreman'] as const
+  if (!WORK_CONTRACTOR_TYPES.includes(body.contractorType)) {
+    throw createError({ statusCode: 400, message: `Неверный тип контрагента: ${body.contractorType}` })
   }
 
   const operationDate = body.operationDate ? new Date(body.operationDate) : new Date()
@@ -74,8 +81,13 @@ export default defineEventHandler(async (event) => {
     //   + Расход увеличивает баланс на amount
     //   − Оплаченная работа уменьшает баланс на workerAmount
     //   = Итог: 0 (баланс не меняется)
-    if (body.contractorType === 'master' || body.contractorType === 'worker') {
-      const ContractorModel = body.contractorType === 'master' ? masters : workers
+    if (
+      body.contractorType === 'master' ||
+      body.contractorType === 'worker' ||
+      body.contractorType === 'foreman'
+    ) {
+      const ContractorModel = body.contractorType === 'master' ? masters :
+        body.contractorType === 'worker' ? workers : foremans
 
       // ✅ УВЕЛИЧИВАЕМ баланс (создание расхода типа "Работа")
       await tx.update(ContractorModel)

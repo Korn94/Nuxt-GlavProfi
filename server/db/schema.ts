@@ -498,10 +498,10 @@ export const works = mysqlTable('works', {
   id: serial('id').primaryKey(),
   workerAmount: decimal('worker_amount', { precision: 10, scale: 2 }).default('0.00').notNull(),    // Сумма работ (мастеру)
   comment: text('comment'),
-  contractorId: int('contractor_id').notNull(),                                                  // ID контрагента (мастер/рабочий)
+  contractorId: int('contractor_id').notNull(),                                                  // ID контрагента (мастер/рабочий/прораб)
   contractorType: varchar('contractor_type', {                                                   // Тип контрагента
     length: 50,
-    enum: ['master', 'worker']
+    enum: ['master', 'worker', 'foreman']
   }).notNull(),
   workTypes: varchar('work_types', {                                                            // Вид работы
     length: 50,

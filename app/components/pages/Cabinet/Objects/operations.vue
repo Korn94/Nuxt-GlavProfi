@@ -307,6 +307,7 @@
               <option value="">— Выберите —</option>
               <option value="master">Мастера</option>
               <option value="worker">Рабочие</option>
+              <option value="foreman">Прорабы</option>
             </select>
           </div>
 
@@ -383,6 +384,7 @@
               <option value="">— Выберите —</option>
               <option value="master">Мастера</option>
               <option value="worker">Рабочие</option>
+              <option value="foreman">Прорабы</option>
             </select>
           </div>
 
@@ -541,6 +543,32 @@ const filteredContractors = computed(() =>
   contractors.value.filter(c => c.type === selectedCategory.value)
 )
 
+// ID в справочниках мастеров/рабочих/прорабов пересекаются, поэтому при смене
+// категории сбрасываем контрагента, если его нет в выбранной категории.
+// Срабатываем только на смену «пользователем» (prev не пустой и отличается):
+// при открытии модалки редактирования категория выставляется программно из
+// самой работы, и сбрасывать контрагента там нельзя.
+function resetContractorOnCategoryChange(
+  category: string,
+  prevCategory: string,
+  form: any
+) {
+  if (!prevCategory || prevCategory === category) return
+  const id = form.value.contractorId
+  if (id === null || id === undefined) return
+  // Выбранный контрагент был из прежней категории → сбрасываем.
+  const belongsToPrev = contractors.value.some(c => c.id === id && c.type === prevCategory)
+  if (belongsToPrev) form.value.contractorId = null
+}
+
+watch(selectedCategory, (category, prevCategory) => {
+  resetContractorOnCategoryChange(category, prevCategory, newWork)
+})
+
+watch(editSelectedCategory, (category, prevCategory) => {
+  resetContractorOnCategoryChange(category, prevCategory, editWork)
+})
+
 const isComingValid = computed(() => Number(newComing.value.amount) > 0)
 
 const isWorkValid = computed(() =>
@@ -683,39 +711,34 @@ watch(() => [props.groupMode, props.objectId], () => {
 })
 
 // ── Загрузка контрагентов ────────────────────────────────────────────
+// Один запрос на все три справочника: мастера/рабочие — категории работ,
+// прорабы — и категория работ (списание на прораба с бригадой), и поле «Прораб».
 async function fetchContractors() {
   // Справочники контрагентов нужны только для выбора в формах:
   // без права contractors.view их не запрашиваем (иначе 403 и тост).
   if (!can('contractors', 'view')) return
   try {
     // ✅ Исправлено: singular ключи для API
-    const [mastersResponse, workersResponse] = await Promise.all([
+    const [mastersResponse, workersResponse, foremansResponse] = await Promise.all([
       api.get<any>('/api/contractors/master'),
       api.get<any>('/api/contractors/worker'),
+      api.get<any>('/api/contractors/foreman'),
     ])
-    
+
     // ✅ API возвращает { contractors: [], count: N }, обрабатываем это
     const masters = mastersResponse?.contractors || mastersResponse || []
     const workers = workersResponse?.contractors || workersResponse || []
-    
+    const foremansList = foremansResponse?.contractors || foremansResponse || []
+
+    foremans.value = foremansList
+
     contractors.value = [
       ...masters.map((m: any) => ({ ...m, type: 'master' })),
       ...workers.map((w: any) => ({ ...w, type: 'worker' })),
+      ...foremansList.map((f: any) => ({ ...f, type: 'foreman' })),
     ]
   } catch (e) {
     console.error('[Операции] Ошибка загрузки контрагентов:', e)
-  }
-}
-
-async function fetchForemans() {
-  if (!can('contractors', 'view')) return
-  try {
-    // ✅ Исправлено: singular ключ
-    const response = await api.get<any>('/api/contractors/foreman')
-    // ✅ Обрабатываем ответ { contractors: [] } или прямой массив
-    foremans.value = response?.contractors || response || []
-  } catch (e) {
-    console.error('[Операции] Ошибка загрузки прорабов:', e)
   }
 }
 
@@ -993,7 +1016,7 @@ async function deleteWork(id: number, isPaid: boolean) {
 // ── Lifecycle ─────────────────────────────────────────────────────────
 onMounted(async () => {
   await fetchOperations()
-  await Promise.all([fetchContractors(), fetchForemans()])
+  await fetchContractors()
 })
 </script>
 
