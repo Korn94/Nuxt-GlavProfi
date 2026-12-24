@@ -9,7 +9,7 @@
           <div class="sheet__title">
             <div v-if="contractorName" class="sheet__contractor">
               <span class="contractor-badge" :class="`contractor-badge--${contractorType}`">
-                {{ contractorType === 'master' ? 'Мастер' : 'Рабочий' }}
+                {{ contractorTypeLabel }}
               </span>
               <span class="contractor-name" :title="contractorName">{{ contractorName }}</span>
             </div>
@@ -193,7 +193,7 @@ const props = defineProps<{
   activeObjects: ActiveObject[]
   isSaving: boolean
   contractorName?: string
-  contractorType?: 'worker' | 'master'
+  contractorType?: 'worker' | 'master' | 'subcontractor'
 }>()
 
 const emit = defineEmits<{
@@ -213,6 +213,16 @@ const workerCount = ref(1)
 const halfDayCount = ref(0)
 
 // ── Вычисляемые ──────────────────────────────────────────────────
+
+/** Подпись типа исполнителя (мастер / рабочий / подрядчик) */
+const contractorTypeLabel = computed(() => {
+  const labels: Record<string, string> = {
+    master: 'Мастер',
+    worker: 'Рабочий',
+    subcontractor: 'Подрядчик'
+  }
+  return labels[props.contractorType || ''] || 'Рабочий'
+})
 
 const dateRangeLabel = computed(() => {
   if (props.dates.length === 0) return '...'

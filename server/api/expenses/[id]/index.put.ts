@@ -16,16 +16,17 @@
 
 import { defineEventHandler, readBody, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
-import { expenses, masters, workers, foremans, offices } from '../../../db/schema'
+import { expenses, masters, workers, foremans, offices, subcontractors } from '../../../db/schema'
 import { eq, sql } from 'drizzle-orm'
 
-type ContractorType = 'master' | 'worker' | 'foreman' | 'office'
+type ContractorType = 'master' | 'worker' | 'foreman' | 'office' | 'subcontractor'
 
 const CONTRACTOR_TABLES = {
   master: masters,
   worker: workers,
   foreman: foremans,
-  office: offices
+  office: offices,
+  subcontractor: subcontractors
 } as const
 
 function getContractorTable(type: ContractorType) {

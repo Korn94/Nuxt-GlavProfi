@@ -202,10 +202,11 @@ const contractorTypes = [
   { value: 'master', label: 'Мастер', icon: 'mdi:hammer' },
   { value: 'worker', label: 'Рабочий', icon: 'mdi:wrench' },
   { value: 'foreman', label: 'Прораб', icon: 'mdi:clipboard-check' },
-  { value: 'office', label: 'Офис', icon: 'mdi:office-building' }
+  { value: 'office', label: 'Офис', icon: 'mdi:office-building' },
+  { value: 'subcontractor', label: 'Подрядчик', icon: 'mdi:handshake-outline' }
 ] as const
 
-const typeLabels: Record<ContractorType, string> = { master: 'Мастер', worker: 'Рабочий', foreman: 'Прораб', office: 'Офис' }
+const typeLabels: Record<ContractorType, string> = { master: 'Мастер', worker: 'Рабочий', foreman: 'Прораб', office: 'Офис', subcontractor: 'Подрядчик' }
 
 // ── Unified list ─────────────────────────────────────────────────────
 const allContractors = computed(() =>
@@ -617,6 +618,11 @@ useHead({
   &--office {
     background: var(--crm-accent-dim);
     color: var(--crm-accent);
+  }
+
+  &--subcontractor {
+    background: rgba(155, 123, 255, .15);
+    color: #9b7bff;
   }
 }
 

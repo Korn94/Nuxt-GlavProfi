@@ -9,7 +9,7 @@
 
 import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
-import { expenses, masters, workers, foremans, offices, objects } from '../../../db/schema'
+import { expenses, masters, workers, foremans, offices, subcontractors, objects } from '../../../db/schema'
 import { eq } from 'drizzle-orm'
 
 export default defineEventHandler(async (event) => {
@@ -24,6 +24,7 @@ export default defineEventHandler(async (event) => {
       worker: workers,
       foreman: foremans,
       office: offices,
+      subcontractor: subcontractors,
       object: objects
     })
     .from(expenses)
@@ -31,6 +32,7 @@ export default defineEventHandler(async (event) => {
     .leftJoin(workers, eq(expenses.contractorId, workers.id))
     .leftJoin(foremans, eq(expenses.contractorId, foremans.id))
     .leftJoin(offices, eq(expenses.contractorId, offices.id))
+    .leftJoin(subcontractors, eq(expenses.contractorId, subcontractors.id))
     .leftJoin(objects, eq(expenses.objectId, objects.id))
     .where(eq(expenses.id, parseInt(id)))
 
@@ -41,6 +43,7 @@ export default defineEventHandler(async (event) => {
     result.expense.contractorType === 'worker' ? result.worker?.name :
     result.expense.contractorType === 'foreman' ? result.foreman?.name :
     result.expense.contractorType === 'office' ? result.office?.name :
+    result.expense.contractorType === 'subcontractor' ? result.subcontractor?.name :
     null
 
   return {

@@ -3,7 +3,7 @@
  * Назначение: Получение полных данных контрагента по ID и типу
  * ⚠️ Требует право `canViewContractors` (проверяется в мидлваре)
  * 
- * @param {string} type — тип контрагента: 'master'|'worker'|'foreman'|'office' (из пути)
+ * @param {string} type — тип контрагента: 'master'|'worker'|'foreman'|'office'|'subcontractor' (из пути)
  * @param {string} id — ID контрагента (из пути)
  * @returns { ContractorDTO } — полные данные контрагента
  */

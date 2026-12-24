@@ -96,7 +96,7 @@ export default defineEventHandler(async (event) => {
   const user = event.context.user as any
   const now = new Date()
 
-  const proposalContractorType = agreement.contractorType as 'master' | 'worker' | null
+  const proposalContractorType = agreement.contractorType as 'master' | 'worker' | 'subcontractor' | null
   const proposalContractorId = Number(agreement.contractorId || 0)
 
   if (!proposalContractorType || !proposalContractorId) {

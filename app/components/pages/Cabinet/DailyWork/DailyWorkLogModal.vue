@@ -120,7 +120,7 @@ interface LogEntry {
   id: number
   workId: number | null
   action: 'created' | 'updated' | 'deleted'
-  contractorType: 'master' | 'worker' | null
+  contractorType: 'master' | 'worker' | 'subcontractor' | null
   contractorId: number | null
   objectId: number | null
   objectName: string | null
@@ -132,6 +132,7 @@ interface LogEntry {
   userName: string | null
   workerName: string | null
   masterName: string | null
+  subcontractorName: string | null
 }
 
 const loading = ref(false)
@@ -161,7 +162,7 @@ function actionLabel(action: LogEntry['action']): string {
 }
 
 function contractorName(entry: LogEntry): string {
-  return entry.masterName || entry.workerName || '—'
+  return entry.masterName || entry.workerName || entry.subcontractorName || '—'
 }
 
 function shortDate(value: string): string {

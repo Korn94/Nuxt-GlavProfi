@@ -480,7 +480,7 @@ export const expenses = mysqlTable('expenses', {
   contractorId: int('contractor_id'),
   contractorType: varchar('contractor_type', {
     length: 50,
-    enum: ['master', 'worker', 'foreman', 'office']
+    enum: ['master', 'worker', 'foreman', 'office', 'subcontractor']
   }),
   expenseType: varchar('expense_type', {
     length: 50,
@@ -501,7 +501,7 @@ export const works = mysqlTable('works', {
   contractorId: int('contractor_id').notNull(),                                                  // ID контрагента (мастер/рабочий)
   contractorType: varchar('contractor_type', {                                                   // Тип контрагента
     length: 50,
-    enum: ['master', 'worker']
+    enum: ['master', 'worker', 'subcontractor']
   }).notNull(),
   workTypes: varchar('work_types', {                                                            // Вид работы
     length: 50,
@@ -615,7 +615,7 @@ export const workAgreements = mysqlTable('work_agreements', {
 
   contractorType: varchar('contractor_type', {
     length: 20,
-    enum: ['master', 'worker']
+    enum: ['master', 'worker', 'subcontractor']
   }),
 
   contractorId: int('contractor_id'),
@@ -669,7 +669,7 @@ export const workAgreementAcceptances = mysqlTable('work_agreement_acceptances',
 
   contractorType: varchar('contractor_type', {
     length: 20,
-    enum: ['master', 'worker']
+    enum: ['master', 'worker', 'subcontractor']
   }).notNull(),
 
   contractorId: int('contractor_id').notNull(),
@@ -742,13 +742,89 @@ export const offices = mysqlTable('offices', {
   updatedAt: datetime('updated_at').default(sql`CURRENT_TIMESTAMP`).notNull().$type<Date>()
 })
 
+// ============================================
+// ПОДРЯДЧИКИ (субподряд)
+// ============================================
+// Отдельный вид контрагента: работает как мастер (назначение на работы,
+// подневка, выплаты на баланс), но в карточке хранит реквизиты юрлица/ИП
+// для внешней бухгалтерии (ИНН, КПП, ОГРН, банк, подписант).
+export const subcontractors = mysqlTable('subcontractors', {
+  id: serial('id').primaryKey(),
+  name: varchar('name', { length: 255 }).notNull(),
+  phone: varchar('phone', { length: 255 }),
+  email: varchar('email', { length: 255 }),
+  comment: text('comment'),
+  balance: decimal('balance', { precision: 10, scale: 2 }).default('0.00').notNull(),
+  userId: bigint('user_id', { mode: 'number', unsigned: true })
+    .references(() => users.id, { onDelete: 'set null' }), // Опциональная связь (кабинет подрядчика — отдельная задача)
+  dailyRate: decimal('daily_rate', { precision: 10, scale: 2 }).default('0.00').notNull(),
+  isActive: boolean('is_active').default(true).notNull(),
+
+  // ── Реквизиты юрлица/ИП (для внешней бухгалтерии) ───────────────────
+  legalForm: varchar('legal_form', {
+    length: 20,
+    enum: ['ooo', 'ip', 'self_employed', 'individual', 'other']
+  }),
+  fullName: varchar('full_name', { length: 1000 }), // Полное наименование
+  inn: varchar('inn', { length: 12 }), // ИНН (10/12 цифр)
+  kpp: varchar('kpp', { length: 9 }), // КПП
+  ogrn: varchar('ogrn', { length: 15 }), // ОГРН/ОГРНИП
+  legalAddress: text('legal_address'), // Юридический адрес
+  signatoryPost: varchar('signatory_post', { length: 255 }), // Должность подписанта
+  signatoryName: varchar('signatory_name', { length: 255 }), // ФИО подписанта
+  bankName: varchar('bank_name', { length: 255 }), // Наименование банка
+  bankBik: varchar('bank_bik', { length: 9 }), // БИК
+  bankAccount: varchar('bank_account', { length: 20 }), // Расчётный счёт
+  bankCorrAccount: varchar('bank_corr_account', { length: 20 }), // Корр. счёт
+
+  createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: datetime('updated_at').default(sql`CURRENT_TIMESTAMP`).notNull().$type<Date>()
+}, (table) => ({
+  innIndex: index('subcontractors_inn_idx').on(table.inn),
+  activeIndex: index('subcontractors_active_idx').on(table.isActive)
+}))
+
+// Договора субподряда, привязанные к объектам.
+// Пока только таблица (минимум полей); внедрение в карточку объекта — отдельная задача.
+export const subcontractAgreements = mysqlTable('subcontract_agreements', {
+  id: serial('id').primaryKey(),
+
+  subcontractorId: bigint('subcontractor_id', { mode: 'number', unsigned: true })
+    .notNull()
+    .references(() => subcontractors.id, { onDelete: 'cascade' }),
+
+  objectId: bigint('object_id', { mode: 'number', unsigned: true })
+    .notNull()
+    .references(() => objects.id, { onDelete: 'cascade' }),
+
+  number: varchar('number', { length: 100 }), // Номер договора
+  agreementDate: datetime('agreement_date', { mode: 'string' }), // Дата договора
+  subject: text('subject'), // Предмет договора (объём работ)
+  amount: decimal('amount', { precision: 12, scale: 2 }).default('0.00').notNull(),
+  status: varchar('status', {
+    length: 20,
+    enum: ['draft', 'active', 'completed', 'cancelled']
+  }).default('draft').notNull(),
+  comment: text('comment'),
+
+  createdBy: bigint('created_by', { mode: 'number', unsigned: true })
+    .references(() => users.id, { onDelete: 'set null' }),
+
+  createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: datetime('updated_at').default(sql`CURRENT_TIMESTAMP`).notNull().$type<Date>()
+}, (table) => ({
+  subcontractorIndex: index('subcontract_agreements_subcontractor_idx').on(table.subcontractorId),
+  objectIndex: index('subcontract_agreements_object_idx').on(table.objectId),
+  statusIndex: index('subcontract_agreements_status_idx').on(table.status)
+}))
+
 // Истории списаний по зарплате
 export const salaryDeductions = mysqlTable('salary_deductions', {
   id: serial('id').primaryKey(),
   contractorId: int('contractor_id').notNull(), // ID контрагента
   contractorType: varchar('contractor_type', { // Тип контрагента
     length: 50,
-    enum: ['master', 'worker', 'foreman', 'office']
+    enum: ['master', 'worker', 'foreman', 'office', 'subcontractor']
   }).notNull(),
   amount: decimal('amount', { precision: 10, scale: 2 }).notNull(), // Сумма списания
   deductionDate: datetime('deduction_date').default(sql`CURRENT_TIMESTAMP`), // Дата списания
@@ -1125,7 +1201,7 @@ export const workDailyLog = mysqlTable('work_daily_log', {
   // Снапшот записи подневки (для читаемого отображения)
   contractorType: varchar('contractor_type', {
     length: 50,
-    enum: ['master', 'worker']
+    enum: ['master', 'worker', 'subcontractor']
   }),
   contractorId: int('contractor_id'),
   objectId: int('object_id'),

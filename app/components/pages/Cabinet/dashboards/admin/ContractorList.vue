@@ -40,7 +40,8 @@ const typeLabels: Record<string, string> = {
   master: 'Мастер',
   worker: 'Рабочий',
   foreman: 'Прораб',
-  office: 'Офис'
+  office: 'Офис',
+  subcontractor: 'Подрядчик'
 }
 </script>
 

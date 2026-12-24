@@ -16,7 +16,7 @@ const acceptWorkAgreementSchema = z.object({
 
   amount: z.number().min(0).optional(),
 
-  contractorType: z.enum(['master', 'worker']).optional(),
+  contractorType: z.enum(['master', 'worker', 'subcontractor']).optional(),
 
   contractorId: z.number().int().positive().optional(),
 
@@ -103,7 +103,7 @@ export default defineEventHandler(async (event) => {
     agreement,
     volume: acceptedVolume,
     amount: payload.amount,
-    contractorType: contractorType as 'master' | 'worker',
+    contractorType: contractorType as 'master' | 'worker' | 'subcontractor',
     contractorId,
     comment: payload.comment,
     accepted: true,

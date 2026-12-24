@@ -322,7 +322,7 @@ interface WorkAgreement {
   remainingAmount: number
   percent: number
   isFullyAccepted: boolean
-  contractorType?: 'master' | 'worker' | null
+  contractorType?: 'master' | 'worker' | 'subcontractor' | null
   contractorId?: number | null
   contractorName?: string | null
   publicComment?: string | null
@@ -514,9 +514,15 @@ const contractorBreakdown = computed<ContractorBreakdownItem[]>(() => {
     let typeLabel: string
 
     if (contractorType && contractorId) {
+      const typeLabels: Record<string, string> = {
+        master: 'Мастер',
+        worker: 'Рабочий',
+        subcontractor: 'Подрядчик'
+      }
+      const label = typeLabels[contractorType] || 'Исполнитель'
       key = `${contractorType}-${contractorId}`
-      name = contractorName || (contractorType === 'master' ? 'Мастер' : 'Рабочий')
-      typeLabel = contractorType === 'master' ? 'Мастер' : 'Рабочий'
+      name = contractorName || label
+      typeLabel = label
     } else {
       key = 'unassigned'
       name = 'Без исполнителя'
@@ -622,6 +628,10 @@ function contractorLabel(agreement: WorkAgreement) {
 
   if (agreement.contractorType === 'worker') {
     return 'Рабочий'
+  }
+
+  if (agreement.contractorType === 'subcontractor') {
+    return 'Подрядчик'
   }
 
   return 'Исполнитель не назначен'

@@ -7,19 +7,19 @@
  *
  * Логика:
  * - Блокируем строку контрагента через SELECT ... FOR UPDATE
- * - Считаем сумму оплаченных работ (только для master/worker)
+ * - Считаем сумму оплаченных работ (только для исполнителей: master/worker/subcontractor)
  * - Считаем сумму выплат (расходы типа "Работа")
  * - Баланс = Выплаты - Оплаченные работы
  * - Всё в одной транзакции с защитой от race condition
  *
- * @param {string} type — тип контрагента: 'master'|'worker'|'foreman'|'office'
+ * @param {string} type — тип контрагента: 'master'|'worker'|'foreman'|'office'|'subcontractor'
  * @param {string} id — ID контрагента
  * @returns { success: boolean, oldBalance: number, newBalance: number, diff: number, breakdown: {...} }
  */
 
 import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { db } from '../../../../db'
-import { works, expenses, masters, workers, foremans, offices } from '../../../../db/schema'
+import { works, expenses, masters, workers, foremans, offices, subcontractors } from '../../../../db/schema'
 import { eq, and, sql } from 'drizzle-orm'
 import { CONTRACTOR_TYPES } from '~/types/contractors'
 import type { ContractorType } from '~/types/contractors'
@@ -28,7 +28,8 @@ const CONTRACTOR_MODELS = {
   master: masters,
   worker: workers,
   foreman: foremans,
-  office: offices
+  office: offices,
+  subcontractor: subcontractors
 } as const
 
 export default defineEventHandler(async (event) => {
@@ -65,9 +66,9 @@ export default defineEventHandler(async (event) => {
 
     const oldBalance = Number(contractor.balance)
 
-    // 2. Считаем сумму оплаченных работ (только для master/worker)
+    // 2. Считаем сумму оплаченных работ (только для исполнителей: master/worker/subcontractor)
     let totalPaidWorks = 0
-    if (type === 'master' || type === 'worker') {
+    if (type === 'master' || type === 'worker' || type === 'subcontractor') {
       const [paidWorksResult] = await tx
         .select({ total: sql<number>`COALESCE(SUM(worker_amount), 0)` })
         .from(works)

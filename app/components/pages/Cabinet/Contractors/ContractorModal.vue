@@ -80,7 +80,8 @@ const typeLabel = computed(() => {
     master: 'Мастер',
     worker: 'Рабочий',
     foreman: 'Прораб',
-    office: 'Офис'
+    office: 'Офис',
+    subcontractor: 'Подрядчик'
   }
   return labels[props.type] || props.type
 })

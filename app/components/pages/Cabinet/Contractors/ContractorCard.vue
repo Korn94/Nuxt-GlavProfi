@@ -115,7 +115,8 @@ const typeLabel = computed(() => {
     master: 'Мастер',
     worker: 'Рабочий',
     foreman: 'Прораб',
-    office: 'Офис'
+    office: 'Офис',
+    subcontractor: 'Подрядчик'
   }
   return labels[props.type] || props.type
 })
@@ -194,6 +195,10 @@ async function handleDelete() {
 
   &--office {
     border-left: 4px solid #00c3f5;
+  }
+
+  &--subcontractor {
+    border-left: 4px solid #9b7bff;
   }
 }
 

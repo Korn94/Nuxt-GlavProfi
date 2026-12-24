@@ -1,9 +1,9 @@
 // server/api/contractors/[type]/[id]/index.put.ts
 /**
- * Назначение: Обновление данных контрагента (мастер/рабочий/прораб/офис)
+ * Назначение: Обновление данных контрагента (мастер/рабочий/прораб/офис/подрядчик)
  * ⚠️ Требует право `canEditContractors` (проверяется в мидлваре)
  * 
- * @param {string} type — тип контрагента: 'master'|'worker'|'foreman'|'office' (из пути)
+ * @param {string} type — тип контрагента: 'master'|'worker'|'foreman'|'office'|'subcontractor' (из пути)
  * @param {string} id — ID контрагента (из пути)
  * @body { name?, phone?, comment?, balance?, dailyRate?, userId?, isActive? } — все поля опциональны
  * @returns { Contractor } — обновлённая запись контрагента

@@ -15,9 +15,10 @@
 
 import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
-import { works, masters, workers, objects } from '../../../db/schema'
+import { works, objects } from '../../../db/schema'
 import { eq, sql } from 'drizzle-orm'
 import { notifyObjectChanged } from '../../../socket/handlers/objects'
+import { getWorkContractorTable } from '../../../utils/contractorTables'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -38,13 +39,16 @@ export default defineEventHandler(async (event) => {
   // ✅ Всё в одной транзакции
   const updatedWork = await db.transaction(async (tx) => {
     // 1. Обновляем баланс контрагента (если применимо)
-    if (work.contractorId && (work.contractorType === 'master' || work.contractorType === 'worker')) {
-      const ContractorModel = work.contractorType === 'master' ? masters : workers
-      
-      // ✅ Атомарное обновление: SQL сам вычтет из текущего баланса
-      await tx.update(ContractorModel)
-        .set({ balance: sql`balance - ${work.workerAmount}` })
-        .where(eq(ContractorModel.id, work.contractorId))
+    if (work.contractorId) {
+      // Исполнители: мастер / рабочий / подрядчик
+      const ContractorModel = getWorkContractorTable(work.contractorType)
+
+      if (ContractorModel) {
+        // ✅ Атомарное обновление: SQL сам вычтет из текущего баланса
+        await tx.update(ContractorModel)
+          .set({ balance: sql`balance - ${work.workerAmount}` })
+          .where(eq(ContractorModel.id, work.contractorId))
+      }
     }
 
     // 2. Обновляем статус оплаты работы

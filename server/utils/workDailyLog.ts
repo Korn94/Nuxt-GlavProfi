@@ -106,7 +106,7 @@ export async function logDailyWork(
     workId: w.id != null ? Number(w.id) : null,
     userId,
     action,
-    contractorType: (w.contractorType ?? null) as 'master' | 'worker' | null,
+    contractorType: (w.contractorType ?? null) as 'master' | 'worker' | 'subcontractor' | null,
     contractorId: w.contractorId != null ? Number(w.contractorId) : null,
     objectId: w.objectId != null ? Number(w.objectId) : null,
     workDate: w.operationDate ? new Date(w.operationDate) : null,

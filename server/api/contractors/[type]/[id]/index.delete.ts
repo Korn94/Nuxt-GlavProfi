@@ -1,9 +1,9 @@
 // server/api/contractors/[type]/[id]/index.delete.ts
 /**
- * Назначение: Удаление контрагента (мастер/рабочий/прораб/офис)
+ * Назначение: Удаление контрагента (мастер/рабочий/прораб/офис/подрядчик)
  * ⚠️ Требует право `canDeleteRecords` (проверяется в мидлваре)
  * 
- * @param {string} type — тип контрагента: 'master'|'worker'|'foreman'|'office' (из пути)
+ * @param {string} type — тип контрагента: 'master'|'worker'|'foreman'|'office'|'subcontractor' (из пути)
  * @param {string} id — ID контрагента (из пути)
  * @returns { success: boolean, message: string }
  */

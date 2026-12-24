@@ -83,11 +83,11 @@ export interface DashExpectedPaymentRow {
 export interface DashContractorRow {
   id: number
   name: string
-  type: 'master' | 'worker' | 'foreman' | 'office'
+  type: 'master' | 'worker' | 'foreman' | 'office' | 'subcontractor'
   balance: number
 }
 
-export type DashContractorType = 'master' | 'worker' | 'foreman' | 'office'
+export type DashContractorType = 'master' | 'worker' | 'foreman' | 'office' | 'subcontractor'
 
 export interface DashOperation {
   key: string

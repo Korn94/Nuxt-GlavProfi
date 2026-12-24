@@ -4,7 +4,8 @@ import { users } from '../../db/schema'
 import { eq, and, inArray } from 'drizzle-orm'
 import { ContractorRepository } from './repository'
 import type { ContractorType, ContractorDTO, ContractorCreateInput, ContractorUpdateInput } from '~/types/contractors'
-import { ContractorNotFoundError } from '~/types/contractors'
+import { ContractorNotFoundError, SUBCONTRACTOR_REQUISITE_FIELDS } from '~/types/contractors'
+import { validateSubcontractorRequisites } from '../../utils/contractorRequisites'
 
 export class ContractorService {
   // ── GET BY TYPE (с поддержкой фильтрации по isActive) ─────────────────
@@ -63,7 +64,7 @@ export class ContractorService {
 
   // ── GET BY USER ID ────────────────────────────────────────────────────
   static async getByUserIdDTO(userId: number): Promise<{ type: ContractorType; contractor: ContractorDTO } | null> {
-    const types: ContractorType[] = ['master', 'worker', 'foreman', 'office']
+    const types: ContractorType[] = ['master', 'worker', 'foreman', 'office', 'subcontractor']
     
     for (const type of types) {
       const contractor = await ContractorRepository.findByUserId(type, userId)
@@ -78,6 +79,11 @@ export class ContractorService {
 
   // ── CREATE (isActive по умолчанию true) ───────────────────────────────
   static async create(type: ContractorType, input: ContractorCreateInput): Promise<ContractorDTO> {
+    if (type === 'subcontractor') {
+      const requisitesError = validateSubcontractorRequisites(input as Record<string, any>)
+      if (requisitesError) throw new Error(requisitesError)
+    }
+
     const contractor = await ContractorRepository.create(type, {
       ...input,
       isActive: input.isActive ?? true // ✅ По умолчанию активен
@@ -96,6 +102,11 @@ export class ContractorService {
     id: number,
     input: ContractorUpdateInput
   ): Promise<ContractorDTO> {
+    if (type === 'subcontractor') {
+      const requisitesError = validateSubcontractorRequisites(input as Record<string, any>)
+      if (requisitesError) throw new Error(requisitesError)
+    }
+
     const contractor = await ContractorRepository.update(type, id, input)
     
     if (!contractor) {
@@ -200,7 +211,7 @@ export class ContractorService {
     contractor: any,
     user: any = null
   ): ContractorDTO {
-        return {
+        const dto: ContractorDTO = {
       id: contractor.id,
       type: contractor.type,
       name: contractor.name,
@@ -214,5 +225,16 @@ export class ContractorService {
       updatedAt: contractor.updatedAt?.toISOString() || new Date().toISOString(),
       user: user || undefined
     }
+
+    // 🧾 Подрядчик: реквизиты юрлица/ИП + e-mail (только для типа subcontractor)
+    if (contractor.type === 'subcontractor') {
+      dto.email = contractor.email ?? null
+      const requisites = dto as Record<string, any>
+      for (const field of SUBCONTRACTOR_REQUISITE_FIELDS) {
+        requisites[field] = contractor[field] ?? null
+      }
+    }
+
+    return dto
   }
 }

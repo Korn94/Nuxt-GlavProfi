@@ -307,6 +307,7 @@
               <option value="">— Выберите —</option>
               <option value="master">Мастера</option>
               <option value="worker">Рабочие</option>
+              <option value="subcontractor">Подрядчики</option>
             </select>
           </div>
 
@@ -383,6 +384,7 @@
               <option value="">— Выберите —</option>
               <option value="master">Мастера</option>
               <option value="worker">Рабочие</option>
+              <option value="subcontractor">Подрядчики</option>
             </select>
           </div>
 
@@ -716,29 +718,32 @@ watch(() => props.refreshKey, () => {
 })
 
 // ── Загрузка контрагентов ────────────────────────────────────────────
-// Категории работ — мастера/рабочие; прорабы — только для поля «Прораб».
+// Категории работ — мастера/рабочие/подрядчики; прорабы — только для поля «Прораб».
 async function fetchContractors() {
   // Справочники контрагентов нужны только для выбора в формах:
   // без права contractors.view их не запрашиваем (иначе 403 и тост).
   if (!can('contractors', 'view')) return
   try {
     // ✅ Исправлено: singular ключи для API
-    const [mastersResponse, workersResponse, foremansResponse] = await Promise.all([
+    const [mastersResponse, workersResponse, foremansResponse, subcontractorsResponse] = await Promise.all([
       api.get<any>('/api/contractors/master'),
       api.get<any>('/api/contractors/worker'),
       api.get<any>('/api/contractors/foreman'),
+      api.get<any>('/api/contractors/subcontractor'),
     ])
 
     // ✅ API возвращает { contractors: [], count: N }, обрабатываем это
     const masters = mastersResponse?.contractors || mastersResponse || []
     const workers = workersResponse?.contractors || workersResponse || []
     const foremansList = foremansResponse?.contractors || foremansResponse || []
+    const subcontractorsList = subcontractorsResponse?.contractors || subcontractorsResponse || []
 
     foremans.value = foremansList
 
     contractors.value = [
       ...masters.map((m: any) => ({ ...m, type: 'master' })),
       ...workers.map((w: any) => ({ ...w, type: 'worker' })),
+      ...subcontractorsList.map((s: any) => ({ ...s, type: 'subcontractor' })),
     ]
   } catch (e) {
     console.error('[Операции] Ошибка загрузки контрагентов:', e)

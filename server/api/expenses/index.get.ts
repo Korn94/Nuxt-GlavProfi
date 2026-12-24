@@ -9,10 +9,10 @@
 
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { db } from '../../db'
-import { expenses, workers, masters, objects, foremans, offices } from '../../db/schema'
+import { expenses, workers, masters, objects, foremans, offices, subcontractors } from '../../db/schema'
 import { and, eq, gte, lte, desc } from 'drizzle-orm'
 
-const ALLOWED_TYPES = ['master', 'worker', 'foreman', 'office'] as const
+const ALLOWED_TYPES = ['master', 'worker', 'foreman', 'office', 'subcontractor'] as const
 type ContractorType = typeof ALLOWED_TYPES[number]
 
 export default defineEventHandler(async (event) => {
@@ -52,23 +52,26 @@ export default defineEventHandler(async (event) => {
       master: masters,
       object: objects,
       foreman: foremans,
-      office: offices
+      office: offices,
+      subcontractor: subcontractors
     })
     .from(expenses)
     .leftJoin(workers, eq(expenses.contractorId, workers.id))
     .leftJoin(masters, eq(expenses.contractorId, masters.id))
     .leftJoin(foremans, eq(expenses.contractorId, foremans.id))
     .leftJoin(offices, eq(expenses.contractorId, offices.id))
+    .leftJoin(subcontractors, eq(expenses.contractorId, subcontractors.id))
     .leftJoin(objects, eq(expenses.objectId, objects.id))
     .where(filters.length > 0 ? and(...filters) : undefined)
     .orderBy(desc(expenses.operationDate))
 
-  return result.map(({ expense, worker, master, foreman, office, object }) => ({
+  return result.map(({ expense, worker, master, foreman, office, subcontractor, object }) => ({
     ...expense,
     contractorName:
       expense.contractorType === 'worker' ? worker?.name || 'Неизвестный рабочий' :
       expense.contractorType === 'master' ? master?.name || 'Неизвестный мастер' :
       expense.contractorType === 'foreman' ? foreman?.name || 'Неизвестный прораб' :
+      expense.contractorType === 'subcontractor' ? subcontractor?.name || 'Неизвестный подрядчик' :
       office?.name || 'Неизвестный офис',
     objectName: object?.name
   }))

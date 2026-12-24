@@ -59,7 +59,8 @@ const defs = [
   { key: 'master', label: 'Мастера', icon: 'mdi:hammer', color: '#5b8def', bg: 'rgba(91,141,239,.15)' },
   { key: 'worker', label: 'Рабочие', icon: 'mdi:account-hard-hat', color: '#f5a623', bg: 'rgba(245,166,35,.15)' },
   { key: 'foreman', label: 'Прорабы', icon: 'mdi:briefcase', color: '#00c3f5', bg: 'rgba(0,195,245,.15)' },
-  { key: 'office', label: 'Офис', icon: 'mdi:office-building', color: '#9aa0b8', bg: 'rgba(154,160,184,.15)' }
+  { key: 'office', label: 'Офис', icon: 'mdi:office-building', color: '#9aa0b8', bg: 'rgba(154,160,184,.15)' },
+  { key: 'subcontractor', label: 'Подрядчики', icon: 'mdi:handshake-outline', color: '#9b7bff', bg: 'rgba(155,123,255,.15)' }
 ]
 
 const types = computed(() => defs.map(d => ({

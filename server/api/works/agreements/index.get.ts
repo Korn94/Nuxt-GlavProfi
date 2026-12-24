@@ -3,7 +3,7 @@ import { defineEventHandler, getQuery, createError } from 'h3'
 import { eq, inArray } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/mysql-core'
 import { db } from '../../../db'
-import { workAgreements, masters, workers } from '../../../db/schema'
+import { workAgreements, masters, workers, subcontractors } from '../../../db/schema'
 import {
   canViewWorkAgreements,
   canSeeAdminComment,
@@ -55,8 +55,12 @@ export default defineEventHandler(async (event) => {
     .filter(r => r.agreement.contractorType === 'worker' && r.agreement.contractorId)
     .map(r => r.agreement.contractorId as number)
 
+  const subcontractorIds = rows
+    .filter(r => r.agreement.contractorType === 'subcontractor' && r.agreement.contractorId)
+    .map(r => r.agreement.contractorId as number)
+
   // Подгружаем имена контрагентов
-  const [mastersList, workersList] = await Promise.all([
+  const [mastersList, workersList, subcontractorsList] = await Promise.all([
     masterIds.length > 0
       ? db
           .select({ id: masters.id, name: masters.name })
@@ -68,12 +72,19 @@ export default defineEventHandler(async (event) => {
           .select({ id: workers.id, name: workers.name })
           .from(workers)
           .where(inArray(workers.id, workerIds))
+      : [],
+    subcontractorIds.length > 0
+      ? db
+          .select({ id: subcontractors.id, name: subcontractors.name })
+          .from(subcontractors)
+          .where(inArray(subcontractors.id, subcontractorIds))
       : []
   ])
 
   // Создаём мапы для быстрого поиска имён
   const masterMap = new Map(mastersList.map(m => [m.id, m.name]))
   const workerMap = new Map(workersList.map(w => [w.id, w.name]))
+  const subcontractorMap = new Map(subcontractorsList.map(s => [s.id, s.name]))
 
   return rows.map(({ agreement, parentTitle }) => {
     const volume = agreement.unitPriceOnly ? null : Number(agreement.volume || 0)
@@ -88,6 +99,8 @@ export default defineEventHandler(async (event) => {
       contractorName = masterMap.get(agreement.contractorId) || null
     } else if (agreement.contractorType === 'worker' && agreement.contractorId) {
       contractorName = workerMap.get(agreement.contractorId) || null
+    } else if (agreement.contractorType === 'subcontractor' && agreement.contractorId) {
+      contractorName = subcontractorMap.get(agreement.contractorId) || null
     }
 
     return {

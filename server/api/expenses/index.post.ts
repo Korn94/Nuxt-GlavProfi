@@ -9,13 +9,13 @@
 
 import { defineEventHandler, readBody, createError } from 'h3'
 import { db } from '../../db'
-import { expenses, masters, workers, foremans, offices, objects } from '../../db/schema'
+import { expenses, masters, workers, foremans, offices, subcontractors, objects } from '../../db/schema'
 import { eq, sql } from 'drizzle-orm'
 
 type ExpenseType = 'Работа' | 'Налог' | 'Зарплата' | 'Реклама' | 'Кредит' | 'Топливо' | 'ГлавПрофи'
 
 const VALID_EXPENSE_TYPES = ['Работа', 'Налог', 'Зарплата', 'Реклама', 'Кредит', 'Топливо', 'ГлавПрофи'] as const
-const CONTRACTOR_MODELS = { worker: workers, master: masters, foreman: foremans, office: offices } as const
+const CONTRACTOR_MODELS = { worker: workers, master: masters, foreman: foremans, office: offices, subcontractor: subcontractors } as const
 
 const REQUIRED_FIELDS: Record<ExpenseType, (keyof any)[]> = {
   'Работа': ['amount', 'contractorId', 'contractorType'],

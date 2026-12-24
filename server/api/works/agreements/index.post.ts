@@ -28,7 +28,8 @@ const priceModeEnum = [
 
 const contractorTypeEnum = [
   'master',
-  'worker'
+  'worker',
+  'subcontractor'
 ] as const
 
 const workTypeEnum = [

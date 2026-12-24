@@ -39,13 +39,14 @@ export const INTERNAL_OBJECT_NAMES = ['главпрофи', 'рыба']
 export const isInternalObject = (name?: string | null): boolean =>
   !!name && INTERNAL_OBJECT_NAMES.includes(name.trim().toLowerCase())
 
-export type ContractorKind = 'master' | 'worker' | 'foreman' | 'office'
+export type ContractorKind = 'master' | 'worker' | 'foreman' | 'office' | 'subcontractor'
 
 const CONTRACTOR_FALLBACK: Record<ContractorKind, string> = {
   master: 'Неизвестный мастер',
   worker: 'Неизвестный рабочий',
   foreman: 'Неизвестный прораб',
-  office: 'Неизвестный офис'
+  office: 'Неизвестный офис',
+  subcontractor: 'Неизвестный подрядчик'
 }
 
 /** Имя контрагента расхода по его типу и результатам join-ов (fallback — если запись не найдена) */
@@ -55,6 +56,7 @@ export function resolveContractorName(input: {
   workerName?: string | null
   foremanName?: string | null
   officeName?: string | null
+  subcontractorName?: string | null
 }): string | null {
   const type = input.contractorType as ContractorKind | null | undefined
   if (!type || !(type in CONTRACTOR_FALLBACK)) return null
@@ -63,6 +65,7 @@ export function resolveContractorName(input: {
     type === 'master' ? input.masterName :
     type === 'worker' ? input.workerName :
     type === 'foreman' ? input.foremanName :
+    type === 'subcontractor' ? input.subcontractorName :
     input.officeName
 
   return name || CONTRACTOR_FALLBACK[type]

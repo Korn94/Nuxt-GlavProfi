@@ -127,7 +127,8 @@ const CONTRACTOR_LABELS: Record<string, string> = {
   master: 'Мастер',
   worker: 'Рабочий',
   foreman: 'Прораб',
-  office: 'Офис'
+  office: 'Офис',
+  subcontractor: 'Подрядчик'
 }
 
 /** Категории расходов, у которых контрагент обязателен */

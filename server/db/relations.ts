@@ -11,6 +11,8 @@ import {
   masters,
   workers,
   foremans,
+  subcontractors,
+  subcontractAgreements,
   partners,
   partnerLeads,
 } from './schema'
@@ -19,6 +21,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   masters: many(masters),
   workers: many(workers),
   foremans: many(foremans),
+  subcontractors: many(subcontractors),
 }))
 
 export const objectsRelations = relations(objects, ({ one, many }) => ({
@@ -68,6 +71,25 @@ export const foremansRelations = relations(foremans, ({ one }) => ({
   user: one(users, {
     fields: [foremans.userId],
     references: [users.id],
+  }),
+}))
+
+export const subcontractorsRelations = relations(subcontractors, ({ one, many }) => ({
+  user: one(users, {
+    fields: [subcontractors.userId],
+    references: [users.id],
+  }),
+  agreements: many(subcontractAgreements),
+}))
+
+export const subcontractAgreementsRelations = relations(subcontractAgreements, ({ one }) => ({
+  subcontractor: one(subcontractors, {
+    fields: [subcontractAgreements.subcontractorId],
+    references: [subcontractors.id],
+  }),
+  object: one(objects, {
+    fields: [subcontractAgreements.objectId],
+    references: [objects.id],
   }),
 }))
 

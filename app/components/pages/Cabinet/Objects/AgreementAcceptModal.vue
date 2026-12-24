@@ -142,6 +142,9 @@
                 <option value="worker">
                   Рабочий
                 </option>
+                <option value="subcontractor">
+                  Подрядчик
+                </option>
               </select>
             </label>
 
@@ -179,6 +182,25 @@
                   :value="worker.id"
                 >
                   {{ worker.name }}
+                </option>
+              </select>
+            </label>
+
+            <label
+              v-if="form.contractorType === 'subcontractor'"
+              class="form-field"
+            >
+              <span>Подрядчик</span>
+              <select v-model="form.contractorId">
+                <option :value="null">
+                  Выберите подрядчика
+                </option>
+                <option
+                  v-for="subcontractor in subcontractors"
+                  :key="subcontractor.id"
+                  :value="subcontractor.id"
+                >
+                  {{ subcontractor.name }}
                 </option>
               </select>
             </label>
@@ -226,7 +248,7 @@ const props = defineProps<{
   modelValue: boolean
   agreement?: any
   mode?: 'accept' | 'submit' | 'propose' | 'confirm-proposal' | 'reject-proposal'
-  fixedContractor?: { contractorType: 'master' | 'worker', contractorId: number }
+  fixedContractor?: { contractorType: 'master' | 'worker' | 'subcontractor', contractorId: number }
 }>()
 
 const emit = defineEmits<{
@@ -324,6 +346,7 @@ const submitButtonLabel = computed(() => {
 
 const masters = ref<any[]>([])
 const workers = ref<any[]>([])
+const subcontractors = ref<any[]>([])
 
 const saving = ref(false)
 const errorMessage = ref('')
@@ -332,7 +355,7 @@ const form = reactive({
   volume: 0,
   manualAmount: false,
   amount: null as number | null,
-  contractorType: null as 'master' | 'worker' | null,
+  contractorType: null as 'master' | 'worker' | 'subcontractor' | null,
   contractorId: null as number | null,
   comment: '',
   // Причина отклонения заявки (режим reject-proposal)
@@ -428,17 +451,20 @@ function resetForm() {
 
 async function loadContractors() {
   try {
-    const [mastersResponse, workersResponse] = await Promise.all([
+    const [mastersResponse, workersResponse, subcontractorsResponse] = await Promise.all([
       api.get<any>('/api/contractors/master'),
-      api.get<any>('/api/contractors/worker')
+      api.get<any>('/api/contractors/worker'),
+      api.get<any>('/api/contractors/subcontractor')
     ])
 
     // API возвращает { contractors: [] }, обрабатываем оба варианта
     const mastersList = mastersResponse?.contractors || mastersResponse || []
     const workersList = workersResponse?.contractors || workersResponse || []
+    const subcontractorsList = subcontractorsResponse?.contractors || subcontractorsResponse || []
 
     masters.value = Array.isArray(mastersList) ? mastersList : []
     workers.value = Array.isArray(workersList) ? workersList : []
+    subcontractors.value = Array.isArray(subcontractorsList) ? subcontractorsList : []
   } catch (error) {
     console.error('[Договорённости] Ошибка загрузки исполнителей:', error)
   }

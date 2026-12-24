@@ -3,7 +3,7 @@
  * Назначение: Получение списка контрагентов по типу с фильтрацией по статусу
  * ⚠️ Требует право `canViewContractors` (проверяется в мидлваре)
  * 
- * @param {string} type — тип контрагента: 'master'|'worker'|'foreman'|'office' (из пути)
+ * @param {string} type — тип контрагента: 'master'|'worker'|'foreman'|'office'|'subcontractor' (из пути)
  * @query { activeOnly?: 'true'|'false' } — по умолчанию `true` (только активные)
  * @returns { type: string, count: number, contractors: ContractorDTO[] }
  */

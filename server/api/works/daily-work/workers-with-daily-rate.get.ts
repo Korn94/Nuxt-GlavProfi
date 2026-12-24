@@ -1,14 +1,14 @@
 // server/api/works/daily-work/workers-with-daily-rate.get.ts
 /**
- * Назначение: Получение списка рабочих/мастеров с подневной оплатой (dailyRate > 0)
+ * Назначение: Получение списка рабочих/мастеров/подрядчиков с подневной оплатой (dailyRate > 0)
  * ⚠️ Требует право `canViewSalary` (проверяется в мидлваре)
  * 
- * @returns { Array<{ id: number, name: string, dailyRate: number, balance: number, contractorType: 'worker'|'master' }> }
+ * @returns { Array<{ id: number, name: string, dailyRate: number, balance: number, contractorType: 'worker'|'master'|'subcontractor' }> }
  */
 
 import { defineEventHandler, createError } from 'h3'
 import { db } from '../../../db'
-import { workers, masters } from '../../../db/schema'
+import { workers, masters, subcontractors } from '../../../db/schema'
 import { gt, sql } from 'drizzle-orm'
 
 export default defineEventHandler(async () => {
@@ -36,7 +36,18 @@ export default defineEventHandler(async () => {
     .from(masters)
     .where(gt(masters.dailyRate, '0'))
 
-  return [...workersList, ...mastersList].map(w => ({
+  const subcontractorsList = await db
+    .select({
+      id: subcontractors.id,
+      name: subcontractors.name,
+      dailyRate: subcontractors.dailyRate,
+      balance: subcontractors.balance,
+      contractorType: sql<'subcontractor'>`'subcontractor'`.as('contractorType')
+    })
+    .from(subcontractors)
+    .where(gt(subcontractors.dailyRate, '0'))
+
+  return [...workersList, ...mastersList, ...subcontractorsList].map(w => ({
     ...w,
     dailyRate: Number(w.dailyRate),
     balance: Number(w.balance)

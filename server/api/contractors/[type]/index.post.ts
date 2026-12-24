@@ -1,9 +1,9 @@
 // server/api/contractors/[type]/index.post.ts
 /**
- * Назначение: Создание нового контрагента (мастер/рабочий/прораб/офис)
+ * Назначение: Создание нового контрагента (мастер/рабочий/прораб/офис/подрядчик)
  * ⚠️ Требует право `canEditContractors` (проверяется в мидлваре)
  * 
- * @param {string} type — тип контрагента: 'master'|'worker'|'foreman'|'office' (из пути)
+ * @param {string} type — тип контрагента: 'master'|'worker'|'foreman'|'office'|'subcontractor' (из пути)
  * @body { name: string, phone?, comment?, balance?, dailyRate?, userId? }
  * @returns { statusCode: 201, contractor: Contractor }
  */

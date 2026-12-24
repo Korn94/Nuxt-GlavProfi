@@ -36,7 +36,7 @@
           <!-- Тип -->
           <div class="rate-table__cell">
             <span class="contractor-badge" :class="`contractor-badge--${c.type}`">
-              {{ c.type === 'master' ? 'Мастер' : 'Рабочий' }}
+              {{ typeLabel(c.type) }}
             </span>
           </div>
 
@@ -108,11 +108,21 @@ import { useDailyAssignment } from '~/composables/daily-work/useDailyAssignment'
 
 /** Строка списка ставок из /api/works/daily-work/rates */
 interface RateRow {
-  type: 'master' | 'worker'
+  type: 'master' | 'worker' | 'subcontractor'
   id: number
   name: string
   dailyRate: string | number
   balance: number | null
+}
+
+/** Подпись типа исполнителя */
+function typeLabel(type: string): string {
+  const labels: Record<string, string> = {
+    master: 'Мастер',
+    worker: 'Рабочий',
+    subcontractor: 'Подрядчик'
+  }
+  return labels[type] || type
 }
 
 const props = withDefaults(defineProps<{
@@ -215,8 +225,8 @@ const sortedContractors = computed(() => {
     const bHidden = Number(frozenRates.get(cKey(b)) ?? '0') === 0 ? 1 : 0
     if (aHidden !== bHidden) return aHidden - bHidden
 
-    // 2. Внутри группы: сначала мастера, потом рабочие
-    const typeOrder: Record<string, number> = { master: 0, worker: 1 }
+    // 2. Внутри группы: сначала мастера, потом рабочие, потом подрядчики
+    const typeOrder: Record<string, number> = { master: 0, worker: 1, subcontractor: 2 }
     const aType = typeOrder[a.type] ?? 2
     const bType = typeOrder[b.type] ?? 2
     if (aType !== bType) return aType - bType
@@ -443,6 +453,12 @@ function getBalanceClass(balance: string | number | null): string {
     background: rgba(245, 166, 35, 0.15);
     color: #f5a623;
     border: 1px solid rgba(245, 166, 35, 0.3);
+  }
+
+  &--subcontractor {
+    background: rgba(155, 123, 255, 0.15);
+    color: #9b7bff;
+    border: 1px solid rgba(155, 123, 255, 0.3);
   }
 }
 

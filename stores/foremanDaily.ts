@@ -152,7 +152,7 @@ export const useForemanDailyStore = defineStore('foremanDaily', () => {
     }
   }
 
-  async function fetchAssignments(workerId: number, contractorType: 'worker' | 'master', from: string, to: string) {
+  async function fetchAssignments(workerId: number, contractorType: DailyWorker['contractorType'], from: string, to: string) {
     const api = useApi() // 👈 Инициализация
     if (import.meta.dev) {
       console.log(`[Store:foremanDaily] Загрузка назначений для ${contractorType} #${workerId} с ${from} по ${to}`)

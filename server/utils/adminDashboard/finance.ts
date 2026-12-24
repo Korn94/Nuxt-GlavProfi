@@ -5,7 +5,7 @@
  */
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { db } from '../../db'
-import { comings, expenses, materials, works, objects, masters, workers, foremans, offices } from '../../db/schema'
+import { comings, expenses, materials, works, objects, masters, workers, foremans, offices, subcontractors } from '../../db/schema'
 import { inRange, num, pad, resolveContractorName, sortOperationsByDateDesc } from './shared'
 
 const TREND_MONTHS = 6
@@ -150,7 +150,8 @@ export async function getRecentOperations(perType = RECENT_PER_TYPE) {
       expenseType: expenses.expenseType, objectName: objects.name,
       contractorId: expenses.contractorId, contractorType: expenses.contractorType,
       masterName: masters.name, workerName: workers.name,
-      foremanName: foremans.name, officeName: offices.name
+      foremanName: foremans.name, officeName: offices.name,
+      subcontractorName: subcontractors.name
     })
       .from(expenses)
       .leftJoin(objects, eq(expenses.objectId, objects.id))
@@ -159,6 +160,7 @@ export async function getRecentOperations(perType = RECENT_PER_TYPE) {
       .leftJoin(workers, eq(expenses.contractorId, workers.id))
       .leftJoin(foremans, eq(expenses.contractorId, foremans.id))
       .leftJoin(offices, eq(expenses.contractorId, offices.id))
+      .leftJoin(subcontractors, eq(expenses.contractorId, subcontractors.id))
       .orderBy(desc(expenses.operationDate)).limit(perType)
   ])
 
@@ -180,7 +182,8 @@ export async function getRecentOperations(perType = RECENT_PER_TYPE) {
       contractorName: resolveContractorName({
         contractorType: r.contractorType,
         masterName: r.masterName, workerName: r.workerName,
-        foremanName: r.foremanName, officeName: r.officeName
+        foremanName: r.foremanName, officeName: r.officeName,
+        subcontractorName: r.subcontractorName
       })
     }))
   ])

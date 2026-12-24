@@ -46,6 +46,7 @@
             <option value="master">Мастер</option>
             <option value="foreman">Прораб</option>
             <option value="office">Офис</option>
+            <option value="subcontractor">Подрядчик</option>
           </select>
           <span v-if="errors.contractorType" class="field__error">{{ errors.contractorType }}</span>
         </div>
@@ -192,11 +193,12 @@ function selectType(type: string) {
 
 async function loadData() {
   try {
-    const [workerRes, masterRes, foremanRes, officeRes, objs] = await Promise.all([
+    const [workerRes, masterRes, foremanRes, officeRes, subcontractorRes, objs] = await Promise.all([
       api.get<any>('/api/contractors/worker'),
       api.get<any>('/api/contractors/master'),
       api.get<any>('/api/contractors/foreman'),
       api.get<any>('/api/contractors/office'),
+      api.get<any>('/api/contractors/subcontractor'),
       api.get<any[]>('/api/objects/active'),
     ])
 
@@ -204,12 +206,14 @@ async function loadData() {
     const masters = masterRes?.contractors || masterRes || []
     const foremans = foremanRes?.contractors || foremanRes || []
     const offices = officeRes?.contractors || officeRes || []
+    const subcontractorsList = subcontractorRes?.contractors || subcontractorRes || []
 
     contractors.value = [
       ...workers.map((w: any) => ({ ...w, type: 'worker' })),
       ...masters.map((m: any) => ({ ...m, type: 'master' })),
       ...foremans.map((f: any) => ({ ...f, type: 'foreman' })),
       ...offices.map((o: any) => ({ ...o, type: 'office' })),
+      ...subcontractorsList.map((s: any) => ({ ...s, type: 'subcontractor' })),
     ]
     objects.value = objs || []
   } catch (e) {

@@ -3,7 +3,7 @@
  * Назначение: Получение истории «приходов» (оплаченных работ) для контрагента
  * ⚠️ Требует право `canViewContractors` (проверяется в мидлваре)
  * 
- * @param {string} type — тип контрагента: 'master'|'worker' (из пути)
+ * @param {string} type — тип контрагента: 'master'|'worker'|'subcontractor' (из пути)
  * @param {string} id — ID контрагента (из пути)
  * @returns { Array<{ id, type: 'income', title, amount: number, date, object?, comment, paymentDate?, accepted, workType }> }
  */
@@ -27,12 +27,12 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Неверный ID' })
   }
 
-  // Поддерживаем только master/worker для таблицы works
-  if (!['master', 'worker'].includes(type)) {
+  // Поддерживаем исполнителей (master/worker/subcontractor) для таблицы works
+  if (!['master', 'worker', 'subcontractor'].includes(type)) {
     return []
   }
 
-  const contractorType = type as 'master' | 'worker'
+  const contractorType = type as 'master' | 'worker' | 'subcontractor'
 
   const list = await db
     .select()

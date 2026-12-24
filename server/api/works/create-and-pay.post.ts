@@ -17,9 +17,10 @@
 
 import { defineEventHandler, readBody, createError } from 'h3'
 import { db } from '../../db'
-import { works, expenses, objects, masters, workers } from '../../db/schema'
+import { works, expenses, objects } from '../../db/schema'
 import { eq, sql } from 'drizzle-orm'
 import { notifyObjectChanged } from '../../socket/handlers/objects'
+import { getWorkContractorTable, isWorkContractorType } from '../../utils/contractorTables'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -29,9 +30,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Недостаточно данных' })
   }
 
-  // Тип контрагента работы: мастер / рабочий.
-  const WORK_CONTRACTOR_TYPES = ['master', 'worker'] as const
-  if (!WORK_CONTRACTOR_TYPES.includes(body.contractorType)) {
+  // Тип контрагента работы: мастер / рабочий / подрядчик.
+  if (!isWorkContractorType(body.contractorType)) {
     throw createError({ statusCode: 400, message: `Неверный тип контрагента: ${body.contractorType}` })
   }
 
@@ -81,12 +81,9 @@ export default defineEventHandler(async (event) => {
     //   + Расход увеличивает баланс на amount
     //   − Оплаченная работа уменьшает баланс на workerAmount
     //   = Итог: 0 (баланс не меняется)
-    if (
-      body.contractorType === 'master' ||
-      body.contractorType === 'worker'
-    ) {
-      const ContractorModel = body.contractorType === 'master' ? masters : workers
+    const ContractorModel = getWorkContractorTable(body.contractorType)
 
+    if (ContractorModel) {
       // ✅ УВЕЛИЧИВАЕМ баланс (создание расхода типа "Работа")
       await tx.update(ContractorModel)
         .set({ balance: sql`balance + ${body.workerAmount}` })

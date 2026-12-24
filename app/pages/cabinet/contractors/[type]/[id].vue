@@ -145,6 +145,18 @@
             <span class="contractor-info-row__value">{{ contractor.comment }}</span>
           </div>
 
+          <!-- 🧾 Реквизиты подрядчика -->
+          <template v-if="type === 'subcontractor' && requisitesRows.length > 0">
+            <div class="contractor-requisites__title">
+              <Icon name="mdi:file-document-outline" size="14" />
+              Реквизиты для бухгалтерии
+            </div>
+            <div v-for="row in requisitesRows" :key="row.label" class="contractor-info-row">
+              <span class="contractor-info-row__label">{{ row.label }}</span>
+              <span class="contractor-info-row__value">{{ row.value }}</span>
+            </div>
+          </template>
+
           <!-- Даты -->
           <div class="contractor-info-row contractor-info-row--meta">
             <span class="contractor-info-row__label">
@@ -166,8 +178,8 @@
 
     </div>
 
-    <!-- Статистика подневки (только для мастера и рабочего) -->
-    <div v-if="['master', 'worker'].includes(type)" class="contractor-detail__stats">
+    <!-- Статистика подневки (мастер / рабочий / подрядчик) -->
+    <div v-if="['master', 'worker', 'subcontractor'].includes(type)" class="contractor-detail__stats">
       <PagesCabinetDashboardsMasterStatsCard
         :contractor-id="id"
         :contractor-type="type"
@@ -188,7 +200,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useContractors } from '~/composables/useContractors'
 import { useApi } from '~/composables/useApi'
 import type { ContractorType, ContractorDTO } from '~/types/contractors'
-import { CONTRACTOR_TYPES } from '~/types/contractors'
+import { CONTRACTOR_TYPES, SUBCONTRACTOR_LEGAL_FORM_LABELS } from '~/types/contractors'
 
 // ── Meta ───────────────────────────────────────────────────────────
 definePageMeta({
@@ -240,9 +252,33 @@ const typeLabel = computed(() => {
     master: 'Мастер',
     worker: 'Рабочий',
     foreman: 'Прораб',
-    office: 'Офис'
+    office: 'Офис',
+    subcontractor: 'Подрядчик'
   }
   return labels[type.value] || type.value
+})
+
+// 🧾 Реквизиты подрядчика для просмотра (только заполненные поля)
+const requisitesRows = computed<Array<{ label: string; value: string }>>(() => {
+  const c = contractor.value
+  if (!c || c.type !== 'subcontractor') return []
+
+  const rows: Array<{ label: string; value: string }> = []
+  if (c.email) rows.push({ label: 'E-mail', value: c.email })
+  if (c.legalForm) rows.push({ label: 'Форма', value: SUBCONTRACTOR_LEGAL_FORM_LABELS[c.legalForm] || c.legalForm })
+  if (c.fullName) rows.push({ label: 'Полное наименование', value: c.fullName })
+  if (c.inn) rows.push({ label: 'ИНН', value: c.inn })
+  if (c.kpp) rows.push({ label: 'КПП', value: c.kpp })
+  if (c.ogrn) rows.push({ label: 'ОГРН / ОГРНИП', value: c.ogrn })
+  if (c.legalAddress) rows.push({ label: 'Юридический адрес', value: c.legalAddress })
+  if (c.signatoryPost || c.signatoryName) {
+    rows.push({ label: 'Подписант', value: [c.signatoryPost, c.signatoryName].filter(Boolean).join(' ') })
+  }
+  if (c.bankName) rows.push({ label: 'Банк', value: c.bankName })
+  if (c.bankBik) rows.push({ label: 'БИК', value: c.bankBik })
+  if (c.bankAccount) rows.push({ label: 'Расчётный счёт', value: c.bankAccount })
+  if (c.bankCorrAccount) rows.push({ label: 'Корр. счёт', value: c.bankCorrAccount })
+  return rows
 })
 
 function getBalanceClass(balance: string | number): string {
@@ -493,6 +529,25 @@ onMounted(() => {
     background: var(--crm-accent-dim);
     color: var(--crm-accent);
   }
+
+  &--subcontractor {
+    background: rgba(155, 123, 255, .15);
+    color: #9b7bff;
+  }
+}
+
+.contractor-requisites__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--crm-border);
+  font-size: var(--crm-text-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--crm-text-muted);
 }
 
 .contractor-status {

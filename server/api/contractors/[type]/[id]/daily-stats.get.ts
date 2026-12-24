@@ -18,12 +18,19 @@
 
 import { defineEventHandler, getRouterParam, getQuery, createError } from 'h3'
 import { db } from '../../../../db'
-import { works, masters, workers } from '../../../../db/schema'
+import { works, masters, workers, subcontractors } from '../../../../db/schema'
 import { and, eq, gte, lte, isNotNull } from 'drizzle-orm'
 import { CONTRACTOR_TYPES } from '~/types/contractors'
 import type { ContractorType } from '~/types/contractors'
 
 type Preset = 'week' | 'month' | 'quarter' | 'year'
+
+/** Типы-исполнители, у которых есть подневка и ставка */
+const RATE_MODELS = {
+  master: masters,
+  worker: workers,
+  subcontractor: subcontractors
+} as const
 
 export default defineEventHandler(async (event) => {
   const type = getRouterParam(event, 'type') as ContractorType
@@ -36,11 +43,11 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Неверный ID' })
   }
 
-  if (!['master', 'worker'].includes(type)) {
+  if (!['master', 'worker', 'subcontractor'].includes(type)) {
     return []
   }
 
-  const contractorType = type as 'master' | 'worker'
+  const contractorType = type as 'master' | 'worker' | 'subcontractor'
 
   // ── 0. Определяем диапазон дат ─────────────────────────────────────
   const query = getQuery(event)
@@ -94,20 +101,12 @@ export default defineEventHandler(async (event) => {
   }
 
   // ── 1. Получаем дневную ставку контрагента ─────────────────────────
-  let dailyRate = 0
-  if (contractorType === 'master') {
-    const [master] = await db
-      .select({ dailyRate: masters.dailyRate })
-      .from(masters)
-      .where(eq(masters.id, id))
-    dailyRate = Number(master?.dailyRate ?? 0)
-  } else {
-    const [worker] = await db
-      .select({ dailyRate: workers.dailyRate })
-      .from(workers)
-      .where(eq(workers.id, id))
-    dailyRate = Number(worker?.dailyRate ?? 0)
-  }
+  const RateModel = RATE_MODELS[contractorType]
+  const [rateRow] = await db
+    .select({ dailyRate: RateModel.dailyRate })
+    .from(RateModel)
+    .where(eq(RateModel.id, id))
+  const dailyRate = Number(rateRow?.dailyRate ?? 0)
 
   if (dailyRate === 0) {
     // Контрагент не на подневке — возвращаем нули за период

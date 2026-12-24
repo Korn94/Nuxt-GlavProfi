@@ -15,7 +15,8 @@ export const useContractors = () => {
     master: [],
     worker: [],
     foreman: [],
-    office: []
+    office: [],
+    subcontractor: []
   })
   const loading = ref(false)
   const error = ref<string | null>(null)
@@ -192,7 +193,8 @@ export const useContractors = () => {
         master: [],
         worker: [],
         foreman: [],
-        office: []
+        office: [],
+        subcontractor: []
       }
     }
   }

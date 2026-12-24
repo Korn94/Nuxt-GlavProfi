@@ -7,13 +7,13 @@
  * @returns { Array<{
  *   id, workId, action, contractorType, contractorId, objectId, objectName,
  *   workDate, amount, changes, createdAt,
- *   userId, userName, workerName, masterName
+ *   userId, userName, workerName, masterName, subcontractorName
  * }> } — записи журнала, отсортированные по времени (новые сверху)
  */
 
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { db } from '../../../db'
-import { workDailyLog, users, workers, masters, objects } from '../../../db/schema'
+import { workDailyLog, users, workers, masters, subcontractors, objects } from '../../../db/schema'
 import { eq, and, desc } from 'drizzle-orm'
 import { hasUserPermission } from '../../../utils/permissions'
 
@@ -44,7 +44,8 @@ export default defineEventHandler(async (event) => {
       userId: workDailyLog.userId,
       userName: users.name,
       workerName: workers.name,
-      masterName: masters.name
+      masterName: masters.name,
+      subcontractorName: subcontractors.name
     })
     .from(workDailyLog)
     .leftJoin(users, eq(workDailyLog.userId, users.id))
@@ -61,6 +62,13 @@ export default defineEventHandler(async (event) => {
       and(
         eq(workDailyLog.contractorId, masters.id),
         eq(workDailyLog.contractorType, 'master')
+      )
+    )
+    .leftJoin(
+      subcontractors,
+      and(
+        eq(workDailyLog.contractorId, subcontractors.id),
+        eq(workDailyLog.contractorType, 'subcontractor')
       )
     )
     .orderBy(desc(workDailyLog.createdAt))

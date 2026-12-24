@@ -18,7 +18,7 @@ export type AgreementUnit =
 
 export type AgreementPriceMode = 'unit' | 'fixed'
 
-export type AgreementContractorType = 'master' | 'worker'
+export type AgreementContractorType = 'master' | 'worker' | 'subcontractor'
 
 export function round2(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100
@@ -178,7 +178,7 @@ export async function createWorkAgreementAcceptance(input: {
   agreement: any
   volume: number
   amount?: number
-  contractorType: 'master' | 'worker'
+  contractorType: AgreementContractorType
   contractorId: number
   comment?: string
   accepted: boolean

@@ -3,8 +3,8 @@
 import type { ContractorType } from './contractors'
 
 export type WorkSource = 'daily' | 'volume'
-/** В подневке участвуют только мастера и рабочие (см. ContractorType) */
-export type DailyContractorType = Extract<ContractorType, 'worker' | 'master'>
+/** В подневке участвуют исполнители: мастера, рабочие и подрядчики (см. ContractorType) */
+export type DailyContractorType = Extract<ContractorType, 'worker' | 'master' | 'subcontractor'>
 export type SplitMode = 'percent' | 'amount'
 
 /** Базовая структура записи подневки */

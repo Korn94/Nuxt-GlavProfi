@@ -18,8 +18,9 @@
 
 import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
-import { works, masters, workers, objects } from '../../../db/schema'
+import { works, objects } from '../../../db/schema'
 import { eq, sql } from 'drizzle-orm'
+import { getWorkContractorTable } from '../../../utils/contractorTables'
 import { logDailyWork, buildDeletionSnapshot } from '../../../utils/workDailyLog'
 import { hasUserPermission, type DbUser } from '../../../utils/permissions'
 import { guardWorkRow } from '../../../utils/financeGuard'
@@ -62,9 +63,7 @@ export default defineEventHandler(async (event) => {
       deletedWork.contractorType &&
       deletedWork.contractorId
     ) {
-      const ContractorModel =
-        deletedWork.contractorType === 'master' ? masters :
-        deletedWork.contractorType === 'worker' ? workers : null
+      const ContractorModel = getWorkContractorTable(deletedWork.contractorType)
 
       if (ContractorModel) {
         // ✅ Атомарное обновление: SQL сам прибавит к текущему балансу

@@ -3,7 +3,7 @@
  * Назначение: Получение списка работ с фильтрацией по контрагенту
  * ⚠️ Требует право `canViewObjects` (проверяется в мидлваре)
  * 
- * @query { contractorType?: 'master'|'worker', contractorId?: number }
+ * @query { contractorType?: 'master'|'worker'|'subcontractor', contractorId?: number }
  * @returns { WorkWithObject[] } — массив работ с названием объекта (`objectName`)
  */
 
@@ -12,6 +12,7 @@ import { db } from '../../db'
 import { works, objects } from '../../db/schema'
 import { and, eq } from 'drizzle-orm'
 import { guardWorkList } from '../../utils/financeGuard'
+import { WORK_CONTRACTOR_TYPES, isWorkContractorType } from '../../utils/contractorTables'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -19,8 +20,7 @@ export default defineEventHandler(async (event) => {
   const contractorTypeParam = query?.searchParams.get('contractorType')
   const contractorIdParam = query?.searchParams.get('contractorId')
 
-  const allowedTypes = ['master', 'worker'] as const
-  if (contractorTypeParam && !allowedTypes.includes(contractorTypeParam as typeof allowedTypes[number])) {
+  if (contractorTypeParam && !isWorkContractorType(contractorTypeParam)) {
     return []
   }
 
@@ -45,7 +45,7 @@ export default defineEventHandler(async (event) => {
   }
 
   if (contractorTypeParam && contractorIdParam) {
-    const contractorType = contractorTypeParam as typeof allowedTypes[number]
+    const contractorType = contractorTypeParam as typeof WORK_CONTRACTOR_TYPES[number]
     const contractorId = parseInt(contractorIdParam)
     
     const filtered = await db

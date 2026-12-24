@@ -3,10 +3,10 @@
  * Назначение: Изменение подневной ставки сотрудника (master/worker).
  * ⚠️ Доступ: право `daily-work.special` (проверяется в мидлваре).
  *
- * @param {string} type — тип сотрудника: 'master' | 'worker'
+ * @param {string} type — тип сотрудника: 'master' | 'worker' | 'subcontractor'
  * @param {string} id — ID сотрудника
  * @body { dailyRate: number } — ставка ₽/день (>= 0); 0 скрывает сотрудника из подневки
- * @returns {{ type: 'master'|'worker', id: number, name: string, dailyRate: number }}
+ * @returns {{ type: 'master'|'worker'|'subcontractor', id: number, name: string, dailyRate: number }}
  */
 
 import { defineEventHandler, getRouterParam, readBody, createError } from 'h3'
@@ -14,8 +14,8 @@ import { ContractorService } from '../../../../../services/contractors'
 import { ContractorNotFoundError } from '~/types/contractors'
 import type { ContractorType } from '~/types/contractors'
 
-/** Ставки есть только у мастеров и рабочих */
-const RATE_TYPES: ContractorType[] = ['master', 'worker']
+/** Ставки есть только у исполнителей: мастеров, рабочих и подрядчиков */
+const RATE_TYPES: ContractorType[] = ['master', 'worker', 'subcontractor']
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -24,7 +24,7 @@ export default defineEventHandler(async (event) => {
   const body = await readBody<{ dailyRate?: unknown }>(event)
 
   if (!RATE_TYPES.includes(type)) {
-    throw createError({ statusCode: 400, message: 'Ставки доступны только для master и worker' })
+    throw createError({ statusCode: 400, message: 'Ставки доступны только для master, worker и subcontractor' })
   }
 
   if (!id || id <= 0) {

@@ -183,7 +183,7 @@ function getTypeIcon(type: string) {
 
 function getContractorLabel(type: string) {
   const map: Record<string, string> = {
-    master: 'Мастер', worker: 'Рабочий', foreman: 'Прораб', office: 'Офис'
+    master: 'Мастер', worker: 'Рабочий', foreman: 'Прораб', office: 'Офис', subcontractor: 'Подрядчик'
   }
   return map[type] ?? 'Неизвестно'
 }

@@ -81,7 +81,8 @@ const typeLabel = computed(() => {
     master: 'Мастера',
     worker: 'Рабочие',
     foreman: 'Прорабы',
-    office: 'Офисы'
+    office: 'Офисы',
+    subcontractor: 'Подрядчики'
   }
   return labels[type.value] || type.value
 })
@@ -91,7 +92,8 @@ const typeIcon = computed(() => {
     master: 'mdi:hammer',
     worker: 'mdi:wrench',
     foreman: 'mdi:clipboard-check',
-    office: 'mdi:office-building'
+    office: 'mdi:office-building',
+    subcontractor: 'mdi:handshake-outline'
   }
   return icons[type.value] || 'mdi:account'
 })

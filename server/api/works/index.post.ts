@@ -13,6 +13,7 @@ import { works } from '../../db/schema'
 import { logDailyWork } from '../../utils/workDailyLog'
 import { hasUserPermission, type DbUser } from '../../utils/permissions'
 import { notifyObjectChanged } from '../../socket/handlers/objects'
+import { isWorkContractorType } from '../../utils/contractorTables'
 
 export default defineEventHandler(async (event) => {
   // ✅ Авторизация и права уже проверены мидлваром
@@ -22,9 +23,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Недостаточно данных для создания работы' })
   }
 
-  // Тип контрагента работы: мастер / рабочий.
-  const WORK_CONTRACTOR_TYPES = ['master', 'worker'] as const
-  if (!WORK_CONTRACTOR_TYPES.includes(body.contractorType)) {
+  // Тип контрагента работы: мастер / рабочий / подрядчик.
+  if (!isWorkContractorType(body.contractorType)) {
     throw createError({ statusCode: 400, message: `Неверный тип контрагента: ${body.contractorType}` })
   }
 

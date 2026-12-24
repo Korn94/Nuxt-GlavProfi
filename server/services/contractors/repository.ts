@@ -1,13 +1,14 @@
 // server/services/contractors/repository.ts
 import { db } from '../../db'
-import { masters, workers, foremans, offices } from '../../db/schema'
+import { masters, workers, foremans, offices, subcontractors } from '../../db/schema'
 import { eq, and, desc } from 'drizzle-orm'
 import type { ContractorType, Contractor, ContractorCreateInput, ContractorUpdateInput } from '~/types/contractors'
 import { ContractorNotFoundError, InvalidContractorTypeError } from '~/types/contractors'
+import { pickSubcontractorRequisites, normalizeOptionalString } from '../../utils/contractorRequisites'
 
 /**
  * Репозиторий контрагентов
- * Абстракция над 4 таблицами (masters, workers, foremans, offices)
+ * Абстракция над 5 таблицами (masters, workers, foremans, offices, subcontractors)
  */
 export class ContractorRepository {
   /**
@@ -18,7 +19,8 @@ export class ContractorRepository {
       master: masters,
       worker: workers,
       foreman: foremans,
-      office: offices
+      office: offices,
+      subcontractor: subcontractors
     }
     
     if (!tables[type]) {
@@ -117,6 +119,14 @@ export class ContractorRepository {
       isActive: input.isActive ?? true // ✅ По умолчанию активен
     }
 
+    // 🧾 Подрядчик: реквизиты юрлица/ИП + e-mail (у остальных типов таких колонок нет)
+    if (type === 'subcontractor') {
+      Object.assign(data, pickSubcontractorRequisites(input as Record<string, any>))
+      if (input.email !== undefined) {
+        ;(data as Record<string, any>).email = normalizeOptionalString(input.email)
+      }
+    }
+
     // @ts-ignore
     await db.insert(table).values(data)
 
@@ -172,6 +182,14 @@ export class ContractorRepository {
     if (input.userId !== undefined) updates.userId = input.userId
     if (input.dailyRate !== undefined) updates.dailyRate = this.normalizeBalance(input.dailyRate) // ✅ Ставка контрагента (₽/день)
     if (input.isActive !== undefined) updates.isActive = input.isActive // ✅ Можно менять отдельно
+
+    // 🧾 Подрядчик: реквизиты юрлица/ИП + e-mail (у остальных типов таких колонок нет)
+    if (type === 'subcontractor') {
+      Object.assign(updates, pickSubcontractorRequisites(input as Record<string, any>))
+      if (input.email !== undefined) {
+        updates.email = normalizeOptionalString(input.email)
+      }
+    }
 
     updates.updatedAt = new Date()
 

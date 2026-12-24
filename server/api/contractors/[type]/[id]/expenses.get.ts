@@ -3,7 +3,7 @@
  * Назначение: Получение истории расходов, связанных с контрагентом
  * ⚠️ Требует право `canViewContractors` (проверяется в мидлваре)
  * 
- * @param {string} type — тип контрагента: 'master'|'worker'|'foreman'|'office' (из пути)
+ * @param {string} type — тип контрагента: 'master'|'worker'|'foreman'|'office'|'subcontractor' (из пути)
  * @param {string} id — ID контрагента (из пути)
  * @returns { Array<{ id, type: 'expense', title, amount: number, date, object?, objectName?, comment, paymentDate? }> }
  */
