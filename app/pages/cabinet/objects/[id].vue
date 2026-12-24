@@ -366,6 +366,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '~/composables/useApi'
 import { usePermissions } from '~/composables/usePermissions'
 import { useObjectRealtime } from '~/composables/objects/useObjectRealtime'
+import { formatMskDate } from 'shared/utils/objectDates'
 
 // ── Мета ─────────────────────────────────────────────────────────────
 definePageMeta({
@@ -537,10 +538,10 @@ const remainingPayment = computed(() =>
 )
 
 // ── Форматирование ────────────────────────────────────────────────────
-const formatDate = (d: string) => {
-  if (!d) return '—'
-  return new Date(d).toLocaleDateString('ru-RU')
-}
+// Календарный день по МСК: сервер отдаёт ISO ('2026-12-22T21:00:00.000Z' —
+// это 23.12 00:00 МСК), поэтому без явной зоны у клиента не в МСК дата
+// съезжала бы на день назад (см. shared/utils/objectDates).
+const formatDate = (d: string) => formatMskDate(d)
 
 const formatCurrency = (v: any) =>
   new Intl.NumberFormat('ru-RU').format(v || 0) + ' ₽'

@@ -324,6 +324,7 @@ import { useApi } from '~/composables/useApi'
 import { usePermissions } from '~/composables/usePermissions'
 import { useNotifications } from '~/composables/useNotifications'
 import { useObjectsListRealtime } from '~/composables/objects/useObjectRealtime'
+import { formatMskDate, mskDayStart } from 'shared/utils/objectDates'
 
 // ============================================
 // ИНИЦИАЛИЗАЦИЯ
@@ -451,18 +452,17 @@ function formatMoneyOrDash(v: any) {
 }
 
 /**
- * Парсит дату из БД ("YYYY-MM-DD" или "YYYY-MM-DD HH:mm:ss") в timestamp начала дня.
- * Ручной разбор — чтобы не зависеть от нестандартного формата MySQL в Safari.
+ * Парсит дату из БД/API в timestamp начала календарного дня по МСК.
+ * Сервер отдаёт ISO ('2026-12-22T21:00:00.000Z' = 23.12 00:00 МСК), поэтому
+ * режем не строку (slice давал UTC-день, на день раньше карточки объекта),
+ * а берём МСК-календарь — см. shared/utils/objectDates.
  */
 function parseDay(value?: string | null): number | null {
-  if (!value) return null
-  const time = new Date(`${String(value).slice(0, 10)}T00:00:00`).getTime()
-  return Number.isNaN(time) ? null : time
+  return mskDayStart(value)
 }
 
 function formatDate(value?: string | null) {
-  const time = parseDay(value)
-  return time === null ? '—' : new Date(time).toLocaleDateString('ru-RU')
+  return formatMskDate(value)
 }
 
 function pluralDays(days: number) {
@@ -481,10 +481,9 @@ function getWorkDays(obj: any): number | null {
   return Math.round((end - start) / DAY_MS) + 1
 }
 
-/** Timestamp начала сегодняшнего дня (локальная дата) */
+/** Timestamp начала сегодняшнего дня по МСК (как и все даты объектов) */
 function todayStart(): number {
-  const now = new Date()
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  return mskDayStart(new Date()) ?? Date.now()
 }
 
 /**

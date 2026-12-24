@@ -142,6 +142,7 @@
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useApi } from '~/composables/useApi'
+import { toMskDayKey } from 'shared/utils/objectDates'
 
 const props = defineProps<{
   modelValue: boolean
@@ -157,9 +158,33 @@ const emit = defineEmits<{
 
 const router = useRouter()
 const api = useApi()
-const form = ref<any>({ ...props.object })
 const foremans = ref<any[]>([])
 const saving = ref(false)
+
+/**
+ * Форма из объекта карточки.
+ * Даты приводятся к календарному дню 'YYYY-MM-DD' (МСК) — именно такой формат
+ * ждёт `<input type="date">`: из API/БД приходит ISO `...T21:00:00.000Z`,
+ * поэтому без нормализации поля дат выглядели пустыми.
+ */
+function buildForm(obj: any) {
+  return {
+    id: obj?.id ?? null,
+    name: obj?.name ?? '',
+    status: obj?.status ?? 'active',
+    address: obj?.address ?? '',
+    comment: obj?.comment ?? '',
+    source: obj?.source ?? '',
+    // В сводном режиме (?view=all) /full не отдаёт contractType — берём из договора
+    contractType: obj?.contractType || obj?.contract?.type || 'unassigned',
+    foremanId: obj?.foremanId ?? null,
+    startDate: toMskDayKey(obj?.startDate),
+    plannedEndDate: toMskDayKey(obj?.plannedEndDate),
+    completedDate: toMskDayKey(obj?.completedDate)
+  }
+}
+
+const form = ref<any>(buildForm(props.object))
 
 // ── Типы ответов от API удаления ──────────────────────────────────────
 interface DeleteResponse {
@@ -182,11 +207,18 @@ interface DeleteResponse {
 }
 
 // ── Синхронизация формы при изменении объекта ────────────────────────
-watch(() => props.object, obj => { form.value = { ...obj } }, { deep: true })
+// Пока окно закрыто (или сменился сам объект) — пересобираем форму, чтобы при
+// открытии поля были заполнены. Пока окно открыто, realtime-обновления объекта
+// не затирают правки пользователя.
+watch(() => props.object, obj => {
+  if (props.modelValue && Number(form.value.id) === Number(obj?.id)) return
+  form.value = buildForm(obj)
+}, { deep: true })
 
-// ── Загрузка прорабов при открытии ───────────────────────────────────
+// ── Открытие окна: свежие данные формы + загрузка прорабов ───────────
 watch(() => props.modelValue, async visible => {
   if (!visible) return
+  form.value = buildForm(props.object)
   try {
     const response = await api.get<{ contractors: any[] }>('/api/contractors/foreman')
     foremans.value = response?.contractors || []
@@ -199,7 +231,20 @@ watch(() => props.modelValue, async visible => {
 async function handleSubmit() {
   saving.value = true
   try {
-    const updated = await api.put<any>(`/api/objects/${props.object.id}`, form.value)
+    // Только редактируемые поля: даты — календарным днём 'YYYY-MM-DD'
+    // (пусто → null), сервер сам приведёт их к DATETIME.
+    const payload = {
+      name: form.value.name,
+      address: form.value.address || null,
+      startDate: form.value.startDate || null,
+      plannedEndDate: form.value.plannedEndDate || null,
+      completedDate: form.value.completedDate || null,
+      source: form.value.source || null,
+      contractType: form.value.contractType || 'unassigned',
+      comment: form.value.comment || null,
+      foremanId: form.value.foremanId ?? null
+    }
+    const updated = await api.put<any>(`/api/objects/${props.object.id}`, payload)
     emit('updated', updated)
     emit('update:modelValue', false)
   } catch (e) {
