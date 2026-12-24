@@ -849,54 +849,69 @@ const dailyData = computed(() => {
 function dailyOption(): EChartsOption {
   const c = chartThemeColors()
   const d = dailyData.value
+  const axisLabel = { color: c.textMuted }
   return {
     backgroundColor: 'transparent',
+    // 🟢 обращения (колонки) · 🔵 визиты (линия) — контрастные цвета, как в KPI блока
+    color: [c.success, c.info],
     tooltip: {
       trigger: 'axis',
+      axisPointer: { type: 'shadow' },
       backgroundColor: c.tooltipBg,
       borderColor: c.border,
-      textStyle: { color: c.textPrimary, fontSize: 12 }
+      textStyle: { color: c.textPrimary }
     },
     legend: {
-      data: ['Визиты', 'Обращения'],
-      textStyle: { color: c.textMuted, fontSize: 11 },
-      right: 0,
-      top: 0,
-      itemWidth: 12,
-      itemHeight: 12
+      data: ['Обращения', 'Визиты'],
+      textStyle: { color: c.textSecondary },
+      top: 0
     },
-    grid: { left: 8, right: 8, top: 30, bottom: 4, containLabel: true },
+    grid: { left: 40, right: 44, top: 36, bottom: 24 },
     xAxis: {
       type: 'category',
       data: d.labels,
       axisLine: { lineStyle: { color: c.border } },
-      axisTick: { show: false },
-      axisLabel: { color: c.textMuted, fontSize: 11 }
+      axisLabel
     },
-    yAxis: {
-      type: 'value',
-      minInterval: 1,
-      splitLine: { lineStyle: { color: c.border } },
-      axisLabel: { color: c.textMuted, fontSize: 11 },
-      axisLine: { show: false },
-      axisTick: { show: false }
-    },
-    series: [
+    // Левая ось — обращения: минимальная «полка» 5, чтобы 1-2 обращения не рисовались
+    // колонкой во всю высоту графика; правая ось — визиты (линия)
+    yAxis: [
       {
-        name: 'Визиты',
-        type: 'bar',
-        data: d.visits,
-        barWidth: '40%',
-        itemStyle: { color: c.accent, borderRadius: [3, 3, 0, 0] }
+        type: 'value',
+        minInterval: 1,
+        max: (v: { max: number }) => Math.max(5, Math.ceil(v.max * 1.15)),
+        axisLabel,
+        splitLine: { lineStyle: { color: c.border } }
       },
+      { type: 'value', minInterval: 1, axisLabel, splitLine: { show: false } }
+    ],
+    series: [
+      // Колонки — обращения: скруглённые, с вертикальным градиентом
+      // (как столбцы на дашборде финансов — FinanceCharts.vue)
       {
         name: 'Обращения',
-        type: 'line',
+        type: 'bar',
         data: d.conversions,
+        barMaxWidth: 18,
+        itemStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: c.success },
+            { offset: 1, color: `${c.success}55` }
+          ]),
+          borderRadius: [4, 4, 0, 0]
+        },
+        emphasis: { itemStyle: { color: c.success } }
+      },
+      // Линия — визиты: гладкая, без маркеров, по правой оси (как «Показы» на /cabinet/analytics/page)
+      {
+        name: 'Визиты',
+        type: 'line',
+        yAxisIndex: 1,
         smooth: true,
-        symbolSize: 6,
-        itemStyle: { color: c.success },
-        lineStyle: { color: c.success, width: 2 }
+        showSymbol: false,
+        data: d.visits,
+        itemStyle: { color: c.info },
+        lineStyle: { color: c.info, width: 2 }
       }
     ]
   }
