@@ -281,6 +281,16 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
     { type: 'custom', value: canDeleteObjectFinance, methods: ['DELETE'] }
   ],
 
+  // Договоры субподряда (вкладка «Подрядчики»): суммы договоров — финансы
+  '/api/objects/[id]/subcontract-agreements': [
+    { type: 'custom', value: canViewObjectFinance, methods: ['GET'] },
+    { type: 'custom', value: canEditObjectFinance, methods: ['POST'] }
+  ],
+  '/api/objects/subcontract-agreements/[id]': [
+    { type: 'custom', value: canEditObjectFinance, methods: ['PUT', 'PATCH'] },
+    { type: 'custom', value: canDeleteObjectFinance, methods: ['DELETE'] }
+  ],
+
   // ── Объект: CRUD (ответ санитайзится: без денежных колонок) ─────
   '/api/objects': [
     { type: 'page', value: 'objects', action: 'view', methods: ['GET'] },

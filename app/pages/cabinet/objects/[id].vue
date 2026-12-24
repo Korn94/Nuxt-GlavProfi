@@ -278,7 +278,7 @@
         />
       </div>
 
-      <!-- Вкладки (Операции/Материалы/Документы — финансовые разделы) -->
+      <!-- Вкладки (Операции/Материалы/Документы/Подрядчики — финансовые разделы) -->
       <div v-if="tabs.length" class="tabs-card">
         <div class="tabs-nav" role="tablist" aria-label="Разделы объекта">
           <button
@@ -287,7 +287,7 @@
             type="button"
             role="tab"
             :aria-selected="currentTab === tab.key"
-            :class="['tab-btn', { 'tab-btn--active': currentTab === tab.key }]"
+            :class="['tab-btn', { 'tab-btn--active': currentTab === tab.key, 'tab-btn--muted': tab.muted }]"
             @click="setTab(tab.key)"
           >
             {{ tab.label }}
@@ -319,6 +319,12 @@
             :documents="object.documentsByObject || []"
             :refresh-key="realtimeTick"
             @refresh="handleTabChanged"
+          />
+          <PagesCabinetObjectsSubcontractors
+            v-else-if="currentTab === 'subcontractors'"
+            :object-id="objectId"
+            :refresh-key="realtimeTick"
+            @changed="handleTabChanged"
           />
         </div>
       </div>
@@ -406,7 +412,8 @@ const object = ref < any > ({
   finances: { totalIncome: 0, totalWorks: 0, totalBalance: 0 },
   foreman: null, address: null, startDate: null,
   plannedEndDate: null, completedDate: null,
-  source: null, comment: null, budget: [], invoices: []
+  source: null, comment: null, budget: [], invoices: [],
+  subcontractAgreementsCount: 0
 })
 
 const currentTab = ref<TabKey>('operations')
@@ -421,21 +428,33 @@ const loadError = ref('')
 const groupError = ref(false)
 
 // ── Вкладки объекта (активная вкладка хранится в URL: ?tab=materials) ─
+// muted: вкладка рисуется «серой» (неактивной на вид), но остаётся кликабельной.
 const allTabs = [
-  { key: 'operations', label: 'Операции' },
-  { key: 'materials', label: 'Материалы' },
-  { key: 'documents', label: 'Документы' }
+  { key: 'operations', label: 'Операции', muted: false },
+  { key: 'materials', label: 'Материалы', muted: false },
+  { key: 'documents', label: 'Документы', muted: false },
+  { key: 'subcontractors', label: 'Подрядчики', muted: true }
 ] as const
 
 type TabKey = typeof allTabs[number]['key']
 
 const canViewMaterials = computed(() => can('materials', 'view'))
-// Вкладки объекта (Операции/Материалы/Документы) — все финансовые:
+// «Подрядчики» серые (на вид неактивные), пока на объекте нет ни одного
+// договора субподряда; после добавления подрядчика вкладка становится обычной.
+const hasSubcontractors = computed(() =>
+  Number(object.value?.subcontractAgreementsCount || 0) > 0
+)
+// Вкладки объекта (Операции/Материалы/Документы/Подрядчики) — все финансовые:
 // без финансовой роли не показываем ни одну (чтобы не ловить 403 и не светить
 // сметы/счета/акты). «Материалы» дополнительно требуют materials.view.
 const tabs = computed(() => {
   if (!canViewFinance.value) return []
-  return allTabs.filter(tab => tab.key !== 'materials' || canViewMaterials.value)
+  return allTabs
+    .filter(tab => tab.key !== 'materials' || canViewMaterials.value)
+    .map(tab => ({
+      ...tab,
+      muted: tab.key === 'subcontractors' ? !hasSubcontractors.value : tab.muted
+    }))
 })
 
 function setTab(key: TabKey) {
@@ -1077,6 +1096,26 @@ useHead(() => ({
     background: var(--crm-accent-dim);
     border-color: var(--crm-accent-border);
     color: var(--crm-accent);
+  }
+
+  // «Серая» вкладка (например, «Подрядчики»): на вид неактивна, но кликабельна.
+  &--muted {
+    color: var(--crm-text-disabled);
+
+    &:hover {
+      color: var(--crm-text-muted);
+    }
+
+    &.tab-btn--active {
+      background: var(--crm-bg-overlay);
+      border-color: var(--crm-border-hover);
+      color: var(--crm-text-muted);
+
+      &:hover {
+        background: var(--crm-bg-overlay);
+        color: var(--crm-text-muted);
+      }
+    }
   }
 }
 

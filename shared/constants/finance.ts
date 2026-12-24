@@ -75,7 +75,9 @@ export const OBJECT_FINANCE_FIELDS = [
   'contracts',
   'totals',
   'groupObjects',
-  'documentsByObject'
+  'documentsByObject',
+  // Счётчик договоров субподряда — часть финансового блока «Подрядчики»
+  'subcontractAgreementsCount'
 ] as const
 
 /** Денежные поля записей материалов (чеки). */

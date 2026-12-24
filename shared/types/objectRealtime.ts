@@ -23,6 +23,7 @@ export type ObjectRealtimeEntity =
   | 'act'
   | 'invoice'
   | 'contract'
+  | 'subcontract'
 
 export type ObjectRealtimeAction = 'created' | 'updated' | 'deleted'
 

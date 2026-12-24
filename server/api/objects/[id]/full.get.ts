@@ -13,9 +13,10 @@ import { defineEventHandler, getRouterParam, getQuery, createError } from 'h3'
 import { db } from '../../../db'
 import {
   objects, foremans, comings, works, materials,
-  objectBudget, objectInvoices, objectContracts, objectActs
+  objectBudget, objectInvoices, objectContracts, objectActs,
+  subcontractAgreements
 } from '../../../db/schema'
-import { eq, inArray, and, sum } from 'drizzle-orm'
+import { eq, inArray, and, sum, count } from 'drizzle-orm'
 import { calculateObjectFinance } from '../../../utils/calculateObjectFinance'
 import { getObjectGroupContext } from '../../../utils/objectGroupFinance'
 import { guardObjectFullPayload } from '../../../utils/financeGuard'
@@ -41,6 +42,14 @@ export default defineEventHandler(async (event) => {
   // Хелпер для конвертации amount
   const withAmount = <T extends { amount?: string | number }>(items: T[]) =>
     items.map(i => ({ ...i, amount: typeof i.amount === 'string' ? parseFloat(i.amount) : i.amount }))
+
+  // Вкладка «Подрядчики»: пока договоров субподряда на объекте нет — она
+  // серая (неактивная на вид); после добавления становится обычной.
+  const [subcontractCountRow] = await db
+    .select({ value: count() })
+    .from(subcontractAgreements)
+    .where(eq(subcontractAgreements.objectId, id))
+  const subcontractAgreementsCount = Number(subcontractCountRow?.value || 0)
 
   // ═══════════════════════════════════════════════════════════════
   // Сводный режим: все объекты организации
@@ -110,7 +119,8 @@ export default defineEventHandler(async (event) => {
         contract: contractsMap.get(id)?.[0] || null,
         materials: withAmount(materialsList),
         acts: withAmount(acts),
-        documentsByObject
+        documentsByObject,
+        subcontractAgreementsCount
       })
     }
   }
@@ -157,6 +167,7 @@ export default defineEventHandler(async (event) => {
     contract: contract || null,
     materials: withAmount(materialsList),
     contractType: contract?.type || 'unassigned',
-    acts: withAmount(acts)
+    acts: withAmount(acts),
+    subcontractAgreementsCount
   })
 })
