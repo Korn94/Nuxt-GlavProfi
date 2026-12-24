@@ -22,9 +22,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Недостаточно данных для создания работы' })
   }
 
-  // Тип контрагента работы: мастер / рабочий / прораб (прораб — когда работы
-  // списываются на него вместе с бригадой).
-  const WORK_CONTRACTOR_TYPES = ['master', 'worker', 'foreman'] as const
+  // Тип контрагента работы: мастер / рабочий.
+  const WORK_CONTRACTOR_TYPES = ['master', 'worker'] as const
   if (!WORK_CONTRACTOR_TYPES.includes(body.contractorType)) {
     throw createError({ statusCode: 400, message: `Неверный тип контрагента: ${body.contractorType}` })
   }

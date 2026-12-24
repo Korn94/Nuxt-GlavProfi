@@ -7,7 +7,7 @@
  *
  * Логика:
  * - Блокируем строку контрагента через SELECT ... FOR UPDATE
- * - Считаем сумму оплаченных работ (для master/worker/foreman)
+ * - Считаем сумму оплаченных работ (только для master/worker)
  * - Считаем сумму выплат (расходы типа "Работа")
  * - Баланс = Выплаты - Оплаченные работы
  * - Всё в одной транзакции с защитой от race condition
@@ -65,9 +65,9 @@ export default defineEventHandler(async (event) => {
 
     const oldBalance = Number(contractor.balance)
 
-    // 2. Считаем сумму оплаченных работ (для master/worker/foreman: им можно списывать работы)
+    // 2. Считаем сумму оплаченных работ (только для master/worker)
     let totalPaidWorks = 0
-    if (type === 'master' || type === 'worker' || type === 'foreman') {
+    if (type === 'master' || type === 'worker') {
       const [paidWorksResult] = await tx
         .select({ total: sql<number>`COALESCE(SUM(worker_amount), 0)` })
         .from(works)

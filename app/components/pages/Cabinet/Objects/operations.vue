@@ -307,7 +307,6 @@
               <option value="">— Выберите —</option>
               <option value="master">Мастера</option>
               <option value="worker">Рабочие</option>
-              <option value="foreman">Прорабы</option>
             </select>
           </div>
 
@@ -384,7 +383,6 @@
               <option value="">— Выберите —</option>
               <option value="master">Мастера</option>
               <option value="worker">Рабочие</option>
-              <option value="foreman">Прорабы</option>
             </select>
           </div>
 
@@ -545,7 +543,7 @@ const filteredContractors = computed(() =>
   contractors.value.filter(c => c.type === selectedCategory.value)
 )
 
-// ID в справочниках мастеров/рабочих/прорабов пересекаются, поэтому при смене
+// ID в справочниках мастеров/рабочих пересекаются, поэтому при смене
 // категории сбрасываем контрагента, если его нет в выбранной категории.
 // Срабатываем только на смену «пользователем» (prev не пустой и отличается):
 // при открытии модалки редактирования категория выставляется программно из
@@ -718,8 +716,7 @@ watch(() => props.refreshKey, () => {
 })
 
 // ── Загрузка контрагентов ────────────────────────────────────────────
-// Один запрос на все три справочника: мастера/рабочие — категории работ,
-// прорабы — и категория работ (списание на прораба с бригадой), и поле «Прораб».
+// Категории работ — мастера/рабочие; прорабы — только для поля «Прораб».
 async function fetchContractors() {
   // Справочники контрагентов нужны только для выбора в формах:
   // без права contractors.view их не запрашиваем (иначе 403 и тост).
@@ -742,7 +739,6 @@ async function fetchContractors() {
     contractors.value = [
       ...masters.map((m: any) => ({ ...m, type: 'master' })),
       ...workers.map((w: any) => ({ ...w, type: 'worker' })),
-      ...foremansList.map((f: any) => ({ ...f, type: 'foreman' })),
     ]
   } catch (e) {
     console.error('[Операции] Ошибка загрузки контрагентов:', e)

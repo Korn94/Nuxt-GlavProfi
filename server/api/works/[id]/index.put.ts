@@ -18,7 +18,7 @@
 
 import { defineEventHandler, readBody, getRouterParam, createError } from 'h3'
 import { db } from '../../../db'
-import { works, masters, workers, foremans, objects } from '../../../db/schema'
+import { works, masters, workers, objects } from '../../../db/schema'
 import { eq, sql } from 'drizzle-orm'
 import { logDailyWork } from '../../../utils/workDailyLog'
 import { guardWorkRow } from '../../../utils/financeGuard'
@@ -106,8 +106,7 @@ export default defineEventHandler(async (event) => {
       // У СТАРОГО контрагента возвращаем старую сумму (если был paid)
       if (wasPaid && oldContractorId && oldContractorType) {
         const OldModel = oldContractorType === 'master' ? masters :
-          oldContractorType === 'worker' ? workers :
-          oldContractorType === 'foreman' ? foremans : null
+          oldContractorType === 'worker' ? workers : null
         if (OldModel) {
           await tx.update(OldModel)
             .set({ balance: sql`balance + ${oldAmount}` })
@@ -117,8 +116,7 @@ export default defineEventHandler(async (event) => {
       // У НОВОГО контрагента вычитаем новую сумму
       if (newContractorId && newContractorType) {
         const NewModel = newContractorType === 'master' ? masters :
-          newContractorType === 'worker' ? workers :
-          newContractorType === 'foreman' ? foremans : null
+          newContractorType === 'worker' ? workers : null
         if (NewModel) {
           await tx.update(NewModel)
             .set({ balance: sql`balance - ${newAmount}` })
@@ -129,8 +127,7 @@ export default defineEventHandler(async (event) => {
     // СЛУЧАЙ 2: Контрагент тот же, корректируем разницу
     else if (newContractorId && newContractorType) {
       const ContractorModel = newContractorType === 'master' ? masters :
-        newContractorType === 'worker' ? workers :
-        newContractorType === 'foreman' ? foremans : null
+        newContractorType === 'worker' ? workers : null
       if (ContractorModel) {
         let balanceAdjustment = 0
         if (!wasPaid && isPaid) {
