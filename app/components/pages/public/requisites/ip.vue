@@ -84,8 +84,32 @@
           </div>
         </header>
 
-        <!-- БАНКОВСКИЕ РЕКВИЗИТЫ -->
-        <section class="bank-card">
+        <!-- ПЕРЕКЛЮЧАТЕЛЬ БАНКОВ: на экране показываем один счёт (Сбербанк / «Точка»),
+             на печати скрыт — печатается выбранный счёт -->
+        <div class="bank-switcher no-print" role="tablist" aria-label="Банковский счёт для оплаты">
+          <button
+            v-for="bank in BANKS"
+            :key="bank.key"
+            type="button"
+            role="tab"
+            class="bank-switcher__tab"
+            :class="{ 'bank-switcher__tab--active': bank.key === activeBankKey }"
+            :aria-selected="bank.key === activeBankKey"
+            @click="activeBankKey = bank.key"
+          >
+            <Icon name="mdi:bank-outline" size="17" />
+            <span>{{ bank.label }}</span>
+          </button>
+        </div>
+
+        <!-- БАНКОВСКИЕ РЕКВИЗИТЫ: Сбербанк (основной) и «Точка» (дополнительный) -->
+        <section
+          v-for="bank in BANKS"
+          v-show="bank.key === activeBankKey"
+          :key="bank.key"
+          class="bank-card"
+          role="tabpanel"
+        >
           <div class="bank-card__stripe"></div>
 
           <div class="section-heading">
@@ -94,18 +118,22 @@
             </div>
 
             <div class="section-heading__content">
-              <h2 class="section-heading__title">Банковские реквизиты</h2>
+              <h2 class="section-heading__title">Банковские реквизиты — {{ bank.label }}</h2>
               <p class="section-heading__description">
-                Используйте эти данные для оформления платежей и переводов
+                {{ bank.description }}
               </p>
             </div>
 
-            <button class="copy-section-button copy-section-button--1c" type="button" @click="copyFor1C">
+            <button
+              class="copy-section-button copy-section-button--1c"
+              type="button"
+              @click="copyFor1C(bank)"
+            >
               <Icon name="mdi:content-copy" size="17" />
               <span>Для 1С</span>
             </button>
 
-            <button class="copy-section-button" type="button" @click="copyBankDetails">
+            <button class="copy-section-button" type="button" @click="copyBankDetails(bank)">
               <Icon name="mdi:content-copy" size="17" />
               <span>Скопировать</span>
             </button>
@@ -120,10 +148,10 @@
             <div class="bank-field bank-field--primary">
               <div class="bank-field__top">
                 <span class="bank-field__label">Расчётный счёт</span>
-                <span class="bank-field__badge">Основной реквизит</span>
+                <span class="bank-field__badge">{{ bank.badge }}</span>
               </div>
-              <button class="bank-field__copy" type="button" @click="copyText('40802810653000018724')">
-                <span class="bank-field__value bank-field__value--mono">40802 810 6 5300 0018724</span>
+              <button class="bank-field__copy" type="button" @click="copyText(bank.account)">
+                <span class="bank-field__value bank-field__value--mono">{{ bank.accountDisplay }}</span>
                 <span class="bank-field__copy-icon">
                   <Icon name="mdi:content-copy" size="18" />
                 </span>
@@ -132,8 +160,8 @@
 
             <div class="bank-field">
               <span class="bank-field__label">БИК</span>
-              <button class="bank-field__copy" type="button" @click="copyText('045402601')">
-                <span class="bank-field__value bank-field__value--mono">045402601</span>
+              <button class="bank-field__copy" type="button" @click="copyText(bank.bik)">
+                <span class="bank-field__value bank-field__value--mono">{{ bank.bik }}</span>
                 <span class="bank-field__copy-icon">
                   <Icon name="mdi:content-copy" size="17" />
                 </span>
@@ -142,8 +170,8 @@
 
             <div class="bank-field">
               <span class="bank-field__label">Корреспондентский счёт</span>
-              <button class="bank-field__copy" type="button" @click="copyText('30101810300000000601')">
-                <span class="bank-field__value bank-field__value--mono">30101 810 3 0000 0000601</span>
+              <button class="bank-field__copy" type="button" @click="copyText(bank.corrAccount)">
+                <span class="bank-field__value bank-field__value--mono">{{ bank.corrAccountDisplay }}</span>
                 <span class="bank-field__copy-icon">
                   <Icon name="mdi:content-copy" size="17" />
                 </span>
@@ -152,8 +180,8 @@
 
             <div class="bank-field bank-field--wide">
               <span class="bank-field__label">Банк</span>
-              <button class="bank-field__copy" type="button" @click="copyText('Орловское отделение №8595 ПАО СБЕРБАНК')">
-                <span class="bank-field__value">Орловское отделение №8595 ПАО Сбербанк</span>
+              <button class="bank-field__copy" type="button" @click="copyText(bank.bankCopy)">
+                <span class="bank-field__value">{{ bank.bankName }}</span>
                 <span class="bank-field__copy-icon">
                   <Icon name="mdi:content-copy" size="17" />
                 </span>
@@ -449,6 +477,49 @@ const lastUpdated = computed(() => {
 
 const address = '391480, Рязанская обл., Путятинский р-н, п. Агрокультура, ул. Сасыкинская, д. 8'
 
+// Банковские счета ИП.
+// ⚠️ Реквизиты синхронизированы с `shared/constants/sellers.ts` (поставщик `ip`) —
+// при изменении обновлять И там, И здесь.
+const BANKS = [
+  {
+    key: 'sber',
+    label: 'Сбербанк',
+    badge: 'Основной реквизит',
+    description: 'Используйте эти данные для оформления платежей и переводов',
+    bankName: 'Орловское отделение №8595 ПАО Сбербанк',
+    // Как печатаем в платёжке («Скопировать») и как ждёт импорт 1С («Для 1С»)
+    bankCopy: 'Орловское отделение №8595 ПАО СБЕРБАНК',
+    bank1C: 'ОРЛОВСКОЕ ОТДЕЛЕНИЕ N8595 ПАО СБЕРБАНК г. ОРЁЛ',
+    bik: '045402601',
+    account: '40802810653000018724',
+    accountDisplay: '40802 810 6 5300 0018724',
+    corrAccount: '30101810300000000601',
+    corrAccountDisplay: '30101 810 3 0000 0000601',
+  },
+  {
+    key: 'tochka',
+    label: 'Точка',
+    badge: 'Дополнительный счёт',
+    description: 'Дополнительный счёт для оплаты счетов',
+    bankName: 'ООО «Банк Точка»',
+    bankCopy: 'ООО «БАНК ТОЧКА»',
+    bank1C: 'ООО «БАНК ТОЧКА»',
+    bik: '044525104',
+    account: '40802810520000148082',
+    accountDisplay: '40802 810 5 2000 0148082',
+    corrAccount: '30101810745374525104',
+    corrAccountDisplay: '30101 810 7 4537 4525104',
+  },
+]
+
+// Какой счёт показан сейчас (переключатель над блоком банковских реквизитов)
+const activeBankKey = ref(BANKS[0].key)
+
+/** Банковский блок для «Скопировать все реквизиты» — по всем счетам ИП */
+const banksText = BANKS
+  .map(bank => `${bank.label}:\n${bank.bankCopy}\nБИК: ${bank.bik}\nР/с: ${bank.account}\nК/с: ${bank.corrAccount}`)
+  .join('\n\n')
+
 // Основной ОКВЭД
 const okvedMain = {
   code: '43.34',
@@ -584,19 +655,19 @@ const copyText = async (text) => {
   }
 }
 
-const copyBankDetails = async () => {
+const copyBankDetails = async (bank) => {
   const data = `Получатель: ИП Главацкий П.Е.
 ИНН: 622907683792
-Банк: Орловское отделение №8595 ПАО СБЕРБАНК
-БИК: 045402601
-Р/с: 40802810653000018724
-К/с: 30101810300000000601`
+Банк: ${bank.bankCopy}
+БИК: ${bank.bik}
+Р/с: ${bank.account}
+К/с: ${bank.corrAccount}`
 
   const ok = await copyToClipboard(data)
 
   if (ok) {
     notifications.success(
-      'Банковские реквизиты скопированы',
+      `Банковские реквизиты скопированы (${bank.label})`,
       'Готово для вставки в платёжку'
     )
   } else {
@@ -608,19 +679,19 @@ const copyBankDetails = async () => {
 }
 
 // Форматирование под 1С:Предприятие (строго по требованиям импорта)
-const copyFor1C = async () => {
+const copyFor1C = async (bank) => {
   const data = `Получатель: ИНДИВИДУАЛЬНЫЙ ПРЕДПРИНИМАТЕЛЬ ГЛАВАЦКИЙ ПАВЕЛ ЕВГЕНЬЕВИЧ
 ИНН: 622907683792
-Счёт: 40802810653000018724
-Банк: ОРЛОВСКОЕ ОТДЕЛЕНИЕ N8595 ПАО СБЕРБАНК г. ОРЁЛ
-БИК: 045402601
-Кор.счёт: 30101810300000000601`
+Счёт: ${bank.account}
+Банк: ${bank.bank1C}
+БИК: ${bank.bik}
+Кор.счёт: ${bank.corrAccount}`
 
   const ok = await copyToClipboard(data)
 
   if (ok) {
     notifications.success(
-      'Реквизиты для 1С скопированы',
+      `Реквизиты для 1С скопированы (${bank.label})`,
       'Формат для импорта в 1С:Предприятие'
     )
   } else {
@@ -662,12 +733,8 @@ ${okvedList}
 Юридический адрес:
 391480, Рязанская обл., Путятинский р-н, п. Агрокультура, ул. Сасыкинская, д. 8
 
-Банк:
-Орловское отделение №8595 ПАО СБЕРБАНК
-
-БИК: 045402601
-Р/с: 40802810653000018724
-К/с: 30101810300000000601
+Банковские реквизиты:
+${banksText}
 
 Телефон: +7 (965) 714-08-01
 Email: glavprofi@yandex.ru
@@ -1087,6 +1154,51 @@ Email: glavprofi@yandex.ru
     top: 0; left: 0; right: 0;
     height: 4px;
     background: linear-gradient(90deg, #00a12a, #00c3f5, #7c3aed);
+  }
+}
+
+/* Переключатель банковских счетов (Сбербанк / «Точка») */
+.bank-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-bottom: 0.9rem;
+  padding: 0.3rem;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 20px -16px rgba(15, 23, 42, 0.45);
+
+  &__tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.5rem 0.95rem;
+    color: var(--text-secondary);
+    background: transparent;
+    border: none;
+    border-radius: 9px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+
+    &:hover {
+      color: var(--text-main);
+      background: rgba(0, 195, 245, 0.1);
+    }
+
+    &--active {
+      color: #fff;
+      background: linear-gradient(135deg, #00a12a, #22c55e);
+      box-shadow: 0 8px 18px -8px rgba(0, 161, 42, 0.55);
+
+      &:hover {
+        color: #fff;
+        background: linear-gradient(135deg, #00a12a, #22c55e);
+      }
+    }
   }
 }
 
@@ -1882,6 +1994,16 @@ Email: glavprofi@yandex.ru
   .identifier { width: 100%; min-width: 0; }
 
   .bank-card { padding: 1.25rem 1rem 1rem; }
+
+  // Переключатель банков на узких экранах — две равные кнопки во всю ширину
+  .bank-switcher {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+    margin-bottom: 0.75rem;
+
+    &__tab { padding: 0.55rem 0.6rem; }
+  }
 
   .section-heading {
     align-items: flex-start;

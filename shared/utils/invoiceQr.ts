@@ -10,7 +10,7 @@
  * с реквизитами, суммой и назначением платежа.
  *
  * Если обязательных реквизитов не хватает (например, не заполнен расчётный
- * счёт у банка «Точка»), функция возвращает null — QR не печатается.
+ * счёт), функция возвращает null — QR не печатается.
  */
 import type { InvoiceDTO } from 'shared/types/invoices'
 import { formatDateRu } from 'shared/utils/invoiceFormat'
