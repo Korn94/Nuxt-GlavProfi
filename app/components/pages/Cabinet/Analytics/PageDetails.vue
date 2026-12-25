@@ -32,6 +32,24 @@
         </div>
         <div class="period">Данные за {{ formatDate(data?.firstDate ?? null) }} — {{ formatDate(data?.lastDate ?? null) }}</div>
 
+        <div v-if="siteRow && siteRow.hasSite" class="card">
+          <div class="card__head">
+            <div class="card__title">
+              Поведение на сайте <span class="muted">· сквозная аналитика (90 дн.)</span>
+            </div>
+            <NuxtLink to="/cabinet/online" class="crm-btn crm-btn--ghost crm-btn--sm">
+              <Icon name="mdi:account-group-outline" size="14" />
+              Онлайн
+            </NuxtLink>
+          </div>
+          <div class="site__kpis">
+            <div v-for="item in siteKpi" :key="item.label" class="site__kpi" :title="item.hint || undefined">
+              <div class="site__kpi-label">{{ item.label }}</div>
+              <div class="site__kpi-value">{{ item.value }}</div>
+            </div>
+          </div>
+        </div>
+
         <div class="card">
           <div class="card__title">Клики и показы по дням</div>
           <div ref="chartEl" class="chart" />
@@ -95,19 +113,27 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { ECharts, EChartsOption } from 'echarts'
+import type { ECharts, EChartsOption, SeriesOption } from 'echarts'
 import { echarts } from '~/lib/echarts'
 import { useApi } from '~/composables/useApi'
 import { chartThemeColors } from '../Online/composables/useEchartsTheme'
-import type { AnalyticsPageDetailsResponse, AnalyticsQueryRow } from 'shared/types/analytics'
+import { useOnlineFormatters } from '../Online/composables/useOnlineFormatters'
+import type {
+  AnalyticsOverviewResponse,
+  AnalyticsPageDetailsResponse,
+  AnalyticsQueryRow,
+} from 'shared/types/analytics'
 
 const props = defineProps<{ path: string }>()
 
 const api = useApi()
+const { formatSeconds } = useOnlineFormatters()
 
 const data = ref<AnalyticsPageDetailsResponse | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
+/** Сквозная аналитика страницы (Яндекс × онлайн) для блока поведения и графика */
+const siteOverview = ref<AnalyticsOverviewResponse | null>(null)
 
 const search = ref('')
 type SortKey = 'clicks' | 'impressions' | 'ctr' | 'position' | 'days'
@@ -139,6 +165,38 @@ const kpi = computed(() => {
   ]
 })
 
+/** Строка сквозной аналитики по этой странице (Яндекс × онлайн) */
+const siteRow = computed(() => {
+  const row = siteOverview.value?.rows?.[0]
+  return row && (row.hasSite || row.hasYandex) ? row : null
+})
+
+/** Плитки блока «Поведение на сайте» */
+const siteKpi = computed<Array<{ label: string; value: string; hint?: string }>>(() => {
+  const r = siteRow.value
+  if (!r) return []
+  const items: Array<{ label: string; value: string; hint?: string }> = [
+    { label: 'Просмотры', value: fmt(r.views) },
+    { label: 'Посетители', value: fmt(r.visitors) },
+    { label: 'Визиты с входа', value: fmt(r.landingVisits), hint: 'Визиты, начавшиеся на этой странице' },
+    { label: 'Органика Яндекса', value: fmt(r.organicVisits), hint: 'Визиты с входом из органики Яндекса' },
+    { label: 'Ср. время', value: formatSeconds(r.avgSeconds) },
+    { label: 'Скролл', value: `${r.avgScroll}%` },
+    { label: 'Выходы', value: `${fmt(r.exits)} (${r.exitRate}%)`, hint: 'Визиты, закончившиеся на странице, и доля от просмотров' },
+    { label: 'Обращения', value: fmt(r.conversions) },
+    { label: 'Конверсия', value: `${r.conversionRate}%`, hint: 'Доля визитов с входа на страницу, завершившихся обращением' },
+    { label: 'Отказы', value: `${r.bounceRate}%`, hint: 'Доля отказов среди визитов с входа на страницу' },
+  ]
+  if (r.clicks > 0) {
+    items.push({
+      label: 'Дошло до сайта',
+      value: `${r.organicCaptureRate}%`,
+      hint: 'Доля кликов Яндекса, дошедших до сайта (орг. визиты / клики)',
+    })
+  }
+  return items
+})
+
 function sortBy(key: SortKey) {
   if (sortKey.value === key) {
     sortDesc.value = !sortDesc.value
@@ -166,9 +224,18 @@ async function load() {
   loading.value = true
   error.value = null
   try {
-    data.value = await api.get<AnalyticsPageDetailsResponse>('/api/search-analytics/page', { query: { path: props.path } })
+    const [details, overview] = await Promise.all([
+      api.get<AnalyticsPageDetailsResponse>('/api/search-analytics/page', { query: { path: props.path } }),
+      // Сквозная аналитика (Яндекс × онлайн) — необязательна: если упадёт, страница Яндекса всё равно откроется
+      api
+        .get<AnalyticsOverviewResponse>('/api/search-analytics/overview', { query: { path: props.path, days: 90 } })
+        .catch(() => null),
+    ])
+    data.value = details
+    siteOverview.value = overview
   } catch (e: any) {
     data.value = null
+    siteOverview.value = null
     error.value = e?.data?.statusMessage || e?.statusMessage || 'Не удалось загрузить аналитику страницы'
   } finally {
     loading.value = false
@@ -184,21 +251,54 @@ function renderChart() {
 
   const colors = chartThemeColors()
   const daily = data.value.daily
-  const labels = daily.map((point) => {
-    const [, m, d] = point.day.split('-')
+  const siteDaily = siteOverview.value?.daily ?? []
+
+  const yandexByDay = new Map(daily.map(point => [point.day, point]))
+  const viewsByDay = new Map(siteDaily.map(point => [point.day, point.views]))
+  const days = [...new Set([...yandexByDay.keys(), ...viewsByDay.keys()])].sort()
+  const labels = days.map((day) => {
+    const [, m, d] = day.split('-')
     return `${d}.${m}`
   })
+  const clicks = days.map(day => yandexByDay.get(day)?.clicks ?? 0)
+  const impressions = days.map(day => yandexByDay.get(day)?.impressions ?? 0)
+  const siteViews = days.map(day => viewsByDay.get(day) ?? 0)
+  const hasSiteViews = siteViews.some(value => value > 0)
+
+  const series: SeriesOption[] = [
+    { name: 'Клики', type: 'bar', data: clicks, barMaxWidth: 14 },
+    {
+      name: 'Показы',
+      type: 'line',
+      yAxisIndex: 1,
+      smooth: true,
+      showSymbol: false,
+      data: impressions,
+    },
+  ]
+  if (hasSiteViews) {
+    series.push({
+      name: 'Просмотры (сайт)',
+      type: 'line',
+      smooth: true,
+      showSymbol: false,
+      data: siteViews,
+    })
+  }
+
+  const legendData = hasSiteViews ? ['Клики', 'Показы', 'Просмотры (сайт)'] : ['Клики', 'Показы']
+  const palette = hasSiteViews ? [colors.accent, colors.info, colors.success] : [colors.accent, colors.info]
 
   const axisLabel = { color: colors.textMuted }
   const option: EChartsOption = {
-    color: [colors.accent, colors.info],
+    color: palette,
     tooltip: {
       trigger: 'axis',
       backgroundColor: colors.tooltipBg,
       borderColor: colors.border,
       textStyle: { color: colors.textPrimary },
     },
-    legend: { data: ['Клики', 'Показы'], textStyle: { color: colors.textSecondary }, top: 0 },
+    legend: { data: legendData, textStyle: { color: colors.textSecondary }, top: 0 },
     grid: { left: 40, right: 44, top: 36, bottom: 24 },
     xAxis: {
       type: 'category',
@@ -210,17 +310,7 @@ function renderChart() {
       { type: 'value', minInterval: 1, axisLabel, splitLine: { lineStyle: { color: colors.border } } },
       { type: 'value', minInterval: 1, axisLabel, splitLine: { show: false } },
     ],
-    series: [
-      { name: 'Клики', type: 'bar', data: daily.map(point => point.clicks), barMaxWidth: 14 },
-      {
-        name: 'Показы',
-        type: 'line',
-        yAxisIndex: 1,
-        smooth: true,
-        showSymbol: false,
-        data: daily.map(point => point.impressions),
-      },
-    ],
+    series,
   }
 
   chart.setOption(option, true)
@@ -311,6 +401,41 @@ onBeforeUnmount(() => {
 .period {
   font-size: var(--crm-text-xs);
   color: var(--crm-text-muted);
+}
+
+.site {
+  &__kpis {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 8px;
+
+    @media (max-width: 1300px) { grid-template-columns: repeat(4, 1fr); }
+    @media (max-width: 900px) { grid-template-columns: repeat(3, 1fr); }
+    @media (max-width: 600px) { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  &__kpi {
+    padding: 8px 10px;
+    border: 1px solid var(--crm-border);
+    border-radius: var(--crm-radius-md);
+    background: var(--crm-bg-elevated);
+  }
+
+  &__kpi-label {
+    font-size: 10px;
+    color: var(--crm-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-weight: 600;
+  }
+
+  &__kpi-value {
+    margin-top: 3px;
+    font-size: var(--crm-text-base);
+    font-weight: 600;
+    color: var(--crm-text-primary);
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 .card {

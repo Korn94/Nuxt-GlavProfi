@@ -28,6 +28,36 @@
         </div>
       </div>
 
+      <!-- Поиск Яндекса (только admin): показы/клики/CTR/позиция по странице -->
+      <div v-if="isAdmin" class="details-section">
+        <div class="details-section__title">
+          <Icon name="mdi:chart-line" size="13" /> Поиск Яндекса
+          <span class="details-chip">окно 90 дн.</span>
+          <NuxtLink :to="{ path: '/cabinet/analytics/page', query: { path } }" class="details-link">
+            Открыть в Аналитике
+          </NuxtLink>
+        </div>
+
+        <div v-if="yandexLoading && !yandex" class="details-empty">Загрузка данных Яндекса…</div>
+        <div v-else-if="yandexError" class="details-empty">{{ yandexError }}</div>
+        <div v-else-if="!yandex" class="details-empty">По этой странице данных Яндекса ещё нет</div>
+        <template v-else>
+          <div class="details-kpis">
+            <div v-for="item in yandexKpis" :key="item.label" class="details-kpi">
+              <span class="details-kpi__label">{{ item.label }}</span>
+              <span class="details-kpi__value">{{ item.value }}</span>
+            </div>
+          </div>
+          <div v-if="yandexTopQueries.length" class="yandex-queries">
+            <span class="details-sub">Топ запросов:</span>
+            <span v-for="row in yandexTopQueries" :key="row.query" class="yandex-queries__item">
+              {{ row.query }}
+              <span class="details-sub">({{ row.clicks }} клик. / {{ row.impressions }} пок., поз. {{ row.position }})</span>
+            </span>
+          </div>
+        </template>
+      </div>
+
       <!-- Динамика по дням -->
       <div class="details-section">
         <div class="details-section__title">
@@ -289,6 +319,7 @@ import { echarts } from '~/lib/echarts'
 import { useApi } from '~/composables/useApi'
 import { isConversionEvent, isFormMicroEvent, isImpressionEvent } from 'shared/constants/visitorEvents'
 import type { VisitorEventRow, VisitorPageDetailsResponse } from '~/types'
+import type { AnalyticsPageDetailsResponse, AnalyticsQueryRow } from 'shared/types/analytics'
 import { useOnlineFormatters } from './composables/useOnlineFormatters'
 import { buildDailySeries, chartThemeColors } from './composables/useEchartsTheme'
 import { shortVisitorId } from './composables/useAnalyticsRoute'
@@ -298,6 +329,8 @@ const props = defineProps<{
   path: string
   /** Период аналитики, дней */
   days: number
+  /** Показывать блок поисковых данных Яндекса (только admin) */
+  isAdmin?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -338,6 +371,55 @@ async function load() {
 }
 
 watch(() => [props.path, props.days], load, { immediate: true })
+
+// ── Поиск Яндекса (только admin) ────────────────────────────────────────
+const yandex = ref<AnalyticsPageDetailsResponse | null>(null)
+const yandexLoading = ref(false)
+const yandexError = ref<string | null>(null)
+
+async function loadYandex() {
+  if (!props.isAdmin || !props.path) {
+    yandex.value = null
+    yandexError.value = null
+    return
+  }
+  yandexLoading.value = true
+  yandexError.value = null
+  try {
+    yandex.value = await api.get<AnalyticsPageDetailsResponse>('/api/search-analytics/page', {
+      query: { path: props.path }
+    })
+  } catch (e: any) {
+    yandex.value = null
+    // 404 = по странице ещё нет выгрузки Яндекса — это не ошибка
+    const status = e?.statusCode ?? e?.status ?? e?.response?.status
+    if (status !== 404) {
+      yandexError.value = e?.data?.statusMessage || e?.statusMessage || 'Не удалось загрузить данные Яндекса'
+    }
+  } finally {
+    yandexLoading.value = false
+  }
+}
+
+watch(() => [props.path, props.isAdmin], loadYandex, { immediate: true })
+
+const yandexKpis = computed(() => {
+  const t = yandex.value?.totals
+  if (!t) return []
+  return [
+    { label: 'Показы', value: formatNumber(t.impressions) },
+    { label: 'Клики', value: formatNumber(t.clicks) },
+    { label: 'CTR', value: `${t.ctr}%` },
+    { label: 'Ср. позиция', value: String(t.position) },
+    { label: 'Запросов', value: formatNumber(t.queries) },
+  ]
+})
+
+const yandexTopQueries = computed<AnalyticsQueryRow[]>(() =>
+  [...(yandex.value?.queries ?? [])]
+    .sort((a, b) => (b.clicks - a.clicks) || (b.impressions - a.impressions))
+    .slice(0, 5)
+)
 
 // ── KPI ────────────────────────────────────────────────────────────────
 interface KpiItem {
@@ -541,6 +623,20 @@ onBeforeUnmount(() => {
 <style lang="scss" scoped>
 @use './online.shared.scss';
 @use './analytics-details.shared.scss';
+
+.yandex-queries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  margin-top: 8px;
+  font-size: var(--crm-text-xs);
+  color: var(--crm-text-secondary);
+
+  &__item {
+    color: var(--crm-text-primary);
+  }
+}
 
 .details-scroll-list {
   display: flex;

@@ -532,6 +532,7 @@
       v-model:visible="detailsVisible"
       :stack="detailsStack"
       :days="statsDays"
+      :is-admin="isAdmin"
       @push="pushStep"
       @pop="popStep"
       @goto="goToStep"

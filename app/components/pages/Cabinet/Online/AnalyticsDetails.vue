@@ -37,6 +37,7 @@
         v-if="current?.kind === 'page'"
         :path="current.id"
         :days="days"
+        :is-admin="isAdmin"
         @open-visitor="openVisitor"
         @open-session="openSession"
       />
@@ -70,6 +71,8 @@ const props = defineProps<{
   stack: AnalyticsStep[]
   /** Период аналитики из карточки (дней) */
   days: number
+  /** Показывать блок поиска Яндекса (только admin) */
+  isAdmin?: boolean
 }>()
 
 const emit = defineEmits<{

@@ -523,7 +523,8 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
   '/api/dadata': { type: 'role', value: 'admin' },
 
   // 📊 Аналитика (Яндекс Вебмастер, страница /cabinet/analytics): пока только администратор.
-  // Префикс покрывает /api/search-analytics/pages, /page, /refresh, /check, /auto.
+  // Префикс покрывает /api/search-analytics/pages, /page, /refresh, /check, /auto,
+  // а также сквозные /overview, /queries, /opportunities.
   // ⚠️ Не '/api/analytics': этот путь уже занят правилом дашборда выше.
   '/api/search-analytics': { type: 'role', value: 'admin' },
 
