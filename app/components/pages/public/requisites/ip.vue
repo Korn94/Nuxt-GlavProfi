@@ -2076,20 +2076,22 @@ Email: glavprofi@yandex.ru
 ========================================== */
 @media print {
   // === СКРЫВАЕМ ГЛОБАЛЬНЫЕ ЭЛЕМЕНТЫ САЙТА ===
-  :global(header),
-  :global(nav),
-  :global([data-header]),
-  :global([data-nav]),
+  // ⚠️ Глобальный `header` скрывать НЕЛЬЗЯ: под него попадает и шапка самой
+  // страницы `<header class="company-hero">` → на печати заголовок с ИНН/ОГРНИП
+  // пропадал (а стили для него в этом же блоке есть).
+  // Шапка сайта целиком лежит в `.header-container` (desktop + mobile),
+  // подвал — `footer.footer` (не путать с `.page-footer` самой страницы).
+  :global(.header-container),
+  :global(.mobile-bottom-nav),
   :global(footer:not(.page-footer)),
   :global(.site-header),
   :global(.site-nav),
   :global(.site-footer),
   :global(.layout-header),
   :global(.layout-footer),
-  :global([class*="Header"]),
-  :global([class*="Nav"]),
-  :global([class*="Menu"]),
-  :global([class*="menu"]) {
+  :global(.snowfall),        // сезонный canvas из layouts/default.vue
+  :global(.scroll-top),      // кнопка «наверх» из layouts/default.vue
+  :global(.notif-container) {
     display: none !important;
   }
 
@@ -2104,7 +2106,10 @@ Email: glavprofi@yandex.ru
     print-color-adjust: exact !important;
   }
 
-  html, body {
+  // ⚠️ `:global()` обязателен: без него scoped-стили дают `html[data-v-…]`
+  // и правило не срабатывает.
+  :global(html),
+  :global(body) {
     margin: 0 !important;
     padding: 0 !important;
     background: #fff !important;
@@ -2149,8 +2154,8 @@ Email: glavprofi@yandex.ru
 
   // === HERO — компактный заголовок ===
   .company-hero {
-    padding: 0.8rem 1rem !important;
-    margin-bottom: 0.6rem !important;
+    padding: 0.55rem 0.8rem !important;
+    margin-bottom: 0.4rem !important;
     border-radius: 0 !important;
     box-shadow: none !important;
     background: #f5f8fb !important;
@@ -2160,7 +2165,12 @@ Email: glavprofi@yandex.ru
     page-break-inside: avoid;
   }
 
+  // ⚠️ В печати ширина листа — 703px (186мм), поэтому срабатывает мобильный
+  // брейкпоинт `@media (max-width: 900px)` и статус «Действующий ИП» уезжает
+  // на вторую строку (+30px). Возвращаем строку в одну линию.
   .company-hero__main {
+    flex-direction: row !important;
+    align-items: center !important;
     gap: 0.8rem !important;
   }
 
@@ -2169,14 +2179,14 @@ Email: glavprofi@yandex.ru
   }
 
   .company-logo {
-    width: 44px !important;
-    height: 44px !important;
+    width: 38px !important;
+    height: 38px !important;
     background: #e8e8e8 !important;
     color: #333 !important;
     box-shadow: none !important;
     border-radius: 8px !important;
 
-    svg { width: 26px !important; height: 26px !important; }
+    svg { width: 22px !important; height: 22px !important; }
   }
 
   .company-hero__eyebrow {
@@ -2187,7 +2197,7 @@ Email: glavprofi@yandex.ru
 
   .company-hero__title {
     color: #111 !important;
-    font-size: 1.4rem !important;
+    font-size: 1.25rem !important;
     line-height: 1.1 !important;
     margin: 0 !important;
   }
@@ -2215,12 +2225,12 @@ Email: glavprofi@yandex.ru
   .company-hero__identifiers {
     grid-template-columns: repeat(2, 1fr) !important;
     gap: 0.4rem !important;
-    margin-top: 0.5rem !important;
+    margin-top: 0.35rem !important;
     max-width: 100% !important;
   }
 
   .identifier {
-    padding: 0.4rem 0.6rem !important;
+    padding: 0.3rem 0.6rem !important;
     background: #fff !important;
     color: #111 !important;
     border: 1px solid #ccc !important;
@@ -2239,8 +2249,8 @@ Email: glavprofi@yandex.ru
   }
 
   .company-hero__footer {
-    margin-top: 0.4rem !important;
-    padding-top: 0.4rem !important;
+    margin-top: 0.3rem !important;
+    padding-top: 0.3rem !important;
     border-top: 1px solid #ddd !important;
   }
 
@@ -2256,8 +2266,8 @@ Email: glavprofi@yandex.ru
 
   // === БАНКОВСКИЕ РЕКВИЗИТЫ ===
   .bank-card {
-    padding: 0.7rem 0.8rem !important;
-    margin-bottom: 0.5rem !important;
+    padding: 0.5rem 0.6rem !important;
+    margin-bottom: 0.35rem !important;
     border-radius: 0 !important;
     box-shadow: none !important;
     background: #fff !important;
@@ -2269,7 +2279,7 @@ Email: glavprofi@yandex.ru
   }
 
   .section-heading {
-    margin-bottom: 0.5rem !important;
+    margin-bottom: 0.35rem !important;
     gap: 0.5rem !important;
 
     &__icon {
@@ -2294,8 +2304,8 @@ Email: glavprofi@yandex.ru
   }
 
   .bank-recipient {
-    padding: 0.5rem 0.7rem !important;
-    margin-bottom: 0.4rem !important;
+    padding: 0.35rem 0.6rem !important;
+    margin-bottom: 0.3rem !important;
     background: #f5f5f5 !important;
     border: 1px solid #ddd !important;
     border-radius: 4px !important;
@@ -2314,11 +2324,11 @@ Email: glavprofi@yandex.ru
 
   .bank-details-grid {
     grid-template-columns: 1fr 1fr !important;
-    gap: 0.35rem !important;
+    gap: 0.25rem !important;
   }
 
   .bank-field {
-    padding: 0.4rem 0.6rem !important;
+    padding: 0.25rem 0.45rem !important;
     background: #fff !important;
     border: 1px solid #ddd !important;
     border-radius: 4px !important;
@@ -2331,17 +2341,17 @@ Email: glavprofi@yandex.ru
     &--wide { grid-column: 1 / -1 !important; }
 
     &__label {
-      margin-bottom: 0.15rem !important;
-      font-size: 0.62rem !important;
+      margin-bottom: 0.05rem !important;
+      font-size: 0.58rem !important;
       color: #666 !important;
     }
 
     &__value {
-      font-size: 0.78rem !important;
+      font-size: 0.74rem !important;
       color: #111 !important;
 
       &--mono {
-        font-size: 0.78rem !important;
+        font-size: 0.74rem !important;
         font-weight: 700 !important;
       }
     }
@@ -2351,7 +2361,7 @@ Email: glavprofi@yandex.ru
   .content-grid {
     display: grid !important;
     grid-template-columns: 1fr 1fr !important;
-    gap: 0.5rem !important;
+    gap: 0.35rem !important;
     margin-bottom: 0 !important;
   }
 
@@ -2399,6 +2409,40 @@ Email: glavprofi@yandex.ru
     }
   }
 
+  // === СТРОКИ РЕКВИЗИТОВ (CopyRow) ===
+  // Компонент общий с /requisites, поэтому ужимаем его только здесь, через :deep().
+  // Без этих правил строки печатались с экранными отступами (0.72rem сверху и
+  // снизу) и кеглем в rem: 12 строк «Об ИП» занимали ~650px, и страница
+  // уезжала на второй лист (раньше приходилось печатать на 85-86%).
+  // Сейчас весь лист — 931px при печатной области A4 1047px (277мм).
+  :deep(.copy-row) {
+    gap: 0.5rem !important;
+    padding: 0.18rem 0.3rem !important;
+    border-bottom-color: #eee !important;
+  }
+
+  :deep(.copy-row__label) {
+    // Уже колонка подписи → значение влезает в меньшее число строк
+    flex: 0 0 32% !important;
+    max-width: 34% !important;
+    font-size: 0.62rem !important;
+    line-height: 1.3 !important;
+  }
+
+  :deep(.copy-row__value) {
+    font-size: 0.68rem !important;
+    line-height: 1.3 !important;
+  }
+
+  :deep(.copy-row.is-mono .copy-row__value) {
+    font-size: 0.64rem !important;
+  }
+
+  :deep(.copy-row__action),
+  :deep(.copy-row__icon) {
+    display: none !important;
+  }
+
   // === КОНТАКТЫ ===
   .contact-person {
     padding: 0.4rem !important;
@@ -2417,6 +2461,23 @@ Email: glavprofi@yandex.ru
 
     &__name { font-size: 0.75rem !important; }
     &__role { font-size: 0.62rem !important; }
+  }
+
+  // Мессенджеры (MAX / Telegram) — компактнее, чтобы «Контакты» не растягивали строку сетки
+  .messenger-links {
+    margin-top: 0.3rem !important;
+    padding-top: 0.3rem !important;
+    gap: 0.4rem !important;
+  }
+
+  .messenger-link {
+    padding: 0.25rem 0.55rem !important;
+    font-size: 0.68rem !important;
+  }
+
+  .messenger-link :deep(.messenger-link__icon) {
+    width: 16px !important;
+    height: 16px !important;
   }
 
   // === АДРЕС ===
