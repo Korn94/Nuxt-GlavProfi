@@ -1,20 +1,15 @@
 <!-- app/components/pages/Cabinet/settings/personal/index.vue -->
 <template>
   <div class="personal-settings-page">
-    <PagesCabinetUiLayoutPageTitle
-      title="Личные настройки"
-      subtitle="Тема оформления и уведомления — сохраняются за вашим аккаунтом"
-      icon="mdi:account-cog"
-    >
-      <template #actions>
+    <div class="personal-settings-page__content">
+      <!-- 💾 Индикатор сохранения (заголовок раздела — в общем shell настроек) -->
+      <Transition name="fade">
         <span v-if="settingsStore.isSaving" class="saving-indicator">
           <Icon name="mdi:sync" size="14" class="spin" />
           Сохранение…
         </span>
-      </template>
-    </PagesCabinetUiLayoutPageTitle>
+      </Transition>
 
-    <div class="personal-settings-page__content">
       <!-- 🎨 Цветовая тема -->
       <section class="settings-card">
         <header class="settings-card__head">
@@ -267,9 +262,20 @@ async function handleReset() {
 .saving-indicator {
   display: inline-flex;
   align-items: center;
+  align-self: flex-end;
   gap: 0.375rem;
   font-size: var(--crm-text-xs);
   color: var(--crm-text-muted);
+}
+
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
 }
 
 .spin {

@@ -43,11 +43,19 @@ const route = useRoute()
  * Для карточки объекта (/cabinet/objects/:id) ключ не зависит от ID и query:
  * при переключении объекта компонент страницы переиспользуется, поэтому
  * шапка, карточка организации и вкладки объектов не размонтируются и не мигают.
+ *
+ * Для раздела настроек (/cabinet/settings/*) ключ фиксируется на родительском
+ * маршруте '/cabinet/settings': общий shell (заголовок «Настройки» + табы
+ * подразделов) остаётся смонтированным, а внутренний <NuxtPage /> меняет
+ * только контент подраздела — переключение табов без пересоздания шапки.
+ *
  * Для всех остальных страниц поведение прежнее — ключ равен route.fullPath.
  */
 const pageKey = computed(() => {
   const recordPath = route.matched[route.matched.length - 1]?.path
-  return recordPath === '/cabinet/objects/:id' ? recordPath : route.fullPath
+  if (recordPath === '/cabinet/objects/:id') return recordPath
+  if (recordPath?.startsWith('/cabinet/settings')) return '/cabinet/settings'
+  return route.fullPath
 })
 
 // ✅ Трекинг активности/AFK больше не живёт в layout кабинета: он глобальный

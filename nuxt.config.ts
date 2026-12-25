@@ -368,6 +368,11 @@ export default defineNuxtConfig({
           'Access-Control-Allow-Headers': 'Content-Type, Authorization'
         }
       },
+      // ⚙️ Корень раздела настроек — родительский маршрут без контента,
+      // ведём на первый подраздел (личные настройки)
+      '/cabinet/settings': {
+        redirect: { to: '/cabinet/settings/personal', statusCode: 302 }
+      },
       // Диагностика переименована: /cabinet/testpage → /cabinet/diagnostics
       // (старые закладки админов продолжают работать)
       '/cabinet/testpage': {

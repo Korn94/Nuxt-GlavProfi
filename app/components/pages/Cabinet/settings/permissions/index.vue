@@ -1,31 +1,8 @@
 <!-- app/components/pages/Cabinet/settings/permissions/index.vue -->
 <template>
   <div class="permissions-page">
-    <!-- ============================================
-         ОБЩИЙ ЗАГОЛОВОК СТРАНИЦЫ (как на остальных страницах кабинета)
-         ============================================ -->
-    <PagesCabinetUiLayoutPageTitle
-      title="Матрица доступа"
-      subtitle="Права ролей и индивидуальные права пользователей"
-      icon="mdi:shield-key"
-    >
-      <template #actions>
-        <span v-if="syncing" class="sync-indicator">
-          <Icon name="mdi:sync" size="14" class="spin" />
-          Синхронизация…
-        </span>
-        <button
-          type="button"
-          class="crm-btn crm-btn--ghost crm-btn--sm"
-          :disabled="loading || saving"
-          @click="reloadAll"
-        >
-          <Icon name="mdi:refresh" size="14" />
-          Обновить
-        </button>
-      </template>
-    </PagesCabinetUiLayoutPageTitle>
-
+    <!-- Заголовок раздела «Настройки» и переключатель подразделов —
+         в общем shell (app/components/pages/Cabinet/settings/index.vue) -->
     <div class="permissions-page__content">
       <!-- ============================================
            БЛОКИРОВКА: нет прав на просмотр настроек
@@ -44,29 +21,47 @@
           </div>
         </Transition>
 
-        <!-- Переключатель режима -->
-        <nav class="mode-tabs">
-          <button
-            type="button"
-            class="mode-tab"
-            :class="{ 'mode-tab--active': mode === 'roles' }"
-            @click="handleModeChange('roles')"
-          >
-            <Icon name="mdi:account-group" size="18" />
-            <span>Роли</span>
-            <span class="mode-tab__count">{{ roles.length }}</span>
-          </button>
-          <button
-            type="button"
-            class="mode-tab"
-            :class="{ 'mode-tab--active': mode === 'users' }"
-            @click="handleModeChange('users')"
-          >
-            <Icon name="mdi:account-cog" size="18" />
-            <span>Пользователи</span>
-            <span class="mode-tab__count">{{ users.length }}</span>
-          </button>
-        </nav>
+        <!-- Панель управления: переключатель режима + действия -->
+        <div class="permissions-toolbar">
+          <nav class="mode-tabs">
+            <button
+              type="button"
+              class="mode-tab"
+              :class="{ 'mode-tab--active': mode === 'roles' }"
+              @click="handleModeChange('roles')"
+            >
+              <Icon name="mdi:account-group" size="18" />
+              <span>Роли</span>
+              <span class="mode-tab__count">{{ roles.length }}</span>
+            </button>
+            <button
+              type="button"
+              class="mode-tab"
+              :class="{ 'mode-tab--active': mode === 'users' }"
+              @click="handleModeChange('users')"
+            >
+              <Icon name="mdi:account-cog" size="18" />
+              <span>Пользователи</span>
+              <span class="mode-tab__count">{{ users.length }}</span>
+            </button>
+          </nav>
+
+          <div class="permissions-toolbar__actions">
+            <span v-if="syncing" class="sync-indicator">
+              <Icon name="mdi:sync" size="14" class="spin" />
+              Синхронизация…
+            </span>
+            <button
+              type="button"
+              class="crm-btn crm-btn--ghost crm-btn--sm"
+              :disabled="loading || saving"
+              @click="reloadAll"
+            >
+              <Icon name="mdi:refresh" size="14" />
+              Обновить
+            </button>
+          </div>
+        </div>
 
         <!-- Данные изменились на сервере, а есть несохранённые правки -->
         <div v-if="remoteChanged" class="remote-banner">
@@ -731,6 +726,22 @@ async function handleAcceptServerState(): Promise<void> {
   color: var(--crm-text-muted);
 }
 
+// ── ПАНЕЛЬ УПРАВЛЕНИЯ (РЕЖИМ + ДЕЙСТВИЯ) ───────────────
+.permissions-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+}
+
 // ── ПЕРЕКЛЮЧАТЕЛЬ РЕЖИМА ───────────────────────────────
 .mode-tabs {
   display: inline-flex;
@@ -739,7 +750,6 @@ async function handleAcceptServerState(): Promise<void> {
   background: var(--crm-bg-surface);
   border: 1px solid var(--crm-border);
   border-radius: var(--crm-radius-lg);
-  align-self: flex-start;
 }
 
 .mode-tab {

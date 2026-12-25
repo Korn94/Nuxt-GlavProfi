@@ -23,38 +23,20 @@
         </NuxtLink>
       </li>
     </template>
-
-    <!-- Переключатель темы -->
-    <li class="nav-divider" />
-    <li class="nav-item">
-      <button class="nav-link nav-link--theme" @click="toggleTheme" title="Переключить тему">
-        <span class="nav-link__icon">
-          <Icon :name="isDark ? 'mdi:weather-sunny' : 'mdi:weather-night'" size="18" />
-        </span>
-        <span class="nav-link__label">{{ isDark ? 'Светлая тема' : 'Тёмная тема' }}</span>
-      </button>
-    </li>
   </ul>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { useThemeStore } from 'stores/settings/theme'
 import { usePermissions } from '~/composables/usePermissions'
 import type { Role } from 'shared/constants/roles'
 import type { PageSlug, PageAction } from 'shared/constants/permissions'
 
 const emit = defineEmits<{ closeSidebar: [] }>()
-const themeStore = useThemeStore()
 const { can, hasRole, isReady } = usePermissions()
 
 // Флаг завершения гидратации
 const isHydrated = ref(false)
-const isDark = computed(() => themeStore.isDark)
-
-function toggleTheme() {
-  themeStore.toggleTheme()
-}
 
 // ============================================
 // ТИПИЗАЦИЯ ПУНКТА МЕНЮ (новая система)
@@ -82,7 +64,8 @@ interface MenuItem {
 function getSkeletonMenu(): MenuItem[] {
   // Количество пунктов между разделителями — как в реальном меню,
   // чтобы после гидратации не было скачка высоты сайдбара
-  const groups = [6, 3, 1, 1]
+  // Группы: Основные (6) | Онлайн, Диагностика, Аналитика, Ещё (4) | На сайт (1)
+  const groups = [6, 4, 1]
   const items: MenuItem[] = []
 
   groups.forEach((count, groupIndex) => {
@@ -115,7 +98,11 @@ function getSkeletonMenu(): MenuItem[] {
 //     кейсы, реквизиты ООО/ИП, коммерческие предложения (/offers/*,
 //     список авто-собирается) и Тест2
 // - На сайт — публичный, показываем только admin
-// - Настройки (settings)
+//
+// ⚙️ Настройки в меню НЕ показываются: единая точка входа — шестерёнка
+// в футере сайдбара (Layout/Cabinet/Header/index.vue → /cabinet/settings).
+// Внутри раздела настроек подразделы переключаются табами
+// (shared/constants/settingsSections.ts), права — по slug `settings`.
 //
 // Прайс-лист (price) — в меню НЕ показывается, управляется
 // непосредственно на публичной странице сайта
@@ -231,19 +218,7 @@ const menuItems: MenuItem[] = [
     path: '/',
     icon: 'mdi:web',
     check: () => hasRole('admin')
-  },
-
-  { id: 'div-3', divider: true },
-
-  // Настройки — settings (требуется canEdit)
-  {
-    id: 'permissions',
-    title: 'Настройки',
-    path: '/cabinet/settings/permissions',
-    icon: 'mdi:cog',
-    page: 'settings',
-    action: 'edit'
-  },
+  }
 ]
 
 // ============================================
@@ -380,19 +355,6 @@ onMounted(() => {
 
     &:hover {
       background: var(--crm-accent-dim);
-    }
-  }
-
-  &--theme {
-    width: 100%;
-    background: transparent;
-    border: none;
-    cursor: pointer;
-    text-align: left;
-
-    &:hover {
-      background: var(--crm-bg-elevated);
-      color: var(--crm-text-primary);
     }
   }
 }

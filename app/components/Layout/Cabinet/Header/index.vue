@@ -88,10 +88,11 @@
         <NuxtLink
           to="/cabinet/settings/personal"
           class="sidebar-footer__settings"
-          title="Личные настройки"
+          :class="{ 'sidebar-footer__settings--active': isSettingsActive }"
+          title="Настройки"
           @click="closeSidebarOnMobile"
         >
-          <Icon name="mdi:account-cog-outline" size="18" />
+          <Icon name="mdi:cog" size="18" />
         </NuxtLink>
         <button class="sidebar-footer__logout" @click="handleLogout" title="Выйти">
           <Icon name="mdi:logout" size="18" />
@@ -104,15 +105,24 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from 'stores/auth'
 import { usePermissions } from '~/composables/usePermissions'
 import CrmMenu from './ui/crm.vue'
 import BoardsMenu from './ui/boards.vue'
 
 const router = useRouter()
+const route = useRoute()
 const authStore = useAuthStore()
 const { can } = usePermissions()
+
+/**
+ * 🔘 Активен ли раздел настроек.
+ * Кнопка одна (шестерёнка в футере), а подразделов несколько
+ * (/cabinet/settings/personal, /cabinet/settings/permissions, ...),
+ * поэтому подсвечиваем её на любом пути внутри раздела.
+ */
+const isSettingsActive = computed(() => route.path.startsWith('/cabinet/settings'))
 
 // ============================================
 // ЕДИНСТВЕННЫЙ ИСТОЧНИК USER — authStore
@@ -559,7 +569,7 @@ $sidebar-width: 256px;
       color: var(--crm-text-primary);
     }
 
-    &.router-link-exact-active {
+    &--active {
       background: var(--crm-accent-dim);
       border-color: var(--crm-accent-border);
       color: var(--crm-accent);

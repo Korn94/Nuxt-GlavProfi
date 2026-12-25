@@ -169,6 +169,8 @@ function formatPath(path: string | null | undefined, objectName?: string | null)
     'cabinet/daily-work': 'Подневка', 'cabinet/contractors': 'Сотрудники',
     'cabinet/contractors/users': 'Сотрудники → Пользователи',
     'cabinet/portfolio': 'Кейсы', 'cabinet/price': 'Прайс-лист',
+    'cabinet/settings': 'Настройки',
+    'cabinet/settings/personal': 'Настройки → Личные настройки',
     'cabinet/settings/permissions': 'Настройки → Права доступа',
     'login': 'Вход',
     // Публичная часть сайта
@@ -202,6 +204,8 @@ function getPageIcon(path: string | null | undefined): string {
     'cabinet/materials': 'mdi:receipt-text-outline', 'cabinet/works': 'mdi:hammer-wrench',
     'cabinet/daily-work': 'mdi:calendar-check-outline', 'cabinet/contractors': 'mdi:account-group-outline',
     'cabinet/portfolio': 'mdi:folder-image', 'cabinet/price': 'mdi:currency-rub',
+    'cabinet/settings': 'mdi:cog',
+    'cabinet/settings/personal': 'mdi:account-cog-outline',
     'cabinet/settings/permissions': 'mdi:shield-account-outline', 'login': 'mdi:login',
     // Публичная часть сайта
     'about': 'mdi:information-outline', 'contacts': 'mdi:phone-outline',
