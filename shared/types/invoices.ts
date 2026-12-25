@@ -68,6 +68,8 @@ export interface InvoiceDTO {
   bankBik: string
   bankAccount: string
   bankCorrAccount: string
+  /** Показывать корр. счёт в печатной форме (нужен редко, по умолчанию скрыт) */
+  showCorrAccount: boolean
 
   // Покупатель
   buyerName: string
@@ -132,6 +134,8 @@ export interface InvoiceInput {
   bankKey?: string | null
   /** Переопределение расчётного счёта (например, если в справочнике он не заполнен) */
   bankAccount?: string | null
+  /** Показывать корр. счёт в печатной форме (редкий случай) */
+  showCorrAccount?: boolean | null
   status?: InvoiceStatus | null
 
   buyerName?: string | null

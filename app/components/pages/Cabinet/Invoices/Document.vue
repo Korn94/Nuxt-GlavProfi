@@ -39,12 +39,12 @@
           </tr>
           <tr>
             <td class="doc__bank-key">Сч. №</td>
-            <td class="doc__bank-val doc__num">{{ invoice.bankCorrAccount || '—' }}</td>
+            <td class="doc__bank-val doc__num">{{ invoice.bankAccount || '—' }}</td>
           </tr>
         </tbody>
       </table>
 
-      <table class="doc__grid doc__recipient">
+      <table class="doc__grid doc__recipient" :class="{ 'doc__recipient--corr': invoice.showCorrAccount }">
         <tbody>
           <tr>
             <td class="doc__bank-key">ИНН</td>
@@ -56,9 +56,12 @@
             <td class="doc__bank-key">Получатель</td>
             <td colspan="3" class="doc__recipient-name">{{ recipientName }}</td>
           </tr>
-          <tr>
-            <td class="doc__bank-key">Сч. №</td>
-            <td colspan="3" class="doc__bank-val doc__num">{{ invoice.bankAccount || '—' }}</td>
+          <!-- Счета в бланке поменяны местами: р/с (40…) — в блоке банка.
+               Кор. счёт (30…) печатается только по галочке в редакторе счёта
+               («Показывать кор. счёт в печатной форме») — нужен редко. -->
+          <tr v-if="invoice.showCorrAccount">
+            <td class="doc__bank-key">Кор. Сч. №</td>
+            <td colspan="3" class="doc__bank-val doc__num">{{ invoice.bankCorrAccount || '—' }}</td>
           </tr>
         </tbody>
       </table>
@@ -543,6 +546,9 @@ $accent-deep: #0b7ea8;
 
   &__recipient {
     .doc__bank-key { width: 14%; }
+
+    // Когда показан «Кор. Сч. №», колонка подписи шире — подпись длиннее
+    &--corr .doc__bank-key { width: 18%; }
   }
 
   // Поставщик и покупатель — две карточки рядом (на узком месте сложатся в колонку)

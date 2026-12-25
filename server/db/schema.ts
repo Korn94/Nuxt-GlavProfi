@@ -176,6 +176,9 @@ export const invoices = mysqlTable('invoices', {
   bankBik: varchar('bank_bik', { length: 9 }),
   bankAccount: varchar('bank_account', { length: 20 }),
   bankCorrAccount: varchar('bank_corr_account', { length: 20 }),
+  // Показывать корр. счёт в печатной форме (нужен редко — по умолчанию скрыт).
+  // В QR-код корр. счёт попадает всегда: он обязателен для СТ QR.
+  showCorrAccount: boolean('show_corr_account').default(false).notNull(),
 
   // Покупатель
   buyerName: varchar('buyer_name', { length: 500 }).notNull(),

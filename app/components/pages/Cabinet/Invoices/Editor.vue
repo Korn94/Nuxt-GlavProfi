@@ -92,6 +92,12 @@
           <span>К/с: <b>{{ currentBank?.corrAccount || '—' }}</b></span>
           <span v-if="!form.bankAccount" class="bank-preview__warn">⚠️ Не указан расчётный счёт — впишите его вручную</span>
         </div>
+        <!-- Корр. счёт в печатной форме нужен редко — по умолчанию строка скрыта.
+             В QR-код он попадает всегда (обязателен для СТ QR). -->
+        <label class="check">
+          <input v-model="form.showCorrAccount" type="checkbox" />
+          <span>Показывать кор. счёт в печатной форме</span>
+        </label>
       </section>
 
       <!-- 2. Покупатель -->
@@ -416,6 +422,8 @@ interface EditorForm {
   sellerKey: string
   bankKey: string
   bankAccount: string
+  /** Показывать корр. счёт в печатной форме (нужен редко) */
+  showCorrAccount: boolean
   status: InvoiceStatus
   buyerName: string
   buyerFullName: string
@@ -446,6 +454,7 @@ function createEmptyForm(): EditorForm {
     sellerKey: seller.key,
     bankKey: bank?.key || DEFAULT_BANK_KEY,
     bankAccount: bank?.account || '',
+    showCorrAccount: false,
     status: 'draft',
     buyerName: '',
     buyerFullName: '',
@@ -747,6 +756,7 @@ function fillForm(inv: InvoiceDTO) {
     sellerKey: inv.sellerKey,
     bankKey: inv.bankKey,
     bankAccount: inv.bankAccount,
+    showCorrAccount: Boolean(inv.showCorrAccount),
     status: inv.status,
     buyerName: inv.buyerName,
     buyerFullName: inv.buyerFullName || '',
@@ -786,6 +796,7 @@ function buildPayload(): InvoiceInput {
     sellerKey: form.value.sellerKey,
     bankKey: form.value.bankKey,
     bankAccount: form.value.bankAccount,
+    showCorrAccount: form.value.showCorrAccount,
     status: form.value.status,
     buyerName: form.value.buyerName,
     buyerFullName: form.value.buyerFullName,

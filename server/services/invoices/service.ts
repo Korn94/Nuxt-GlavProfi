@@ -446,6 +446,7 @@ function mapInvoiceRow(
     bankBik: row.bankBik || '',
     bankAccount: row.bankAccount || '',
     bankCorrAccount: row.bankCorrAccount || '',
+    showCorrAccount: Boolean(row.showCorrAccount),
 
     buyerName: row.buyerName,
     buyerFullName: row.buyerFullName || null,
@@ -637,6 +638,8 @@ export class InvoiceService {
       statusDate: now,
       paidAt: null,
       ...sellerSnapshot,
+      // Показывать корр. счёт в бланке — по умолчанию нет (нужен редко)
+      showCorrAccount: Boolean(input.showCorrAccount),
       buyerName,
       buyerFullName: cleanText(input.buyerFullName, 1000),
       buyerInn: cleanText(input.buyerInn, 12),
@@ -798,6 +801,11 @@ export class InvoiceService {
       if (bankAccount !== (existing.bankAccount || '')) {
         updates.bankAccount = bankAccount
       }
+    }
+
+    // Показывать корр. счёт в печатной форме (галочка в редакторе, нужна редко)
+    if (input.showCorrAccount !== undefined) {
+      updates.showCorrAccount = Boolean(input.showCorrAccount)
     }
 
     // ── Покупатель ─────────────────────────────────────────────
@@ -968,6 +976,7 @@ export class InvoiceService {
       sellerKey: source.sellerKey,
       bankKey: source.bankKey,
       bankAccount: source.bankAccount,
+      showCorrAccount: source.showCorrAccount,
       status: 'draft',
       buyerName: source.buyerName,
       buyerFullName: source.buyerFullName,

@@ -1,0 +1,1 @@
+ALTER TABLE `invoices` ADD `show_corr_account` boolean DEFAULT false NOT NULL;

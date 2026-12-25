@@ -9,14 +9,29 @@
  * клиент сканирует QR и получает готовое платёжное поручение
  * с реквизитами, суммой и назначением платежа.
  *
+ * Важно по стандарту (ГОСТ Р 56042-2014, СТ QR):
+ * - `Sum` — сумма платежа **в копейках**, целым числом без разделителя
+ *   (285 649,80 ₽ → `Sum=28564980`). Если записать рубли с точкой
+ *   (`Sum=285649.80`), приложение банка прочитает это как копейки
+ *   и покажет 2 856,50 ₽ — сумма «обрезается» в 100 раз;
+ * - `Purpose` — назначение платежа, не длиннее 210 знаков. Для счетов
+ *   без НДС в конец дописывается «, без НДС», чтобы пометка не терялась
+ *   в платёжном поручении.
+ *
  * Если обязательных реквизитов не хватает (например, не заполнен расчётный
  * счёт), функция возвращает null — QR не печатается.
  */
 import type { InvoiceDTO } from 'shared/types/invoices'
 import { formatDateRu } from 'shared/utils/invoiceFormat'
 
-/** Максимальная длина назначения платежа в СТ QR (ограничение банков) */
+/** Максимальная длина назначения платежа в СТ QR (ограничение стандарта) */
 const MAX_PURPOSE_LENGTH = 210
+
+/** Максимальная длина поля Sum в СТ QR (знаков, вместе с копейками) */
+const MAX_SUM_LENGTH = 18
+
+/** Пометка в назначении платежа для счетов без НДС */
+const NO_VAT_SUFFIX = ', без НДС'
 
 /** Оставляем только цифры (счета, БИК, ИНН, КПП) */
 function digitsOnly(value: string | null | undefined): string {
@@ -35,18 +50,45 @@ function cleanValue(value: string | null | undefined): string {
     .trim()
 }
 
-/** Сумма для поля Sum: «12345.67» (разделитель — точка, всегда 2 знака) */
+/**
+ * Сумма для поля Sum: по ГОСТ Р 56042-2014 — целое число копеек
+ * без разделителя (285 649,80 ₽ → «28564980»).
+ */
 function formatQrSum(value: number | string | null | undefined): string {
   const num = Number(value)
   if (!Number.isFinite(num) || num <= 0) return ''
-  return (Math.round((num + Number.EPSILON) * 100) / 100).toFixed(2)
+  const kopecks = Math.round(num * 100)
+  if (kopecks <= 0) return ''
+  const text = String(kopecks)
+  return text.length <= MAX_SUM_LENGTH ? text : ''
+}
+
+/** В тексте уже упомянут НДС — пометку «без НДС» не дописываем */
+function mentionsVat(text: string): boolean {
+  return /ндс/i.test(text)
+}
+
+/**
+ * Назначение платежа для Purpose: лимит 210 знаков, для счетов без НДС
+ * в конец дописывается «, без НДС». Лимит применяется к основной части,
+ * чтобы пометка про НДС не обрезалась.
+ */
+function formatQrPurpose(base: string, vatEnabled: boolean): string {
+  const suffix = vatEnabled || mentionsVat(base) ? '' : NO_VAT_SUFFIX
+  if (!suffix) return base.slice(0, MAX_PURPOSE_LENGTH)
+
+  const maxBase = MAX_PURPOSE_LENGTH - suffix.length
+  const head = base
+    .slice(0, maxBase)
+    .replace(/[\s.,;:!?-]+$/u, '')
+  return `${head}${suffix}`
 }
 
 /**
  * Строка СТ QR для счёта или null, если обязательных реквизитов недостаточно.
  *
  * @example
- *   ST00012|Name=ИП Главацкий П.Е.|PersonalAcc=40802810653000018724|BankName=…|BIC=045402601|…
+ *   ST00012|Name=ИП Главацкий П.Е.|PersonalAcc=40802810653000018724|BankName=…|BIC=045402601|…|Sum=28564980|Purpose=…, без НДС
  */
 export function buildInvoicePaymentQr(invoice: InvoiceDTO): string | null {
   const name = cleanValue(invoice.sellerName || invoice.sellerFullName)
@@ -88,7 +130,7 @@ export function buildInvoicePaymentQr(invoice: InvoiceDTO): string | null {
 
   const purposeSource = (invoice.paymentPurpose || '').trim()
     || `Оплата по счёту № ${invoice.number} от ${formatDateRu(invoice.invoiceDate)}`
-  const purpose = cleanValue(purposeSource).slice(0, MAX_PURPOSE_LENGTH)
+  const purpose = formatQrPurpose(cleanValue(purposeSource), Boolean(invoice.vatEnabled))
   if (purpose) parts.push(`Purpose=${purpose}`)
 
   return parts.join('|')
