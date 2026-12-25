@@ -81,5 +81,7 @@ export const {
   boardsActivityLog,
   // Партнёрская программа
   partners,
-  partnerLeads
+  partnerLeads,
+  // Персональные настройки пользователей (тема, уведомления)
+  userSettings
 } = schema

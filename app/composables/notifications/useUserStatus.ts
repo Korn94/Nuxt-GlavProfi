@@ -9,10 +9,11 @@
  * - Автоматическая подписка/отписка при монтировании
  */
 
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { socketService } from 'services/socket.service'
 import { useAuthStore } from '../../../stores/auth'
 import { useNotifications } from '../useNotifications'
+import { useUserSettingsStore } from 'stores/settings/userSettings'
 import type { UserStatusEvent } from '../../../server/socket/events/status'
 
 /**
@@ -50,6 +51,7 @@ export function useUserStatusNotifications() {
   
   const authStore = useAuthStore()
   const notifications = useNotifications()
+  const userSettingsStore = useUserSettingsStore()
   
   // ============================================
   // STATE
@@ -67,15 +69,19 @@ export function useUserStatusNotifications() {
   const recentEvents = ref<Set<string>>(new Set())
   
   /**
-   * Настройки уведомлений
+   * Настройки уведомлений — из персональных настроек пользователя (БД).
+   * Computed: изменения на странице настроек применяются без перезагрузки.
    */
-  const settings = ref<UserStatusSettings>({
-    enabled: true,
-    showOnline: true,
-    showOffline: true,
-    showAFK: true,
-    soundEnabled: false,
-    duration: 5000 // 5 секунд
+  const settings = computed<UserStatusSettings>(() => {
+    const us = userSettingsStore.settings.notifications.userStatus
+    return {
+      enabled: us.enabled,
+      showOnline: us.showOnline,
+      showOffline: us.showOffline,
+      showAFK: us.showAFK,
+      soundEnabled: us.soundEnabled,
+      duration: us.duration
+    }
   })
   
   // ============================================
@@ -221,6 +227,11 @@ export function useUserStatusNotifications() {
     }
     
     // Проверяем настройки для конкретного типа статуса
+    if (!settings.value.enabled) {
+      console.debug('[UserStatus] ⏭️ Уведомления о статусах отключены в настройках')
+      return
+    }
+
     const showTypeKey = `show${data.type.charAt(0).toUpperCase() + data.type.slice(1)}` as keyof UserStatusSettings
     if (!settings.value[showTypeKey]) {
       console.debug(`[UserStatus] ⏭️ Тип статуса "${data.type}" отключён в настройках`)

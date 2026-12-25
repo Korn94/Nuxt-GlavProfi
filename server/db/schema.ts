@@ -1,6 +1,7 @@
 // server/db/schema.ts
 import { mysqlTable, serial, varchar, text, decimal, datetime, int, boolean, bigint, index, uniqueIndex, json, type AnyMySqlColumn } from 'drizzle-orm/mysql-core'
 import { sql } from 'drizzle-orm'
+import type { UserSettingsPatch } from 'shared/types/userSettings'
 
 // Таблица пользователей
 export const users = mysqlTable('users', {
@@ -1625,3 +1626,39 @@ export const analyticsYaQueries = mysqlTable('analytics_ya_queries', {
   rowUnique: uniqueIndex('analytics_ya_queries_uq').on(table.path, table.date, table.query, table.region),
   pathDateIndex: index('analytics_ya_queries_path_date_idx').on(table.path, table.date)
 }))
+
+
+// ============================================
+// ⚙️ ПЕРСОНАЛЬНЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЕЙ
+// ============================================
+// Одна строка на пользователя. В `settings` — только ПЕРЕОПРЕДЕЛЕНИЯ от дефолтов
+// (sparse JSON), например:
+//   { "theme": { "cabinet": "light" },
+//     "notifications": { "userStatus": { "soundEnabled": true } } }
+//
+// Дефолты, валидация и слияние — в коде:
+//   shared/types/userSettings.ts     — Zod-схемы и типы (UserSettings / UserSettingsPatch)
+//   shared/constants/userSettings.ts — USER_SETTINGS_DEFAULTS
+//   shared/utils/userSettings.ts     — normalize / diff / apply
+//
+// 🔮 Новая настройка = правка реестра в shared/, БЕЗ миграции БД: у существующих
+// пользователей ключа нет → слияние с дефолтами подставит значение.
+// Приложение читает/пишет только через server/utils/userSettings.ts и /api/settings.
+export const userSettings = mysqlTable('user_settings', {
+  id: serial('id').primaryKey(),
+  userId: bigint('user_id', { mode: 'number', unsigned: true })
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  settings: json('settings').$type<UserSettingsPatch>().notNull(),
+  // Версия структуры настроек (для будущих миграций формата JSON)
+  version: int('version').default(1).notNull(),
+  createdAt: datetime('created_at', { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: datetime('updated_at', { mode: 'string' })
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull()
+    .$type<string>()
+}, (table) => ({
+  // Одна строка настроек на пользователя (NULL не бывает — userId NOT NULL)
+  userUnique: uniqueIndex('user_settings_user_uq').on(table.userId)
+}))
+

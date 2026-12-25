@@ -22,6 +22,8 @@ import { users } from '../../db/schema'
 import { eq } from 'drizzle-orm'
 import { createImpersonationToken } from '../../utils/impersonation'
 import { getUserPermissionsResponse, type DbUser } from '../../utils/permissions'
+import { getUserSettings } from '../../utils/userSettings'
+import type { UserSettings } from 'shared/types/userSettings'
 
 const BodySchema = z.object({
   userId: z.number().int().positive()
@@ -67,6 +69,18 @@ export default eventHandler(async (event) => {
   const viewToken = await createImpersonationToken(admin.id, target.id, target.login, target.role)
   const permissions = await getUserPermissionsResponse(target)
 
+  // ⚙️ Персональные настройки целевого пользователя (тема/уведомления) —
+  // чтобы интерфейс «как у пользователя» выглядел как у него. В своём try/catch.
+  let settings: UserSettings | undefined
+  let settingsSaved = false
+  try {
+    const stored = await getUserSettings(target.id)
+    settings = stored.settings
+    settingsSaved = stored.hasSaved
+  } catch (settingsError) {
+    console.error('[Impersonation] Не удалось загрузить настройки пользователя:', settingsError)
+  }
+
   const adminName = admin.name || admin.login
 
   console.log(
@@ -85,6 +99,8 @@ export default eventHandler(async (event) => {
       updatedAt: target.updatedAt
     },
     permissions,
+    settings,
+    settingsSaved,
     impersonatedBy: {
       id: admin.id,
       name: adminName,

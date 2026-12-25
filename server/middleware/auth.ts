@@ -489,6 +489,24 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
   '/api/users/[id]': { type: 'page', value: 'users', action: 'view' },
 
   // ═══════════════════════════════════════════════════════════════
+  // ⚙️ ЛИЧНЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ (user_settings)
+  // ═══════════════════════════════════════════════════════════════
+  // Любой авторизованный пользователь — и только СВОИ данные:
+  // userId берётся из event.context.user (JWT), а не из запроса.
+  // ⚠️ Шаблон '/api/settings' матчится как ПРЕФИКС — будущие админские
+  // эндпоинты чужих настроек вешать под /api/users/[id]/settings, а не под
+  // /api/settings/... (иначе они унаследуют доступ «любому авторизованному»).
+  '/api/settings': [
+    { type: 'custom', value: (user) => Number(user?.id) > 0, methods: ['GET'] },
+    { type: 'custom', value: (user) => Number(user?.id) > 0, methods: ['PUT'] }
+  ],
+  '/api/settings/reset': {
+    type: 'custom',
+    value: (user) => Number(user?.id) > 0,
+    methods: ['POST']
+  },
+
+  // ═══════════════════════════════════════════════════════════════
   // ⚙️ НАСТРОЙКИ ПРАВ (settings)
   // ═══════════════════════════════════════════════════════════════
   // Пакетная матрица доступа: чтение — settings.view, сохранение — settings.edit

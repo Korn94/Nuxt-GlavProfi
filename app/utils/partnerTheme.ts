@@ -11,8 +11,8 @@ export type PartnerThemeMode = 'light' | 'dark'
  *
  * ⚠️ Отдельная от админской `theme_mode` (stores/settings/theme.ts): у партнёра
  * дефолт — светлая, у админки — тёмная, и выбор в одном кабинете не должен
- * перетирать другой. Когда появится таблица настроек пользователей, cookie
- * станет лишь зеркалом серверного значения — см. stores/settings/partnerTheme.ts.
+ * перетирать другой. Сейчас cookie — лишь зеркало серверного значения
+ * (тема хранится в user_settings, см. stores/settings/partnerTheme.ts).
  */
 export const PARTNER_THEME_COOKIE = 'partner_theme_mode'
 

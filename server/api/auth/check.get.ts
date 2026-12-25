@@ -32,7 +32,9 @@ import { verifyToken } from '../../utils/jwt'
 import { extractJwt } from '../../utils/cookies' // ✅ Централизованный хелпер парсинга куки
 import { resolveEffectiveUser } from '../../utils/impersonation'
 import { getUserPermissionsResponse } from '../../utils/permissions'
+import { getUserSettings } from '../../utils/userSettings'
 import type { UserPermissionsResponse } from 'shared/types/permissions'
+import type { UserSettings } from 'shared/types/userSettings'
 
 export default defineEventHandler(async (event) => {
   // ============================================
@@ -91,6 +93,22 @@ export default defineEventHandler(async (event) => {
       console.error('[Auth/Check] Не удалось загрузить права пользователя:', permError)
     }
 
+    // ============================================
+    // 4.2. ПЕРСОНАЛЬНЫЕ НАСТРОЙКИ (тема, уведомления)
+    // ============================================
+    // Отдаём тем же ответом, чтобы authStore.init() применил тему из БД ещё
+    // на SSR/гидратации — без отдельного запроса и без мигания темы.
+    // ⚠️ В своём try/catch: сбой настроек не должен превращаться в 401.
+    let settings: UserSettings | undefined
+    let settingsSaved = false
+    try {
+      const stored = await getUserSettings(resolved.user.id)
+      settings = stored.settings
+      settingsSaved = stored.hasSaved
+    } catch (settingsError) {
+      console.error('[Auth/Check] Не удалось загрузить настройки пользователя:', settingsError)
+    }
+
     return {
       user: {
         id: resolved.user.id,
@@ -110,7 +128,9 @@ export default defineEventHandler(async (event) => {
             role: resolved.realUser.role
           }
         : null,
-      permissions
+      permissions,
+      settings,
+      settingsSaved
     }
   } catch (error) {
     // ============================================

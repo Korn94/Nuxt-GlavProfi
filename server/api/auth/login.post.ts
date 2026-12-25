@@ -30,6 +30,8 @@ import { parseLoginIdentifier } from 'shared/utils/authIdentifier'
 import { getObjectsByUser } from '../../utils/objects'
 import { createSession, closeZombieSessions } from '../../utils/sessions'
 import { getUserPermissionsResponse } from '../../utils/permissions'
+import { getUserSettings } from '../../utils/userSettings'
+import type { UserSettings } from 'shared/types/userSettings'
 import { resolveVisitorId } from '../../utils/visitorGuard'
 import { linkVisitorToUser } from '../../utils/visitorRegistry'
 import { scheduleVisitorsBroadcast } from '../../utils/visitor-broadcast'
@@ -185,6 +187,19 @@ export default eventHandler(async (event) => {
   // не делая отдельный запрос к /api/permissions
   const permissions = await getUserPermissionsResponse(user)
 
+  // ⚙️ Персональные настройки (тема, уведомления) — сразу в ответе логина,
+  // чтобы интерфейс применил их без дополнительного запроса.
+  // В своём try/catch: сбой настроек не должен ломать вход.
+  let settings: UserSettings | undefined
+  let settingsSaved = false
+  try {
+    const stored = await getUserSettings(user.id)
+    settings = stored.settings
+    settingsSaved = stored.hasSaved
+  } catch (settingsError) {
+    console.error('[Auth/Login] Не удалось загрузить настройки пользователя:', settingsError)
+  }
+
   // 📓 Аудит входов (logs/auth.log): успешный вход
   await logAuth('login-ok', {
     userId: user.id,
@@ -213,6 +228,8 @@ export default eventHandler(async (event) => {
       isVerified: true
     },
     sessionId: session?.sessionId,
-    permissions // ← НОВОЕ: права сразу в ответе
+    permissions, // ← НОВОЕ: права сразу в ответе
+    settings,
+    settingsSaved
   }
 })

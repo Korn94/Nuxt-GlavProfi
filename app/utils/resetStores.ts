@@ -34,7 +34,10 @@ const STORE_RESETTERS: Record<string, StoreReset> = {
     store.setError(null)
   },
   'price-edit': store => store.clearAllEditStates?.(),
-  'price-ui': store => store.resetUIState?.()
+  'price-ui': store => store.resetUIState?.(),
+  // Персональные настройки (тема/уведомления): сброс к дефолтам и возврат
+  // cookie-зеркал темы к дефолтам — чтобы следующий пользователь не унаследовал чужие
+  userSettings: store => store.clear?.()
 }
 
 /**

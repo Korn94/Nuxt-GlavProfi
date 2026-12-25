@@ -85,6 +85,14 @@
             <span class="sidebar-footer__role">{{ displayRole }}</span>
           </div>
         </div>
+        <NuxtLink
+          to="/cabinet/settings/personal"
+          class="sidebar-footer__settings"
+          title="Личные настройки"
+          @click="closeSidebarOnMobile"
+        >
+          <Icon name="mdi:account-cog-outline" size="18" />
+        </NuxtLink>
         <button class="sidebar-footer__logout" @click="handleLogout" title="Выйти">
           <Icon name="mdi:logout" size="18" />
         </button>
@@ -529,6 +537,33 @@ $sidebar-width: 256px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  &__settings {
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--crm-radius-md);
+    color: var(--crm-text-muted);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: var(--crm-transition);
+
+    &:hover {
+      background: var(--crm-bg-elevated);
+      border-color: var(--crm-border);
+      color: var(--crm-text-primary);
+    }
+
+    &.router-link-exact-active {
+      background: var(--crm-accent-dim);
+      border-color: var(--crm-accent-border);
+      color: var(--crm-accent);
+    }
   }
 
   &__logout {

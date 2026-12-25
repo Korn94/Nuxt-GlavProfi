@@ -1,0 +1,490 @@
+<!-- app/components/pages/Cabinet/settings/personal/index.vue -->
+<template>
+  <div class="personal-settings-page">
+    <PagesCabinetUiLayoutPageTitle
+      title="Личные настройки"
+      subtitle="Тема оформления и уведомления — сохраняются за вашим аккаунтом"
+      icon="mdi:account-cog"
+    >
+      <template #actions>
+        <span v-if="settingsStore.isSaving" class="saving-indicator">
+          <Icon name="mdi:sync" size="14" class="spin" />
+          Сохранение…
+        </span>
+      </template>
+    </PagesCabinetUiLayoutPageTitle>
+
+    <div class="personal-settings-page__content">
+      <!-- 🎨 Цветовая тема -->
+      <section class="settings-card">
+        <header class="settings-card__head">
+          <span class="settings-card__icon">
+            <Icon name="mdi:theme-light-dark" size="20" />
+          </span>
+          <div>
+            <h2 class="settings-card__title">Цветовая тема</h2>
+            <p class="settings-card__hint">
+              Тема CRM-кабинета. Кабинет партнёра переключается отдельно в его боковом меню.
+            </p>
+          </div>
+        </header>
+
+        <div class="theme-options">
+          <button
+            v-for="option in themeOptions"
+            :key="option.value"
+            type="button"
+            class="theme-option"
+            :class="{ 'theme-option--active': settingsStore.theme.cabinet === option.value }"
+            :disabled="settingsStore.isSaving"
+            @click="selectCabinetTheme(option.value)"
+          >
+            <Icon :name="option.icon" size="18" />
+            <span>{{ option.label }}</span>
+            <Icon
+              v-if="settingsStore.theme.cabinet === option.value"
+              name="mdi:check-circle"
+              size="16"
+              class="theme-option__check"
+            />
+          </button>
+        </div>
+      </section>
+
+      <!-- 🔔 Уведомления о статусах пользователей -->
+      <section class="settings-card">
+        <header class="settings-card__head">
+          <span class="settings-card__icon">
+            <Icon name="mdi:bell-ring-outline" size="20" />
+          </span>
+          <div>
+            <h2 class="settings-card__title">Уведомления о статусах пользователей</h2>
+            <p class="settings-card__hint">
+              Всплывающие уведомления, когда коллеги заходят в сеть, выходят или уходят в AFK.
+            </p>
+          </div>
+        </header>
+
+        <div class="settings-rows">
+          <label class="settings-row">
+            <span class="settings-row__label">Показывать уведомления о статусах</span>
+            <span class="toggle">
+              <input
+                type="checkbox"
+                :checked="userStatus.enabled"
+                :disabled="settingsStore.isSaving"
+                @change="onFlagChange('enabled', $event)"
+              >
+              <span class="toggle__slider" />
+            </span>
+          </label>
+
+          <label class="settings-row" :class="{ 'settings-row--disabled': !userStatus.enabled }">
+            <span class="settings-row__label">Вход в сеть (online)</span>
+            <span class="toggle">
+              <input
+                type="checkbox"
+                :checked="userStatus.showOnline"
+                :disabled="settingsStore.isSaving || !userStatus.enabled"
+                @change="onFlagChange('showOnline', $event)"
+              >
+              <span class="toggle__slider" />
+            </span>
+          </label>
+
+          <label class="settings-row" :class="{ 'settings-row--disabled': !userStatus.enabled }">
+            <span class="settings-row__label">Выход из сети (offline)</span>
+            <span class="toggle">
+              <input
+                type="checkbox"
+                :checked="userStatus.showOffline"
+                :disabled="settingsStore.isSaving || !userStatus.enabled"
+                @change="onFlagChange('showOffline', $event)"
+              >
+              <span class="toggle__slider" />
+            </span>
+          </label>
+
+          <label class="settings-row" :class="{ 'settings-row--disabled': !userStatus.enabled }">
+            <span class="settings-row__label">Отсутствие (AFK)</span>
+            <span class="toggle">
+              <input
+                type="checkbox"
+                :checked="userStatus.showAFK"
+                :disabled="settingsStore.isSaving || !userStatus.enabled"
+                @change="onFlagChange('showAFK', $event)"
+              >
+              <span class="toggle__slider" />
+            </span>
+          </label>
+
+          <label class="settings-row" :class="{ 'settings-row--disabled': !userStatus.enabled }">
+            <span class="settings-row__label">Звук уведомления</span>
+            <span class="toggle">
+              <input
+                type="checkbox"
+                :checked="userStatus.soundEnabled"
+                :disabled="settingsStore.isSaving || !userStatus.enabled"
+                @change="onFlagChange('soundEnabled', $event)"
+              >
+              <span class="toggle__slider" />
+            </span>
+          </label>
+
+          <label class="settings-row" :class="{ 'settings-row--disabled': !userStatus.enabled }">
+            <span class="settings-row__label">Длительность показа</span>
+            <select
+              class="settings-select"
+              :value="userStatus.duration"
+              :disabled="settingsStore.isSaving || !userStatus.enabled"
+              @change="onDurationChange"
+            >
+              <option v-for="opt in durationOptions" :key="opt.value" :value="opt.value">
+                {{ opt.label }}
+              </option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <!-- ♻️ Сброс к значениям по умолчанию -->
+      <section class="settings-card">
+        <header class="settings-card__head">
+          <span class="settings-card__icon settings-card__icon--muted">
+            <Icon name="mdi:restore" size="20" />
+          </span>
+          <div>
+            <h2 class="settings-card__title">Сброс настроек</h2>
+            <p class="settings-card__hint">
+              Вернуть тему и уведомления к значениям по умолчанию.
+            </p>
+          </div>
+        </header>
+        <div class="settings-actions">
+          <button
+            type="button"
+            class="crm-btn crm-btn--ghost crm-btn--sm"
+            :disabled="!settingsStore.hasSaved || settingsStore.isSaving"
+            @click="handleReset"
+          >
+            <Icon name="mdi:restore" size="14" />
+            Сбросить к умолчанию
+          </button>
+        </div>
+      </section>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useUserSettingsStore } from 'stores/settings/userSettings'
+import { useNotifications } from '~/composables/useNotifications'
+import type { UserThemeMode, UserStatusNotificationsPatch } from 'shared/types/userSettings'
+
+const settingsStore = useUserSettingsStore()
+const notifications = useNotifications()
+
+const userStatus = computed(() => settingsStore.userStatusNotifications)
+
+const themeOptions: Array<{ value: UserThemeMode; label: string; icon: string }> = [
+  { value: 'dark', label: 'Тёмная', icon: 'mdi:weather-night' },
+  { value: 'light', label: 'Светлая', icon: 'mdi:weather-sunny' },
+]
+
+const durationOptions = [
+  { value: 2000, label: '2 секунды' },
+  { value: 3000, label: '3 секунды' },
+  { value: 5000, label: '5 секунд' },
+  { value: 8000, label: '8 секунд' },
+  { value: 10000, label: '10 секунд' },
+]
+
+type UserStatusFlag = 'enabled' | 'showOnline' | 'showOffline' | 'showAFK' | 'soundEnabled'
+
+/**
+ * Выбор темы: patch сам применит её оптимистично (settings → theme-сторы)
+ * и сохранит в БД; при ошибке стор откатит тему обратно.
+ */
+function selectCabinetTheme(mode: UserThemeMode) {
+  if (settingsStore.isSaving || settingsStore.theme.cabinet === mode) return
+  void settingsStore.patch({ theme: { cabinet: mode } })
+}
+
+function patchUserStatus(patch: UserStatusNotificationsPatch) {
+  if (settingsStore.isSaving) return
+  void settingsStore.patch({ notifications: { userStatus: patch } })
+}
+
+function setUserStatusFlag(key: UserStatusFlag, value: boolean) {
+  const patch: UserStatusNotificationsPatch = {}
+  patch[key] = value
+  patchUserStatus(patch)
+}
+
+function onFlagChange(key: UserStatusFlag, event: Event) {
+  const target = event.target as HTMLInputElement | null
+  if (target) setUserStatusFlag(key, target.checked)
+}
+
+function onDurationChange(event: Event) {
+  const target = event.target as HTMLSelectElement | null
+  if (!target) return
+  const duration = Number(target.value)
+  if (Number.isFinite(duration)) patchUserStatus({ duration })
+}
+
+async function handleReset() {
+  if (settingsStore.isSaving || !settingsStore.hasSaved) return
+  const ok = await settingsStore.reset()
+  if (ok) {
+    notifications.success('Настройки сброшены к значениям по умолчанию', 'Готово')
+  }
+}
+</script>
+
+<style lang="scss" scoped>
+.personal-settings-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  background: var(--crm-bg-base);
+
+  &__content {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px 24px 40px;
+    max-width: 860px;
+
+    @media (max-width: 767.98px) {
+      padding: 12px 16px 32px;
+    }
+  }
+}
+
+// ── ИНДИКАТОР СОХРАНЕНИЯ ──────────────────────────────
+.saving-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: var(--crm-text-xs);
+  color: var(--crm-text-muted);
+}
+
+.spin {
+  animation: psp-spin 1s linear infinite;
+}
+
+@keyframes psp-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+// ── КАРТОЧКА СЕКЦИИ ───────────────────────────────────
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  background: var(--crm-bg-surface);
+  border: 1px solid var(--crm-border);
+  border-radius: var(--crm-radius-lg);
+
+  &__head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  &__icon {
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: var(--crm-radius-md);
+    background: var(--crm-accent-dim);
+    color: var(--crm-accent);
+
+    &--muted {
+      background: var(--crm-bg-overlay);
+      color: var(--crm-text-muted);
+    }
+  }
+
+  &__title {
+    margin: 0;
+    font-size: var(--crm-text-md);
+    font-weight: 600;
+    color: var(--crm-text-primary);
+  }
+
+  &__hint {
+    margin: 4px 0 0;
+    font-size: var(--crm-text-sm);
+    line-height: 1.45;
+    color: var(--crm-text-muted);
+  }
+}
+
+// ── ВЫБОР ТЕМЫ ────────────────────────────────────────
+.theme-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.theme-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  min-width: 140px;
+  background: var(--crm-bg-elevated);
+  border: 1px solid var(--crm-border);
+  border-radius: var(--crm-radius-md);
+  color: var(--crm-text-secondary);
+  font-family: var(--crm-font-sans);
+  font-size: var(--crm-text-sm);
+  cursor: pointer;
+  transition: var(--crm-transition);
+
+  &:hover:not(:disabled) {
+    border-color: var(--crm-border-hover);
+    color: var(--crm-text-primary);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  &--active {
+    background: var(--crm-accent-dim);
+    border-color: var(--crm-accent-border);
+    color: var(--crm-accent);
+  }
+
+  &__check {
+    margin-left: auto;
+  }
+}
+
+// ── СТРОКИ НАСТРОЕК ───────────────────────────────────
+.settings-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--crm-border);
+  font-size: var(--crm-text-sm);
+  color: var(--crm-text-secondary);
+  cursor: pointer;
+
+  &:first-child {
+    border-top: none;
+    padding-top: 0;
+  }
+
+  &:last-child {
+    padding-bottom: 0;
+  }
+
+  &--disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  &__label {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.settings-select {
+  padding: 6px 10px;
+  background: var(--crm-bg-elevated);
+  border: 1px solid var(--crm-border);
+  border-radius: var(--crm-radius-md);
+  color: var(--crm-text-primary);
+  font-family: var(--crm-font-sans);
+  font-size: var(--crm-text-sm);
+  cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+// ── ТУМБЛЕР (checkbox как switch) ─────────────────────
+.toggle {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: default;
+    }
+  }
+
+  &__slider {
+    position: relative;
+    width: 40px;
+    height: 22px;
+    border-radius: 11px;
+    background: var(--crm-bg-overlay);
+    border: 1px solid var(--crm-border);
+    transition: var(--crm-transition);
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--crm-text-secondary);
+      transition: var(--crm-transition);
+    }
+  }
+
+  input:checked + &__slider {
+    background: var(--crm-accent-dim);
+    border-color: var(--crm-accent-border);
+
+    &::after {
+      transform: translateX(18px);
+      background: var(--crm-accent);
+    }
+  }
+
+  input:disabled + &__slider {
+    opacity: 0.6;
+  }
+}
+
+// ── ДЕЙСТВИЯ ──────────────────────────────────────────
+.settings-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+</style>
+

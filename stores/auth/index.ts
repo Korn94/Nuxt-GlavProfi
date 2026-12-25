@@ -24,11 +24,13 @@ import { useNotifications } from '~/composables/useNotifications'
 import { useApi } from '~/composables/useApi'
 import { clearCurrentUser } from '~/composables/useCurrentUser'
 import { resetSessionStores } from '~/utils/resetStores'
+import { useUserSettingsStore } from 'stores/settings/userSettings'
 import type { User } from '~/types'
 
 import { ROLE_LEVELS, type Role } from 'shared/constants/roles'
 import type { PageSlug } from 'shared/constants/permissions'
 import type { PagePermissions, UserPermissionsResponse } from 'shared/types/permissions'
+import type { UserSettings } from 'shared/types/userSettings'
 
 // ============================================
 // ИНТЕРФЕЙСЫ
@@ -67,6 +69,9 @@ interface ImpersonateResponse {
   user: User
   permissions: UserPermissionsResponse
   impersonatedBy: ImpersonatorInfo
+  /** ⚙️ Персональные настройки целевого пользователя (тема, уведомления) */
+  settings?: UserSettings
+  settingsSaved?: boolean
 }
 
 /**
@@ -80,6 +85,9 @@ interface AuthResponse {
   user: User
   sessionId: string
   permissions?: UserPermissionsResponse
+  /** ⚙️ Персональные настройки (тема, уведомления) — применяются сразу после входа */
+  settings?: UserSettings
+  settingsSaved?: boolean
 }
 
 /**
@@ -95,6 +103,9 @@ interface AuthCheckResponse {
   impersonating?: boolean
   impersonator?: ImpersonatorInfo | null
   permissions?: UserPermissionsResponse
+  /** ⚙️ Персональные настройки (тема, уведомления) — для SSR/гидратации без мигания темы */
+  settings?: UserSettings
+  settingsSaved?: boolean
 }
 
 // ============================================
@@ -275,6 +286,10 @@ export const useAuthStore = defineStore('auth', {
         this.impersonator = checkRes.impersonator || null
         this.isAuthenticated = true
         this.initialized = true
+
+        // ⚙️ Персональные настройки (тема, уведомления, ...) — применяем сразу,
+        // чтобы SSR/гидратация отрисовали тему из БД без мигания.
+        this.applySettingsFromAuth(checkRes.settings, checkRes.settingsSaved)
       } catch (error) {
         console.error('[AuthStore] Ошибка проверки авторизации:', error)
         this.resetState()
@@ -291,6 +306,29 @@ export const useAuthStore = defineStore('auth', {
         } else {
           this.isChecking = false
         }
+      }
+    },
+
+    /**
+     * Применить персональные настройки из ответа auth-эндпоинта
+     * (/api/auth/check, /api/auth/login, /api/auth/impersonate).
+     *
+     * Если сервер не смог их отдать (settings === undefined) — на клиенте
+     * пробуем отдельный GET /api/settings; на SSR лишний запрос не делаем
+     * (тема возьмётся из cookie-зеркала, см. stores/settings/theme.ts).
+     */
+    applySettingsFromAuth(settings?: UserSettings, settingsSaved?: boolean): void {
+      try {
+        const settingsStore = useUserSettingsStore()
+        if (settings) {
+          settingsStore.applyFromServer(settings, settingsSaved === true)
+          return
+        }
+        if (process.client) {
+          void settingsStore.load()
+        }
+      } catch (error) {
+        console.error('[AuthStore] Не удалось применить персональные настройки:', error)
       }
     },
 
@@ -370,6 +408,9 @@ export const useAuthStore = defineStore('auth', {
         useCookie('view_token').value = null
         resetSessionStores()
 
+        // ⚙️ Персональные настройки нового пользователя (тема, уведомления)
+        this.applySettingsFromAuth(response.settings, response.settingsSaved)
+
         notifications.success(`Добро пожаловать, ${response.user.name}!`)
 
         if (process.client) {
@@ -432,6 +473,9 @@ export const useAuthStore = defineStore('auth', {
         // чтобы кабинет открывался с данными просматриваемого пользователя
         resetSessionStores()
 
+        // ⚙️ Настройки целевого пользователя (тема/уведомления) — «как у него»
+        this.applySettingsFromAuth(response.settings, response.settingsSaved)
+
         notifications.info(
           `Просмотр: ${response.user.name} (только чтение)`,
           'Режим просмотра'
@@ -465,12 +509,14 @@ export const useAuthStore = defineStore('auth', {
         // Удаляем токен просмотра
         useCookie('view_token').value = null
 
-        // Перезагружаем реальные user + права (уже как админ)
+        // Перезагружаем реальные user + права (уже как админ).
+        // ⚠️ resetSessionStores() — ДО init(true): иначе сброс сторов сотрёт
+        // только что применённые персональные настройки админа.
         this.isImpersonating = false
         this.impersonator = null
+        resetSessionStores()
         await this.init(true)
         clearCurrentUser()
-        resetSessionStores()
 
         notifications.success('Вы вернулись в свой аккаунт')
       } catch (error) {
@@ -479,8 +525,8 @@ export const useAuthStore = defineStore('auth', {
         useCookie('view_token').value = null
         this.isImpersonating = false
         this.impersonator = null
-        await this.init(true)
         resetSessionStores()
+        await this.init(true)
       }
     },
 
