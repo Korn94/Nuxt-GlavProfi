@@ -85,18 +85,21 @@
                 <span v-else>—</span>
               </td>
               <td class="cell-actions" @click.stop>
-                <button type="button" class="icon-btn" title="Печать / PDF" @click="openPrint(inv.id)">
-                  <Icon name="mdi:printer-outline" size="15" />
-                </button>
-                <button type="button" class="icon-btn" title="Редактировать" @click="openInvoice(inv.id)">
-                  <Icon name="mdi:pencil-outline" size="15" />
-                </button>
-                <button type="button" class="icon-btn" title="Сделать копию" @click="duplicateInvoice(inv.id)">
-                  <Icon name="mdi:content-duplicate" size="15" />
-                </button>
-                <button type="button" class="icon-btn icon-btn--danger" title="Удалить" @click="deleteInvoice(inv)">
-                  <Icon name="mdi:trash-can-outline" size="15" />
-                </button>
+                <!-- Флекс внутри ячейки: сама <td> обязана остаться table-cell, иначе рушится сетка таблицы -->
+                <div class="cell-actions__inner">
+                  <button type="button" class="icon-btn" title="Печать / PDF" @click="openPrint(inv.id)">
+                    <Icon name="mdi:printer-outline" size="15" />
+                  </button>
+                  <button type="button" class="icon-btn" title="Редактировать" @click="openInvoice(inv.id)">
+                    <Icon name="mdi:pencil-outline" size="15" />
+                  </button>
+                  <button type="button" class="icon-btn" title="Сделать копию" @click="duplicateInvoice(inv.id)">
+                    <Icon name="mdi:content-duplicate" size="15" />
+                  </button>
+                  <button type="button" class="icon-btn icon-btn--danger" title="Удалить" @click="deleteInvoice(inv)">
+                    <Icon name="mdi:trash-can-outline" size="15" />
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -476,17 +479,19 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
+// ⚠️ На <td> нельзя задавать display: flex — ячейка перестаёт быть table-cell,
+// браузер оборачивает её в анонимную ячейку и сетка таблицы «плывёт»
+// (колонки и строки разной высоты). Строим колонку через block-потомков.
 .cell-buyer {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-
   &__name {
+    display: block;
     color: var(--crm-text-primary);
     font-weight: 500;
   }
 
   &__inn {
+    display: block;
+    margin-top: 2px;
     font-size: var(--crm-text-xs);
     color: var(--crm-text-muted);
   }
@@ -499,13 +504,17 @@ onBeforeUnmount(() => {
 }
 
 .cell-object {
-  max-width: 200px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: 220px;
   color: var(--crm-text-muted);
 
+  // Обрезка с многоточием — на block-элементе внутри ячейки (на самой <td>
+  // text-overflow работает нестабильно и ломает расчёт ширины колонки).
   &__link {
+    display: block;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--crm-accent);
     text-decoration: none;
     transition: var(--crm-transition);
@@ -517,10 +526,15 @@ onBeforeUnmount(() => {
 }
 
 .cell-actions {
+  width: 1%; // колонка всегда сжимается до ширины кнопок
   white-space: nowrap;
-  display: flex;
-  gap: 4px;
-  align-items: center;
+
+  &__inner {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+  }
 }
 
 .inv-status {
