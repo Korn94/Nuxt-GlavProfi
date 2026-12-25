@@ -244,8 +244,10 @@ npm run start
 ### Финансы
 | Метод | Endpoint | Описание |
 |-------|----------|----------|
-| GET | `/api/expenses` | Расходы |
+| GET | `/api/expenses` | Расходы (постранично: `limit`/`offset`; фильтры `startDate`, `endDate`, `contractorType`, `contractorId`, `expenseType`) |
 | POST | `/api/expenses` | Создать расход |
+| GET | `/api/comings` | Приходы (постранично: `limit`/`offset`; фильтры `startDate`, `endDate`) |
+| POST | `/api/comings` | Создать приход |
 | GET | `/api/balance` | Баланс объекта |
 | GET | `/api/salary-deductions` | Зарплатные отчисления |
 

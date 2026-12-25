@@ -26,29 +26,29 @@
             <div class="ops-col__dot ops-col__dot--expense" />
             Расходы
           </div>
-          <span class="ops-col__count">{{ filteredExpenses.length }}</span>
+          <span class="ops-col__count">{{ expensesTotal }}</span>
         </div>
 
-        <!-- Загрузка -->
-        <div v-if="loading" class="ops-skeleton">
+        <!-- Загрузка первой страницы -->
+        <div v-if="loadingExpenses" class="ops-skeleton">
           <div v-for="i in 4" :key="i" class="skel" />
         </div>
 
         <!-- Ошибка -->
-        <div v-else-if="error" class="ops-state ops-state--error">
+        <div v-else-if="errorExpenses" class="ops-state ops-state--error">
           <Icon name="mdi:alert-circle-outline" size="24" />
-          <span>{{ error }}</span>
+          <span>{{ errorExpenses }}</span>
         </div>
 
         <!-- Пусто -->
-        <div v-else-if="!filteredExpenses.length" class="ops-state">
+        <div v-else-if="!expenses.length" class="ops-state">
           <Icon name="mdi:receipt-text-outline" size="28" />
           <span>Нет расходов за выбранный период</span>
         </div>
 
-        <!-- Список -->
-        <div v-else class="ops-items">
-          <div v-for="expense in filteredExpenses" :key="expense.id" class="op-item op-item--expense">
+        <!-- Список + догрузка по достижению конца -->
+        <div v-else ref="expenseListRef" class="ops-items">
+          <div v-for="expense in expenses" :key="expense.id" class="op-item op-item--expense">
             <div class="op-item__head">
               <span :class="['op-tag', `op-tag--${expense.expenseType}`]">
                 <Icon :name="getTypeIcon(expense.expenseType)" size="11" />
@@ -81,6 +81,30 @@
               </span>
             </div>
           </div>
+
+          <!-- Маркер дозагрузки: попал в зону видимости — грузим ещё 20 -->
+          <div ref="expenseSentinelRef" class="ops-sentinel">
+            <div v-if="loadingMoreExpenses" class="ops-sentinel__loader">
+              <span class="ops-spinner" />
+              Загрузка…
+            </div>
+            <button v-else-if="loadMoreErrorExpenses" class="ops-sentinel__more ops-sentinel__more--error"
+              @click="emit('load-more-expenses')">
+              <Icon name="mdi:alert-circle-outline" size="14" />
+              {{ loadMoreErrorExpenses }} — повторить
+            </button>
+            <button v-else-if="hasMoreExpenses && !expensesSentinel.supported" class="ops-sentinel__more"
+              @click="emit('load-more-expenses')">
+              <Icon name="mdi:chevron-down" size="14" />
+              Загрузить ещё
+            </button>
+            <span v-else-if="hasMoreExpenses" class="ops-sentinel__hint">
+              Показано {{ expenses.length }} из {{ expensesTotal }}
+            </span>
+            <span v-else class="ops-sentinel__hint ops-sentinel__hint--end">
+              Показаны все операции ({{ expensesTotal }})
+            </span>
+          </div>
         </div>
       </div>
 
@@ -91,16 +115,16 @@
             <div class="ops-col__dot ops-col__dot--income" />
             Приходы
           </div>
-          <span class="ops-col__count">{{ comings.length }}</span>
+          <span class="ops-col__count">{{ comingsTotal }}</span>
         </div>
 
-        <div v-if="loading" class="ops-skeleton">
+        <div v-if="loadingComings" class="ops-skeleton">
           <div v-for="i in 4" :key="i" class="skel" />
         </div>
 
-        <div v-else-if="error" class="ops-state ops-state--error">
+        <div v-else-if="errorComings" class="ops-state ops-state--error">
           <Icon name="mdi:alert-circle-outline" size="24" />
-          <span>{{ error }}</span>
+          <span>{{ errorComings }}</span>
         </div>
 
         <div v-else-if="!comings.length" class="ops-state">
@@ -108,7 +132,8 @@
           <span>Нет приходов за выбранный период</span>
         </div>
 
-        <div v-else class="ops-items">
+        <!-- Список + догрузка по достижению конца -->
+        <div v-else ref="comingListRef" class="ops-items">
           <div v-for="coming in comings" :key="coming.id" class="op-item op-item--income">
             <div class="op-item__head">
               <span class="op-tag op-tag--income">
@@ -134,6 +159,30 @@
               </span>
             </div>
           </div>
+
+          <!-- Маркер дозагрузки: попал в зону видимости — грузим ещё 20 -->
+          <div ref="comingSentinelRef" class="ops-sentinel">
+            <div v-if="loadingMoreComings" class="ops-sentinel__loader">
+              <span class="ops-spinner" />
+              Загрузка…
+            </div>
+            <button v-else-if="loadMoreErrorComings" class="ops-sentinel__more ops-sentinel__more--error"
+              @click="emit('load-more-comings')">
+              <Icon name="mdi:alert-circle-outline" size="14" />
+              {{ loadMoreErrorComings }} — повторить
+            </button>
+            <button v-else-if="hasMoreComings && !comingsSentinel.supported" class="ops-sentinel__more"
+              @click="emit('load-more-comings')">
+              <Icon name="mdi:chevron-down" size="14" />
+              Загрузить ещё
+            </button>
+            <span v-else-if="hasMoreComings" class="ops-sentinel__hint">
+              Показано {{ comings.length }} из {{ comingsTotal }}
+            </span>
+            <span v-else class="ops-sentinel__hint ops-sentinel__hint--end">
+              Показаны все операции ({{ comingsTotal }})
+            </span>
+          </div>
         </div>
       </div>
 
@@ -143,18 +192,63 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
+import { useLoadSentinel } from './composables/useLoadSentinel'
 
 const props = defineProps < {
   expenses: any[]
   comings: any[]
-  loading: boolean
-  error?: string | null
+  expensesTotal: number
+  comingsTotal: number
+  loadingExpenses: boolean
+  loadingComings: boolean
+  loadingMoreExpenses?: boolean
+  loadingMoreComings?: boolean
+  loadMoreErrorExpenses?: string | null
+  loadMoreErrorComings?: string | null
+  errorExpenses?: string | null
+  errorComings?: string | null
   objectLabels: Record < number, string>
 }> ()
 
-const emit = defineEmits < { 'filter-type': [type: string] } > ()
+const emit = defineEmits < {
+  'filter-type': [type: string]
+  'load-more-expenses': []
+  'load-more-comings': []
+} > ()
+
+// ── Догрузка по достижению конца списка ─────────────────────────────
+// Сервер отдаёт операции страницами по 20; когда маркер в конце колонки
+// становится виден, просим у родителя следующую страницу.
+const hasMoreExpenses = computed(() => props.expenses.length < props.expensesTotal)
+const hasMoreComings = computed(() => props.comings.length < props.comingsTotal)
+
+const expenseListRef = ref<HTMLElement | null>(null)
+const expenseSentinelRef = ref<HTMLElement | null>(null)
+
+const expensesSentinel = useLoadSentinel({
+  rootRef: expenseListRef,
+  sentinelRef: expenseSentinelRef,
+  canLoad: () =>
+    hasMoreExpenses.value && !props.loadingExpenses && !props.loadingMoreExpenses && !props.loadMoreErrorExpenses,
+  onLoad: () => emit('load-more-expenses'),
+  watchSource: () => [props.expenses.length, props.loadingExpenses, props.loadingMoreExpenses, props.loadMoreErrorExpenses]
+})
+
+const comingListRef = ref<HTMLElement | null>(null)
+const comingSentinelRef = ref<HTMLElement | null>(null)
+
+const comingsSentinel = useLoadSentinel({
+  rootRef: comingListRef,
+  sentinelRef: comingSentinelRef,
+  canLoad: () =>
+    hasMoreComings.value && !props.loadingComings && !props.loadingMoreComings && !props.loadMoreErrorComings,
+  onLoad: () => emit('load-more-comings'),
+  watchSource: () => [props.comings.length, props.loadingComings, props.loadingMoreComings, props.loadMoreErrorComings]
+})
 
 // ── Фильтр ──────────────────────────────────────────────────────────
+// Категория фильтруется на сервере (родитель перезагружает список),
+// здесь — только подсветка активной кнопки.
 const selectedExpenseType = ref('')
 
 function setFilter(type: string) {
@@ -207,11 +301,8 @@ const formatDate = (dateStr: string) => {
 }
 
 // ── Фильтрация ───────────────────────────────────────────────────────
-const filteredExpenses = computed(() => {
-  if (!Array.isArray(props.expenses)) return []
-  if (!selectedExpenseType.value) return props.expenses
-  return props.expenses.filter(e => e.expenseType === selectedExpenseType.value)
-})
+// Фильтр по категории выполняется на сервере (GET /api/expenses?expenseType=...),
+// поэтому локальной фильтрации массива здесь больше нет.
 </script>
 
 <style lang="scss" scoped>
@@ -337,6 +428,68 @@ const filteredExpenses = computed(() => {
   max-height: 80vh;
   scrollbar-width: thin;
   scrollbar-color: var(--crm-bg-overlay) transparent;
+}
+
+// ── Маркер дозагрузки (в конце списка) ──────────────────────────────
+.ops-sentinel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 16px;
+  min-height: 44px;
+  flex-shrink: 0;
+
+  &__loader,
+  &__hint,
+  &__more {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--crm-text-xs);
+    color: var(--crm-text-muted);
+  }
+
+  &__more {
+    padding: 6px 12px;
+    background: var(--crm-bg-elevated);
+    border: 1px solid var(--crm-border);
+    border-radius: var(--crm-radius-md);
+    color: var(--crm-text-secondary);
+    font-size: var(--crm-text-sm);
+    cursor: pointer;
+    transition: var(--crm-transition);
+
+    &:hover {
+      border-color: var(--crm-border-hover);
+      color: var(--crm-text-primary);
+    }
+
+    &--error {
+      color: var(--crm-danger);
+      border-color: var(--crm-danger-dim);
+      background: var(--crm-danger-dim);
+    }
+  }
+
+  &__hint--end {
+    color: var(--crm-text-disabled);
+  }
+}
+
+// ── Спиннер дозагрузки ──────────────────────────────────────────────
+.ops-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--crm-border-hover);
+  border-top-color: var(--crm-accent);
+  border-radius: 50%;
+  animation: ops-spin 0.8s linear infinite;
+}
+
+@keyframes ops-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 // ── Элемент операции ────────────────────────────────────────────────

@@ -46,14 +46,24 @@
           :expense-stats="expenseStats" 
         />
 
-        <!-- Список операций -->
-        <PagesCabinetOperationOperationsList 
-          :expenses="filteredExpenses" 
-          :comings="filteredComings"
-          :loading="loadingExpenses || loadingComings" 
-          :error="errorExpenses || errorComings"
-          :object-labels="objectLabels" 
-          @filter-type="handleExpenseTypeFilter" 
+        <!-- Список операций (по 20 на страницу, дозагрузка по достижению конца колонки) -->
+        <PagesCabinetOperationOperationsList
+          :expenses="expenses"
+          :comings="comings"
+          :expenses-total="expensesTotal"
+          :comings-total="comingsTotal"
+          :loading-expenses="loadingExpenses"
+          :loading-comings="loadingComings"
+          :loading-more-expenses="loadingMoreExpenses"
+          :loading-more-comings="loadingMoreComings"
+          :load-more-error-expenses="loadMoreErrorExpenses"
+          :load-more-error-comings="loadMoreErrorComings"
+          :error-expenses="errorExpenses"
+          :error-comings="errorComings"
+          :object-labels="objectLabels"
+          @filter-type="handleExpenseTypeFilter"
+          @load-more-expenses="loadMoreExpenses"
+          @load-more-comings="loadMoreComings"
         />
 
       </div>
@@ -118,12 +128,32 @@ const loadingBalance = ref(true)
 const errorBalance = ref<string | null>(null)
 
 // ── Операции ────────────────────────────────────────────────────────
+// Грузим страницами по OPERATIONS_PAGE_SIZE; следующая страница — при
+// достижении конца колонки (см. OperationsList.vue → useLoadSentinel).
+const OPERATIONS_PAGE_SIZE = 20
+
 const expenses = ref<any[]>([])
-const comings = ref<any[]>([])
+const expensesTotal = ref(0)
 const loadingExpenses = ref(false)
-const loadingComings = ref(false)
+const loadingMoreExpenses = ref(false)
 const errorExpenses = ref<string | null>(null)
+const loadMoreErrorExpenses = ref<string | null>(null)
+
+const comings = ref<any[]>([])
+const comingsTotal = ref(0)
+const loadingComings = ref(false)
+const loadingMoreComings = ref(false)
 const errorComings = ref<string | null>(null)
+const loadMoreErrorComings = ref<string | null>(null)
+
+const hasMoreExpenses = computed(() => expenses.value.length < expensesTotal.value)
+const hasMoreComings = computed(() => comings.value.length < comingsTotal.value)
+
+// Поколение запроса: сброс списка (фильтр, добавление операции) инкрементирует
+// счётчик, и ответы «старых» запросов игнорируются — иначе дозагрузка могла бы
+// дописать строки в уже отфильтрованный список.
+let expensesRequestSeq = 0
+let comingsRequestSeq = 0
 
 // ── Статистика ───────────────────────────────────────────────────────
 const expenseStats = ref<any[]>([])
@@ -137,30 +167,11 @@ const showIncomeModal = ref(false)
 const selectedExpenseType = ref('')
 
 // ============================================
-// COMPUTED
+// ФИЛЬТРАЦИЯ
 // ============================================
-
-const filteredExpenses = computed(() => {
-  if (!startDate.value || !endDate.value) return expenses.value
-  const start = new Date(startDate.value)
-  const end = new Date(endDate.value)
-  return expenses.value.filter(e => {
-    if (!e?.operationDate) return false
-    const d = new Date(e.operationDate)
-    return d >= start && d <= end
-  })
-})
-
-const filteredComings = computed(() => {
-  if (!startDate.value || !endDate.value) return comings.value
-  const start = new Date(startDate.value)
-  const end = new Date(endDate.value)
-  return comings.value.filter(c => {
-    if (!c?.operationDate) return false
-    const d = new Date(c.operationDate)
-    return d >= start && d <= end
-  })
-})
+// Фильтры по датам и категории расходов применяются на сервере
+// (GET /api/expenses, GET /api/comings): клиентская фильтрация массива
+// несовместима с постраничной выдачей — считался бы только загруженный срез.
 
 // ============================================
 // API ЗАПРОСЫ
@@ -170,6 +181,21 @@ function getParams() {
   return startDate.value && endDate.value
     ? { startDate: startDate.value, endDate: endDate.value }
     : {}
+}
+
+/** Параметры страницы расходов: даты + категория (фильтруется на сервере) */
+function getExpensePageParams(offset: number) {
+  return {
+    ...getParams(),
+    ...(selectedExpenseType.value ? { expenseType: selectedExpenseType.value } : {}),
+    limit: OPERATIONS_PAGE_SIZE,
+    offset
+  }
+}
+
+/** Параметры страницы приходов: даты + пагинация */
+function getComingPageParams(offset: number) {
+  return { ...getParams(), limit: OPERATIONS_PAGE_SIZE, offset }
 }
 
 /**
@@ -198,33 +224,120 @@ async function loadBalance() {
   }
 }
 
+/**
+ * Первая страница расходов — она же сброс списка
+ * (смена фильтра, добавление расхода). Ответы устаревших запросов
+ * игнорируются по expensesRequestSeq.
+ */
 async function loadExpenses() {
+  const seq = ++expensesRequestSeq
   loadingExpenses.value = true
+  loadingMoreExpenses.value = false
+  loadMoreErrorExpenses.value = null
   errorExpenses.value = null
   try {
-    const data = await api.get<any[]>('/api/expenses', { params: getParams() })
-    expenses.value = Array.isArray(data) ? data : []
+    const data = await api.get<{ expenses: any[]; total: number }>('/api/expenses', {
+      params: getExpensePageParams(0)
+    })
+    if (seq !== expensesRequestSeq) return
+    expenses.value = Array.isArray(data?.expenses) ? data.expenses : []
+    expensesTotal.value = Number(data?.total ?? expenses.value.length)
   } catch (e: any) {
+    if (seq !== expensesRequestSeq) return
     if (!handle403(e, 'расходы')) {
       errorExpenses.value = 'Не удалось загрузить расходы'
+      expenses.value = []
+      expensesTotal.value = 0
     }
   } finally {
-    loadingExpenses.value = false
+    if (seq === expensesRequestSeq) loadingExpenses.value = false
   }
 }
 
+/** Дозагрузка следующей страницы расходов (по достижению конца колонки) */
+async function loadMoreExpenses() {
+  if (loadingExpenses.value || loadingMoreExpenses.value || !hasMoreExpenses.value) return
+  const seq = expensesRequestSeq
+  loadingMoreExpenses.value = true
+  loadMoreErrorExpenses.value = null
+  try {
+    const data = await api.get<{ expenses: any[]; total: number }>('/api/expenses', {
+      params: getExpensePageParams(expenses.value.length)
+    })
+    if (seq !== expensesRequestSeq) return
+    const items = Array.isArray(data?.expenses) ? data.expenses : []
+    expenses.value = [...expenses.value, ...items]
+    // Пустая страница = данных больше нет: останавливаем автодогрузку,
+    // даже если total успел разойтись (записи удалили между запросами)
+    expensesTotal.value = items.length
+      ? Number(data?.total ?? expenses.value.length)
+      : expenses.value.length
+  } catch (e: any) {
+    if (seq !== expensesRequestSeq) return
+    handle403(e, 'расходы')
+    // Останавливаем автоповторы маркера: в конце списка появится «повторить»,
+    // уже загруженные строки не пропадают
+    loadMoreErrorExpenses.value = 'Не удалось догрузить расходы'
+    console.error('[Операции] Ошибка дозагрузки расходов:', e)
+  } finally {
+    if (seq === expensesRequestSeq) loadingMoreExpenses.value = false
+  }
+}
+
+/**
+ * Первая страница приходов — она же сброс списка
+ * (смена периода, добавление прихода).
+ */
 async function loadComings() {
+  const seq = ++comingsRequestSeq
   loadingComings.value = true
+  loadingMoreComings.value = false
+  loadMoreErrorComings.value = null
   errorComings.value = null
   try {
-    const data = await api.get<any[]>('/api/comings', { params: getParams() })
-    comings.value = Array.isArray(data) ? data : []
+    const data = await api.get<{ comings: any[]; total: number }>('/api/comings', {
+      params: getComingPageParams(0)
+    })
+    if (seq !== comingsRequestSeq) return
+    comings.value = Array.isArray(data?.comings) ? data.comings : []
+    comingsTotal.value = Number(data?.total ?? comings.value.length)
   } catch (e: any) {
+    if (seq !== comingsRequestSeq) return
     if (!handle403(e, 'приходы')) {
       errorComings.value = 'Не удалось загрузить приходы'
+      comings.value = []
+      comingsTotal.value = 0
     }
   } finally {
-    loadingComings.value = false
+    if (seq === comingsRequestSeq) loadingComings.value = false
+  }
+}
+
+/** Дозагрузка следующей страницы приходов (по достижению конца колонки) */
+async function loadMoreComings() {
+  if (loadingComings.value || loadingMoreComings.value || !hasMoreComings.value) return
+  const seq = comingsRequestSeq
+  loadingMoreComings.value = true
+  loadMoreErrorComings.value = null
+  try {
+    const data = await api.get<{ comings: any[]; total: number }>('/api/comings', {
+      params: getComingPageParams(comings.value.length)
+    })
+    if (seq !== comingsRequestSeq) return
+    const items = Array.isArray(data?.comings) ? data.comings : []
+    comings.value = [...comings.value, ...items]
+    // Пустая страница = данных больше нет (защита от бесконечного автоповтора)
+    comingsTotal.value = items.length
+      ? Number(data?.total ?? comings.value.length)
+      : comings.value.length
+  } catch (e: any) {
+    if (seq !== comingsRequestSeq) return
+    handle403(e, 'приходы')
+    // Останавливаем автоповторы маркера: в конце списка появится «повторить»
+    loadMoreErrorComings.value = 'Не удалось догрузить приходы'
+    console.error('[Операции] Ошибка дозагрузки приходов:', e)
+  } finally {
+    if (seq === comingsRequestSeq) loadingMoreComings.value = false
   }
 }
 
@@ -279,7 +392,10 @@ function resetFilter() {
 // ============================================
 
 function handleExpenseTypeFilter(type: string) {
+  if (selectedExpenseType.value === type) return
   selectedExpenseType.value = type
+  // Категория фильтруется на сервере — перезагружаем расходы с первой страницы
+  loadExpenses()
 }
 
 function handleExpenseAdded() {
