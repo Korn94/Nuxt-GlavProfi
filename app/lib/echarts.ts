@@ -15,7 +15,7 @@
 // Если появится новый тип графика/компонент — добавь его в соответствующий
 // импорт и в список use() ниже, иначе график отрисуется пустым.
 import * as echarts from 'echarts/core'
-import { BarChart, LineChart, PieChart } from 'echarts/charts'
+import { BarChart, LineChart, PieChart, SankeyChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer, SVGRenderer } from 'echarts/renderers'
 
@@ -23,6 +23,7 @@ echarts.use([
   BarChart,
   LineChart,
   PieChart,
+  SankeyChart,
   GridComponent,
   LegendComponent,
   TooltipComponent,

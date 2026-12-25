@@ -8,7 +8,16 @@
  */
 
 import { db } from '../db'
-import { siteVisitors, siteVisitorSessions, siteVisitorPageviews, siteVisitorEvents } from '../db/schema'
+import {
+  siteVisitors,
+  siteVisitorSessions,
+  siteVisitorPageviews,
+  siteVisitorEvents,
+  siteClickDaily,
+  siteClickTargetDaily,
+  sitePageLandmarks,
+  siteClientErrorsDaily
+} from '../db/schema'
 import { eq, lt, sql } from 'drizzle-orm'
 import { formatMySQLDate } from './sessions'
 import { requeueFailedBatch, takeFlushBatch } from './visitorRegistry'
@@ -16,6 +25,18 @@ import type { VisitSnapshot } from './visitorSnapshot'
 
 /** Сколько дней хранить сырые просмотры и события (визиты хранятся дольше) */
 export const RAW_RETENTION_DAYS = 90
+/** Сколько дней хранить дневные агрегаты UX (клики, цели, ошибки клиента) */
+export const UX_AGGREGATE_RETENTION_DAYS = 180
+/** Сколько дней хранить схемы секций страниц (карта скролла) */
+export const LANDMARKS_RETENTION_DAYS = 180
+
+/** Размер чанка при пакетном upsert агрегатов (строк за запрос) */
+const AGGREGATE_CHUNK_SIZE = 200
+
+/** День 'YYYY-MM-DD' (МСК, как все datetime в проекте) */
+function dayKey(iso: string): string {
+  return formatMySQLDate(new Date(iso)).slice(0, 10)
+}
 
 /** ISO → 'YYYY-MM-DD HH:mm:ss' (МСК, как в остальных таблицах проекта) */
 function toDb(iso: string): string {
@@ -142,6 +163,115 @@ async function writeSession(snap: VisitSnapshot): Promise<void> {
   })
 }
 
+/** Разбить массив на чанки (для пакетного upsert агрегатов) */
+function chunked<T>(rows: T[], size: number): T[][] {
+  const chunks: T[][] = []
+  for (let i = 0; i < rows.length; i += size) chunks.push(rows.slice(i, i + size))
+  return chunks
+}
+
+/**
+ * Записать UX-агрегаты визита в БД (клики, цели кликов, ориентиры, ошибки клиента).
+ *
+ * - Визиты сотрудников (linked_user_id) и боты в агрегаты не попадают: в этих
+ *   таблицах нет session_id, поэтому исключить их на этапе чтения нельзя.
+ * - Счётчики инкрементируются через ON DUPLICATE KEY UPDATE ... VALUES(col):
+ *   одинаковые ячейки из разных визитов суммируются одним запросом на чанк.
+ */
+async function writeUxAggregates(snap: VisitSnapshot): Promise<void> {
+  const s = snap.session
+  if (s.linkedUserId) return
+  if (s.isBot) return
+
+  const device = s.deviceType || 'unknown'
+
+  if (snap.clicks.length) {
+    // День — по последней активности визита (агрегаты суточные; визит через полночь — редкость)
+    const day = dayKey(s.lastActivityAt)
+    const rows = snap.clicks.map(c => ({
+      day,
+      path: c.path,
+      deviceType: device,
+      xBucket: c.x,
+      yBucket: c.y,
+      clicks: c.clicks
+    }))
+    for (const chunk of chunked(rows, AGGREGATE_CHUNK_SIZE)) {
+      await db.insert(siteClickDaily).values(chunk).onDuplicateKeyUpdate({
+        set: { clicks: sql.raw('`clicks` + VALUES(`clicks`)') }
+      })
+    }
+  }
+
+  if (snap.clickTargets.length) {
+    const day = dayKey(s.lastActivityAt)
+    const rows = snap.clickTargets.map(t => ({
+      day,
+      path: t.path,
+      deviceType: device,
+      label: t.label.slice(0, 120),
+      clicks: t.clicks
+    }))
+    for (const chunk of chunked(rows, AGGREGATE_CHUNK_SIZE)) {
+      await db.insert(siteClickTargetDaily).values(chunk).onDuplicateKeyUpdate({
+        set: { clicks: sql.raw('`clicks` + VALUES(`clicks`)') }
+      })
+    }
+  }
+
+  if (snap.landmarks.length) {
+    const rows = snap.landmarks.map(l => ({
+      path: l.path,
+      deviceType: device,
+      landmarks: l.items,
+      updatedAt: toDb(l.updatedAt)
+    }))
+    for (const chunk of chunked(rows, AGGREGATE_CHUNK_SIZE)) {
+      await db.insert(sitePageLandmarks).values(chunk).onDuplicateKeyUpdate({
+        set: {
+          landmarks: sql.raw('VALUES(`landmarks`)'),
+          updatedAt: sql.raw('VALUES(`updated_at`)')
+        }
+      })
+    }
+  }
+
+  if (snap.errors.length) {
+    const browser = s.browser ? String(s.browser).slice(0, 40) : null
+    const rows = snap.errors.map(e => ({
+      day: dayKey(e.createdAt),
+      fingerprint: e.fingerprint,
+      path: e.path,
+      message: e.message.slice(0, 500),
+      source: e.source ? e.source.slice(0, 300) : null,
+      deviceType: device,
+      browser,
+      count: 1,
+      sessions: 1,
+      sampleStack: e.stack,
+      lastSessionId: s.id,
+      lastVisitorId: s.visitorId,
+      firstSeenAt: toDb(e.createdAt),
+      lastSeenAt: toDb(e.createdAt)
+    }))
+    for (const chunk of chunked(rows, AGGREGATE_CHUNK_SIZE)) {
+      await db.insert(siteClientErrorsDaily).values(chunk).onDuplicateKeyUpdate({
+        set: {
+          count: sql.raw('`count` + VALUES(`count`)'),
+          sessions: sql.raw('`sessions` + VALUES(`sessions`)'),
+          message: sql.raw('VALUES(`message`)'),
+          source: sql.raw('VALUES(`source`)'),
+          browser: sql.raw('VALUES(`browser`)'),
+          sampleStack: sql.raw('COALESCE(`sample_stack`, VALUES(`sample_stack`))'),
+          lastSessionId: sql.raw('VALUES(`last_session_id`)'),
+          lastVisitorId: sql.raw('VALUES(`last_visitor_id`)'),
+          lastSeenAt: sql.raw('VALUES(`last_seen_at`)')
+        }
+      })
+    }
+  }
+}
+
 async function writeSnapshot(snap: VisitSnapshot): Promise<void> {
   const s = snap.session
 
@@ -168,6 +298,16 @@ async function writeSnapshot(snap: VisitSnapshot): Promise<void> {
       meta: e.meta,
       createdAt: toDb(e.createdAt)
     })))
+  }
+
+  // UX-агрегаты: клики, цели кликов, ориентиры страниц, ошибки клиента.
+  // Пишем ПОСЛЕДНИМИ и изолированно: сбой агрегатов (например, миграция ещё не
+  // применена или дедлок на upsert) не должен отправлять снимок в повторный flush —
+  // иначе pageviews/events вставятся дважды, а завершённый визит потеряется.
+  try {
+    await writeUxAggregates(snap)
+  } catch (error) {
+    console.error('[VisitorStorage] ❌ Ошибка записи UX-агрегатов:', error)
   }
 }
 
@@ -200,11 +340,27 @@ function affectedRows(result: unknown): number {
   return Number((result as any)?.[0]?.affectedRows ?? 0)
 }
 
-/** Удалить сырые просмотры и события старше RAW_RETENTION_DAYS */
+/** Удалить сырые просмотры/события и устаревшие UX-агрегаты */
 export async function cleanupOldVisitorData(days: number = RAW_RETENTION_DAYS): Promise<number> {
-  const border = formatMySQLDate(new Date(Date.now() - days * 24 * 60 * 60 * 1000))
+  const now = Date.now()
+  const dayMs = 24 * 60 * 60 * 1000
+  const border = formatMySQLDate(new Date(now - days * dayMs))
   const pv = await db.delete(siteVisitorPageviews).where(lt(siteVisitorPageviews.enteredAt, border))
   const ev = await db.delete(siteVisitorEvents).where(lt(siteVisitorEvents.createdAt, border))
-  return affectedRows(pv) + affectedRows(ev)
+
+  // UX-агрегаты храним дольше сырых данных (по дням) — чтобы были тренды
+  const uxDays = Math.max(days, UX_AGGREGATE_RETENTION_DAYS)
+  const uxBorderDay = formatMySQLDate(new Date(now - uxDays * dayMs)).slice(0, 10)
+  const clicks = await db.delete(siteClickDaily).where(lt(siteClickDaily.day, uxBorderDay))
+  const targets = await db.delete(siteClickTargetDaily).where(lt(siteClickTargetDaily.day, uxBorderDay))
+  const errors = await db.delete(siteClientErrorsDaily).where(lt(siteClientErrorsDaily.day, uxBorderDay))
+
+  const landmarksBorder = formatMySQLDate(new Date(now - Math.max(days, LANDMARKS_RETENTION_DAYS) * dayMs))
+  const landmarks = await db.delete(sitePageLandmarks).where(lt(sitePageLandmarks.updatedAt, landmarksBorder))
+
+  return (
+    affectedRows(pv) + affectedRows(ev) + affectedRows(clicks) +
+    affectedRows(targets) + affectedRows(errors) + affectedRows(landmarks)
+  )
 }
 

@@ -1,6 +1,7 @@
 <!-- components/pages/projects/casePage/BeforeAfter.vue -->
 <template>
-  <div class="before-after-wrapper">
+  <!-- data-ux-ignore: перетаскивание ползунка «до/после» — не «мёртвые» клики -->
+  <div class="before-after-wrapper" data-ux-ignore>
     <!-- Основной блок сравнения -->
     <div class="before-after-container" ref="container">
       <div class="image-wrapper before">

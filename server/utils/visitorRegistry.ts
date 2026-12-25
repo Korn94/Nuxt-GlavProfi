@@ -29,11 +29,28 @@ import {
   MAX_VISITORS,
   SESSION_TIMEOUT_MS,
   VISITOR_TTL_MS,
-  isImpressionEvent,
+  isNonActionEvent,
   type ActiveVisitor,
   type VisitorEventType,
   type VisitorRecord
 } from './visitorTypes'
+import {
+  UX_MAX_CLICK_BUCKETS,
+  UX_MAX_CLICK_TARGETS,
+  UX_MAX_ERRORS,
+  UX_MAX_FIELD_EVENTS,
+  UX_MAX_LANDMARKS,
+  UX_MAX_UX_EVENTS,
+  UX_REQUEST_MAX_ITEMS,
+  sanitizeClickBuckets,
+  sanitizeClickTargets,
+  sanitizeClientErrors,
+  sanitizeFieldEvents,
+  sanitizeLandmarks,
+  sanitizeUxEvents,
+  type ClickBucketRow,
+  type ClickTargetRow
+} from './visitorUx'
 import { buildSnapshot, type VisitSnapshot } from './visitorSnapshot'
 import {
   clampString,
@@ -206,6 +223,11 @@ function createRecord(input: TouchInput, ctx: {
     currentPage: null,
     pendingPageviews: [],
     pendingEvents: [],
+    pendingClicks: [],
+    pendingClickTargets: [],
+    pendingLandmarks: [],
+    pendingErrors: [],
+    seenErrorFingerprints: new Set(),
     dirty: true
   }
 }
@@ -349,6 +371,25 @@ export function leaveVisitor(input: {
   return true
 }
 
+/** Добавить событие в очередь визита (без проверки дублей — её делает вызывающий) */
+function appendEvent(
+  rec: VisitorRecord,
+  type: VisitorEventType,
+  path: string,
+  meta: VisitorRecord['pendingEvents'][number]['meta'],
+  now: number
+): void {
+  if (rec.pendingEvents.length < MAX_PENDING) {
+    rec.pendingEvents.push({ type, path, meta, createdAt: new Date(now).toISOString() })
+  }
+  // Показ формы (impression) и диагностика UX (rage/dead) — не действия пользователя:
+  // не снимают «отказ» (computeIsBounce смотрит eventsCount).
+  if (!isNonActionEvent(type)) rec.eventsCount++
+  if (CONVERSION_EVENT_TYPES.includes(type)) rec.converted = true
+  rec.lastActivity = new Date(now).toISOString()
+  rec.dirty = true
+}
+
 /**
  * Записать событие (клик по телефону, отправка формы…) в текущий визит.
  * @returns запись визита или null (нет активного визита / тип не разрешён)
@@ -387,19 +428,132 @@ export function recordVisitorEvent(input: {
     return rec
   }
 
-  if (rec.pendingEvents.length < MAX_PENDING) {
-    rec.pendingEvents.push({
-      type,
-      path,
-      meta,
-      createdAt: new Date(now).toISOString()
-    })
+  appendEvent(rec, type, path, meta, now)
+  return rec
+}
+
+/** Входные данные пакета UX-сигналов (POST /api/visitors/ux) */
+export interface UxInput {
+  visitorId: string
+  path?: unknown
+  clicks?: unknown
+  targets?: unknown
+  landmarks?: unknown
+  ux?: unknown
+  fields?: unknown
+  errors?: unknown
+}
+
+/** Слить ячейки кликов в pendingClicks (ключ — путь + координаты) с лимитом на визит */
+function mergeClicks(rec: VisitorRecord, path: string, rows: ClickBucketRow[]): void {
+  if (!rows.length) return
+  const map = new Map<string, VisitorRecord['pendingClicks'][number]>()
+  for (const row of rec.pendingClicks) map.set(`${row.path}|${row.x}:${row.y}`, row)
+  for (const row of rows) {
+    const key = `${path}|${row.x}:${row.y}`
+    const existing = map.get(key)
+    if (existing) existing.clicks += row.clicks
+    else map.set(key, { path, x: row.x, y: row.y, clicks: row.clicks })
   }
-  // Показ формы (impression) — не действие пользователя: не снимает «отказ»
-  // (computeIsBounce смотрит eventsCount) и не забивает буфер pendingEvents.
-  if (!isImpressionEvent(type)) rec.eventsCount++
-  if (CONVERSION_EVENT_TYPES.includes(type)) rec.converted = true
-  rec.lastActivity = new Date(now).toISOString()
+  const merged = [...map.values()]
+  // При переполнении оставляем самые «тяжёлые» ячейки
+  if (merged.length > UX_MAX_CLICK_BUCKETS) {
+    merged.sort((a, b) => b.clicks - a.clicks)
+    merged.length = UX_MAX_CLICK_BUCKETS
+  }
+  rec.pendingClicks = merged
+}
+
+/** Слить цели кликов в pendingClickTargets (ключ — путь + подпись) с лимитом на визит */
+function mergeClickTargets(rec: VisitorRecord, path: string, rows: ClickTargetRow[]): void {
+  if (!rows.length) return
+  const map = new Map<string, VisitorRecord['pendingClickTargets'][number]>()
+  for (const row of rec.pendingClickTargets) map.set(`${row.path}|${row.label}`, row)
+  for (const row of rows) {
+    const key = `${path}|${row.label}`
+    const existing = map.get(key)
+    if (existing) existing.clicks += row.clicks
+    else map.set(key, { path, label: row.label, clicks: row.clicks })
+  }
+  const merged = [...map.values()].sort((a, b) => b.clicks - a.clicks)
+  merged.length = Math.min(merged.length, UX_MAX_CLICK_TARGETS)
+  rec.pendingClickTargets = merged
+}
+
+/**
+ * Записать пакет UX-сигналов визита: клики, цели кликов, ориентиры страницы,
+ * rage/dead clicks, события полей формы и ошибки клиента.
+ *
+ * Все данные чистятся и ограничиваются (visitorUx.ts). Rage/dead и поля формы
+ * попадают в общую очередь событий визита (site_visitor_events), клики и ошибки —
+ * в отдельные агрегаты (пишутся flush'ем).
+ *
+ * @returns запись визита или null (нет активного визита / визит устарел)
+ */
+export function recordVisitorUx(input: UxInput): VisitorRecord | null {
+  const rec = visitors.get(input.visitorId)
+  if (!rec) return null
+
+  const now = Date.now()
+  if (now - new Date(rec.lastActivity).getTime() > SESSION_TIMEOUT_MS) return null
+
+  const path = input.path ? normalizePath(clampString(input.path, 500)) : rec.activePath
+
+  mergeClicks(rec, path, sanitizeClickBuckets(input.clicks, UX_REQUEST_MAX_ITEMS))
+  mergeClickTargets(rec, path, sanitizeClickTargets(input.targets))
+
+  // Секции-ориентиры: одна актуальная схема на путь (заменяем)
+  const landmarks = sanitizeLandmarks(input.landmarks, UX_MAX_LANDMARKS)
+  if (landmarks.length) {
+    const nowIso = new Date(now).toISOString()
+    const existing = rec.pendingLandmarks.find(item => item.path === path)
+    if (existing) {
+      existing.items = landmarks
+      existing.updatedAt = nowIso
+    } else {
+      rec.pendingLandmarks.push({ path, items: landmarks, updatedAt: nowIso })
+      if (rec.pendingLandmarks.length > 20) rec.pendingLandmarks.shift()
+    }
+  }
+
+  // Rage/dead clicks: не больше UX_MAX_UX_EVENTS на визит
+  const uxEvents = sanitizeUxEvents(input.ux, UX_MAX_UX_EVENTS)
+  let uxAdded = rec.pendingEvents.filter(e => e.type === 'rage_click' || e.type === 'dead_click').length
+  for (const item of uxEvents) {
+    if (uxAdded >= UX_MAX_UX_EVENTS) break
+    appendEvent(rec, item.type, path, Object.keys(item.meta).length ? item.meta : null, now)
+    uxAdded++
+  }
+
+  // Поля формы: фокус — один раз на (source, field) на страницу; ошибки — как есть
+  const fieldEvents = sanitizeFieldEvents(input.fields, UX_MAX_FIELD_EVENTS)
+  let fieldAdded = rec.pendingEvents.filter(e => e.type === 'form_field_focus' || e.type === 'form_field_error').length
+  for (const item of fieldEvents) {
+    if (fieldAdded >= UX_MAX_FIELD_EVENTS) break
+    const meta = item.meta
+    if (item.type === 'form_field_focus') {
+      const duplicate = rec.pendingEvents.some(e =>
+        e.type === item.type &&
+        e.path === path &&
+        e.meta?.source === meta.source &&
+        e.meta?.field === meta.field
+      )
+      if (duplicate) continue
+    }
+    appendEvent(rec, item.type, path, meta, now)
+    fieldAdded++
+  }
+
+  // Ошибки клиента: дедуп по fingerprint в пределах визита (в т.ч. между flush'ами) и лимит
+  const errors = sanitizeClientErrors(input.errors, path, UX_MAX_ERRORS, new Date(now).toISOString())
+  for (const error of errors) {
+    if (rec.pendingErrors.length >= UX_MAX_ERRORS) break
+    if (rec.seenErrorFingerprints.has(error.fingerprint)) continue
+    if (rec.seenErrorFingerprints.size >= UX_MAX_ERRORS * 10) break
+    rec.seenErrorFingerprints.add(error.fingerprint)
+    rec.pendingErrors.push(error)
+  }
+
   rec.dirty = true
   return rec
 }
@@ -510,9 +664,66 @@ export function takeFlushBatch(
   return batch
 }
 
+/** Вернуть клики из неудавшегося снимка в pending визита (суммируя одинаковые ячейки) */
+function requeueClicks(rec: VisitorRecord, rows: VisitorRecord['pendingClicks']): void {
+  if (!rows.length) return
+  const map = new Map<string, VisitorRecord['pendingClicks'][number]>()
+  for (const row of [...rows, ...rec.pendingClicks]) {
+    const key = `${row.path}|${row.x}:${row.y}`
+    const existing = map.get(key)
+    if (existing) existing.clicks += row.clicks
+    else map.set(key, { ...row })
+  }
+  const merged = [...map.values()]
+  if (merged.length > UX_MAX_CLICK_BUCKETS) {
+    merged.sort((a, b) => b.clicks - a.clicks)
+    merged.length = UX_MAX_CLICK_BUCKETS
+  }
+  rec.pendingClicks = merged
+}
+
+/** Вернуть цели кликов из неудавшегося снимка (суммируя одинаковые подписи) */
+function requeueClickTargets(rec: VisitorRecord, rows: VisitorRecord['pendingClickTargets']): void {
+  if (!rows.length) return
+  const map = new Map<string, VisitorRecord['pendingClickTargets'][number]>()
+  for (const row of [...rows, ...rec.pendingClickTargets]) {
+    const key = `${row.path}|${row.label}`
+    const existing = map.get(key)
+    if (existing) existing.clicks += row.clicks
+    else map.set(key, { ...row })
+  }
+  const merged = [...map.values()].sort((a, b) => b.clicks - a.clicks)
+  merged.length = Math.min(merged.length, UX_MAX_CLICK_TARGETS)
+  rec.pendingClickTargets = merged
+}
+
+/** Вернуть секции-ориентиры: одна актуальная схема на путь (свежая схема в live важнее) */
+function requeueLandmarks(rec: VisitorRecord, rows: VisitorRecord['pendingLandmarks']): void {
+  if (!rows.length) return
+  const paths = new Set(rec.pendingLandmarks.map(item => item.path))
+  for (const row of rows) {
+    if (paths.has(row.path)) continue
+    rec.pendingLandmarks.push(row)
+    paths.add(row.path)
+  }
+  while (rec.pendingLandmarks.length > 20) rec.pendingLandmarks.shift()
+}
+
+/** Вернуть ошибки клиента из неудавшегося снимка (дедуп по fingerprint, лимит на визит) */
+function requeueErrors(rec: VisitorRecord, rows: VisitorRecord['pendingErrors']): void {
+  if (!rows.length) return
+  const known = new Set(rec.pendingErrors.map(item => item.fingerprint))
+  for (const row of rows) {
+    if (rec.pendingErrors.length >= UX_MAX_ERRORS) break
+    if (known.has(row.fingerprint)) continue
+    rec.pendingErrors.push(row)
+    known.add(row.fingerprint)
+  }
+}
+
 /**
  * Вернуть снимки обратно в очередь, если запись в БД не удалась
- * (иначе данные визита потеряются). Страницы/события возвращаются в начало очереди.
+ * (иначе данные визита потеряются). Страницы/события/UX-сигналы возвращаются в очередь.
  */
 export function requeueFailedBatch(batch: VisitSnapshot[]): void {
   for (const snap of batch) {
@@ -520,6 +731,11 @@ export function requeueFailedBatch(batch: VisitSnapshot[]): void {
     if (live && live.sessionId === snap.session.id) {
       live.pendingPageviews = [...snap.pageviews, ...live.pendingPageviews].slice(0, MAX_PENDING)
       live.pendingEvents = [...snap.events, ...live.pendingEvents].slice(0, MAX_PENDING)
+      // UX-агрегаты пишутся отдельными таблицами — при сбое их тоже нельзя терять
+      requeueClicks(live, snap.clicks)
+      requeueClickTargets(live, snap.clickTargets)
+      requeueLandmarks(live, snap.landmarks)
+      requeueErrors(live, snap.errors)
       live.dirty = true
     }
     // Завершённые визиты при ошибке БД не возвращаем: повтор через dirty-запись невозможен,

@@ -544,7 +544,7 @@
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import type { ECharts, EChartsOption } from 'echarts'
 import { echarts } from '~/lib/echarts'
-import { isConversionEvent, isFormMicroEvent, isImpressionEvent } from 'shared/constants/visitorEvents'
+import { isConversionEvent, isFormMicroEvent, isImpressionEvent, isUxEvent } from 'shared/constants/visitorEvents'
 import type { VisitorEventRow, VisitorStatsResponse, VisitorVisit } from '~/types'
 import { useOnlineFormatters } from './composables/useOnlineFormatters'
 import { buildDailySeries, chartThemeColors } from './composables/useEchartsTheme'
@@ -606,14 +606,15 @@ function formatClock(ts: number | null | undefined): string {
 }
 
 // ── События: фильтры по группам ─────────────────────────────────────────
-type EventFilterKey = 'all' | 'conversion' | 'form_open' | 'other' | 'impression'
+type EventFilterKey = 'all' | 'conversion' | 'form_open' | 'other' | 'impression' | 'ux'
 
 const EVENT_FILTER_HINTS: Record<EventFilterKey, string> = {
-  all: 'Все события-действия посетителей за период (показы формы сюда не входят)',
+  all: 'Все события-действия посетителей за период (показы формы и UX-диагностика сюда не входят)',
   conversion: 'Обращения: клик по телефону, мессенджеру, email и отправка формы',
-  form_open: 'Работа с формой: открытие/начало заполнения (form_open), фокус и ввод (form_focus / form_typing)',
+  form_open: 'Работа с формой: открытие/начало заполнения (form_open), фокус, ввод и поля (form_focus / form_typing / form_field_*)',
   other: 'Прочие события: клики по CTA',
-  impression: 'Показы формы (form_view, impression): форма продержалась в кадре. Действием не считается и в вовлечение не входит'
+  impression: 'Показы формы (form_view, impression): форма продержалась в кадре. Действием не считается и в вовлечение не входит',
+  ux: 'UX-диагностика (rage_click / dead_click): серии частых и «мёртвые» клики. Действием не считается и в вовлечение не входит'
 }
 
 const eventFilter = ref<EventFilterKey>('all')
@@ -627,12 +628,13 @@ const eventTabs = computed(() => {
   const conversionTotal = stats.filter(s => s.isConversion).reduce((sum, s) => sum + s.total, 0)
   const formActionTotal = stats.filter(s => isFormActionEvent(s.type)).reduce((sum, s) => sum + s.total, 0)
   const impressionTotal = stats.filter(s => isImpressionEvent(s.type)).reduce((sum, s) => sum + s.total, 0)
+  const uxTotal = stats.filter(s => isUxEvent(s.type)).reduce((sum, s) => sum + s.total, 0)
   const otherTotal = stats
-    .filter(s => !s.isConversion && !isFormActionEvent(s.type) && !isImpressionEvent(s.type))
+    .filter(s => !s.isConversion && !isFormActionEvent(s.type) && !isImpressionEvent(s.type) && !isUxEvent(s.type))
     .reduce((sum, s) => sum + s.total, 0)
-  // «Все» — события-действия: показы формы не должны раздувать счётчик
+  // «Все» — события-действия: показы формы и UX-диагностика не должны раздувать счётчик
   const allTotal = stats
-    .filter(s => !isImpressionEvent(s.type))
+    .filter(s => !isImpressionEvent(s.type) && !isUxEvent(s.type))
     .reduce((sum, s) => sum + s.total, 0) || (props.stats?.eventsTotal || 0)
 
   return [
@@ -640,7 +642,8 @@ const eventTabs = computed(() => {
     { key: 'conversion' as const, label: 'Обращения', total: conversionTotal, hint: EVENT_FILTER_HINTS.conversion },
     { key: 'form_open' as const, label: 'Открытия формы', total: formActionTotal, hint: EVENT_FILTER_HINTS.form_open },
     { key: 'other' as const, label: 'Прочее', total: otherTotal, hint: EVENT_FILTER_HINTS.other },
-    { key: 'impression' as const, label: 'Показы формы', total: impressionTotal, hint: EVENT_FILTER_HINTS.impression }
+    { key: 'impression' as const, label: 'Показы формы', total: impressionTotal, hint: EVENT_FILTER_HINTS.impression },
+    { key: 'ux' as const, label: 'UX-диагностика', total: uxTotal, hint: EVENT_FILTER_HINTS.ux }
   ]
 })
 
@@ -650,8 +653,9 @@ const filteredEvents = computed<VisitorEventRow[]>(() => {
     case 'conversion': return events.filter(row => isConversionEvent(row.type))
     case 'form_open': return events.filter(row => isFormActionEvent(row.type))
     case 'impression': return events.filter(row => isImpressionEvent(row.type))
-    case 'other': return events.filter(row => !isConversionEvent(row.type) && !isFormActionEvent(row.type) && !isImpressionEvent(row.type))
-    default: return events.filter(row => !isImpressionEvent(row.type))
+    case 'ux': return events.filter(row => isUxEvent(row.type))
+    case 'other': return events.filter(row => !isConversionEvent(row.type) && !isFormActionEvent(row.type) && !isImpressionEvent(row.type) && !isUxEvent(row.type))
+    default: return events.filter(row => !isImpressionEvent(row.type) && !isUxEvent(row.type))
   }
 })
 
@@ -662,12 +666,14 @@ const hiddenEventsCount = computed(
   () => Math.max(0, eventsInFilterTotal.value - filteredEvents.value.length)
 )
 
-/** Бейдж смысла события: заявка / обращение / вовлечение / показ */
+/** Бейдж смысла события: заявка / обращение / вовлечение / показ / диагностика */
 function eventBadge(row: VisitorEventRow): { label: string; tone: 'success' | 'info' | 'muted' } {
   if (row.type === 'form_submit') return { label: 'заявка', tone: 'success' }
   if (row.isConversion) return { label: 'обращение', tone: 'info' }
   // Показ формы — impression: пользователь ничего не сделал, это не вовлечение
   if (isImpressionEvent(row.type)) return { label: 'показ', tone: 'muted' }
+  // Rage/dead clicks — диагностика UX, а не действие пользователя
+  if (isUxEvent(row.type)) return { label: 'диагностика', tone: 'muted' }
   return { label: 'вовлечение', tone: 'muted' }
 }
 
@@ -737,7 +743,8 @@ const noLeadVisits = computed(() => Math.max(
   (props.stats?.totals?.formOpens ?? 0) - (props.stats?.totals?.formSubmits ?? 0)
 ))
 
-const hasEventData = computed(() => (props.stats?.eventStats || []).some(item => item.total > 0 && !isImpressionEvent(item.type)))
+const hasEventData = computed(() => (props.stats?.eventStats || [])
+  .some(item => item.total > 0 && !isImpressionEvent(item.type) && !isUxEvent(item.type)))
 
 // ── Страницы: логическая группировка по разделам сайта (прайс, офферы…) ─
 const pageGroups = computed(() => groupPages(props.stats?.pages || []))
@@ -960,8 +967,8 @@ function channelsOption(): EChartsOption {
 function eventsOption(): EChartsOption {
   const c = chartThemeColors()
   const data = [...(props.stats?.eventStats || [])]
-    // Показы формы (impression) — не события: в графике «События» им не место
-    .filter(item => item.total > 0 && !isImpressionEvent(item.type))
+    // Показы формы (impression) и UX-диагностика (rage/dead) — не события-действия
+    .filter(item => item.total > 0 && !isImpressionEvent(item.type) && !isUxEvent(item.type))
     .sort((a, b) => a.total - b.total)
 
   return {

@@ -6,7 +6,9 @@
   Вкладки:
   - «Сбор данных»: квота Яндекса, выгрузки, таблица страниц (как раньше);
   - «SEO + поведение»: сквозная таблица страниц (Яндекс × онлайн), KPI, график, «возможности»;
-  - «Запросы»: поисковые запросы по всему сайту и каннибализация.
+  - «Запросы»: поисковые запросы по всему сайту и каннибализация;
+  - «Поведение»: вовлечённость, карта кликов/скролла, пути пользователей,
+    проблемные клики и ошибки клиента (собственный трекер, без Вебвизора).
   Клик по странице → /cabinet/analytics/page?path=…
 -->
 <template>
@@ -112,6 +114,13 @@
           @open="openPage"
         />
       </template>
+
+      <template v-else-if="tab === 'behavior'">
+        <PagesCabinetAnalyticsBehavior
+          :days="days"
+          @update:days="onDaysChange"
+        />
+      </template>
     </div>
   </div>
 </template>
@@ -152,13 +161,14 @@ const {
   loadQueries,
 } = useAnalyticsSeo()
 
-type TabKey = 'collect' | 'overview' | 'queries'
+type TabKey = 'collect' | 'overview' | 'queries' | 'behavior'
 const tab = ref<TabKey>('collect')
 
 const tabs: Array<{ key: TabKey; label: string }> = [
   { key: 'collect', label: 'Сбор данных' },
   { key: 'overview', label: 'SEO + поведение' },
   { key: 'queries', label: 'Запросы' },
+  { key: 'behavior', label: 'Поведение' },
 ]
 
 /** Загрузить данные активной вкладки (сквозные вкладки грузятся лениво) */

@@ -6,6 +6,7 @@
 
 import type { VisitorDeviceType } from './userAgent'
 import type { ReferrerType, TrafficChannel } from './trafficSource'
+import type { ClickBucketRow, ClickTargetRow, ClientErrorRow, LandmarkRow } from './visitorUx'
 
 // ============================================
 // КОНСТАНТЫ
@@ -43,14 +44,24 @@ export {
   FORM_VIEW_EVENT_TYPE,
   FORM_FOCUS_EVENT_TYPE,
   FORM_TYPING_EVENT_TYPE,
+  FORM_FIELD_FOCUS_EVENT_TYPE,
+  FORM_FIELD_ERROR_EVENT_TYPE,
+  RAGE_CLICK_EVENT_TYPE,
+  DEAD_CLICK_EVENT_TYPE,
   FORM_MICRO_EVENT_TYPES,
+  FORM_FIELD_EVENT_TYPES,
   IMPRESSION_EVENT_TYPES,
+  UX_EVENT_TYPES,
+  NON_ACTION_EVENT_TYPES,
   VISITOR_EVENT_LABELS,
   isVisitorEventType,
   isConversionEvent,
   isLeadEvent,
   isFormMicroEvent,
+  isFormFieldEvent,
   isImpressionEvent,
+  isUxEvent,
+  isNonActionEvent,
   eventGroupOf,
   visitorEventLabel,
   type VisitorEventType,
@@ -80,6 +91,14 @@ export interface EventRow {
   meta: Record<string, string | number | boolean | null> | null
   /** ISO */
   createdAt: string
+}
+
+/** Ориентиры (секции) одной страницы — для карты скролла */
+export interface PendingLandmarks {
+  path: string
+  items: LandmarkRow[]
+  /** ISO */
+  updatedAt: string
 }
 
 export interface TabState {
@@ -153,7 +172,33 @@ export interface VisitorRecord {
   currentPage: CurrentPage | null
   pendingPageviews: PageviewRow[]
   pendingEvents: EventRow[]
+  /**
+   * UX-сигналы (копятся из POST /api/visitors/ux):
+   * агрегированная сетка кликов, цели кликов, секции-ориентиры страниц,
+   * ошибки клиента. Сбрасываются в БД общим flush'ем вместе с визитом.
+   * Клики/цели привязаны к пути страницы (path в каждой строке).
+   */
+  pendingClicks: PendingClickRow[]
+  pendingClickTargets: PendingClickTargetRow[]
+  pendingLandmarks: PendingLandmarks[]
+  pendingErrors: ClientErrorRow[]
+  /**
+   * Отпечатки ошибок клиента, уже учтённых в этом визите.
+   * Нужны для дедупа МЕЖДУ flush'ами: pendingErrors очищается при каждом сбросе
+   * в БД, а визит продолжается (иначе sessions/count завышаются).
+   */
+  seenErrorFingerprints: Set<string>
   dirty: boolean
+}
+
+/** Ячейка кликов с путём страницы (для агрегата site_click_daily) */
+export interface PendingClickRow extends ClickBucketRow {
+  path: string
+}
+
+/** Цель клика с путём страницы (для агрегата site_click_target_daily) */
+export interface PendingClickTargetRow extends ClickTargetRow {
+  path: string
 }
 
 /** То, что уходит в UI (без внутренних структур) */

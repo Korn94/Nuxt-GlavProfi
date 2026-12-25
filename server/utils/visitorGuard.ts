@@ -59,8 +59,10 @@ export function getOwnHosts(event: H3Event): string[] {
 /**
  * Лимит запросов с одного IP. Пинги идут раз в 30 с на вкладку + смена маршрутов,
  * поэтому 120/мин — с большим запасом для офисов за одним NAT.
+ * UX-пакеты (клики/ошибки/поля) уходят вместе с пингом одной пачкой: 60/мин —
+ * вкладка + смена маршрутов + несколько вкладок/посетителей за одним NAT.
  */
-export function isRateLimited(kind: 'ping' | 'event', ip: string): boolean {
+export function isRateLimited(kind: 'ping' | 'event' | 'ux', ip: string): boolean {
   const limit = kind === 'ping' ? 120 : 60
   return !allowRequest(`${kind}:${ip}`, limit, 60_000)
 }

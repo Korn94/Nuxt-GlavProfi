@@ -8,7 +8,8 @@
   без сторонних iframe и без оплаты тарифа «Базовый (без рекламы)».
 -->
 <template>
-  <div class="map-place">
+  <!-- data-ux-ignore: клики/драг по карте — не «мёртвые» клики и не шум тепловой карты -->
+  <div class="map-place" data-ux-ignore>
     <div
       ref="mapContainer"
       class="map-place__canvas"

@@ -5,7 +5,16 @@
 
 import { isBotUserAgent, type VisitorDeviceType } from './userAgent'
 import type { ReferrerType, TrafficChannel } from './trafficSource'
-import { BOUNCE_MAX_SEC, type EventRow, type PageviewRow, type VisitorRecord } from './visitorTypes'
+import {
+  BOUNCE_MAX_SEC,
+  type EventRow,
+  type PageviewRow,
+  type PendingClickRow,
+  type PendingClickTargetRow,
+  type PendingLandmarks,
+  type VisitorRecord
+} from './visitorTypes'
+import type { ClientErrorRow } from './visitorUx'
 
 /** Снимок визита для записи в БД */
 export interface VisitSnapshot {
@@ -69,6 +78,11 @@ export interface VisitSnapshot {
   }
   pageviews: PageviewRow[]
   events: EventRow[]
+  /** UX-сигналы: агрегированные клики, цели, ориентиры страниц, ошибки клиента */
+  clicks: PendingClickRow[]
+  clickTargets: PendingClickTargetRow[]
+  landmarks: PendingLandmarks[]
+  errors: ClientErrorRow[]
 }
 
 /** Отказ: один просмотр, мало активного времени, без событий */
@@ -83,8 +97,16 @@ export function computeIsBounce(rec: VisitorRecord): boolean {
 export function buildSnapshot(rec: VisitorRecord, final: boolean): VisitSnapshot {
   const pageviews = rec.pendingPageviews
   const events = rec.pendingEvents
+  const clicks = rec.pendingClicks
+  const clickTargets = rec.pendingClickTargets
+  const landmarks = rec.pendingLandmarks
+  const errors = rec.pendingErrors
   rec.pendingPageviews = []
   rec.pendingEvents = []
+  rec.pendingClicks = []
+  rec.pendingClickTargets = []
+  rec.pendingLandmarks = []
+  rec.pendingErrors = []
   rec.dirty = false
 
   return {
@@ -146,6 +168,10 @@ export function buildSnapshot(rec: VisitorRecord, final: boolean): VisitSnapshot
       isBot: isBotUserAgent(rec.userAgent)
     },
     pageviews,
-    events
+    events,
+    clicks,
+    clickTargets,
+    landmarks,
+    errors
   }
 }

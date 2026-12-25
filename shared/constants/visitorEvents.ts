@@ -20,6 +20,17 @@
  * form_focus (фокус в поле) → form_typing (первый ввод) — детализация «застревания»
  * между form_open и form_submit. form_view в воронке используется как база «показ»,
  * но событием-действием не считается.
+ *
+ * Аналитика полей формы (без значений!):
+ * form_field_focus — фокус на конкретном поле (meta: source, field);
+ * form_field_error — ошибка валидации поля (meta: source, field, reason).
+ * Имя поля — только name/id/подпись, значения пользователя не собираются.
+ *
+ * Диагностика UX (группа 'ux'):
+ * rage_click — серия частых кликов в одну точку/элемент (meta: target, count);
+ * dead_click — «мёртвый» клик: не по интерактивному элементу и без реакции страницы
+ * (meta: target, tag). Это НЕ действие пользователя: в вовлечение не входит,
+ * «отказ» не снимает и в счётчик действий eventsCount не попадает.
  */
 
 export const VISITOR_EVENT_TYPES = [
@@ -32,7 +43,11 @@ export const VISITOR_EVENT_TYPES = [
   'cta_click',
   'form_view',
   'form_focus',
-  'form_typing'
+  'form_typing',
+  'form_field_focus',
+  'form_field_error',
+  'rage_click',
+  'dead_click'
 ] as const
 
 export type VisitorEventType = (typeof VISITOR_EVENT_TYPES)[number]
@@ -75,11 +90,31 @@ export const FORM_FOCUS_EVENT_TYPE: VisitorEventType = 'form_focus'
 /** Первый ввод в поле формы */
 export const FORM_TYPING_EVENT_TYPE: VisitorEventType = 'form_typing'
 
+/** Фокус на конкретном поле формы (meta: source, field) */
+export const FORM_FIELD_FOCUS_EVENT_TYPE: VisitorEventType = 'form_field_focus'
+
+/** Ошибка валидации поля формы (meta: source, field, reason) */
+export const FORM_FIELD_ERROR_EVENT_TYPE: VisitorEventType = 'form_field_error'
+
+/** «Ярость»: серия частых кликов в одну точку/элемент */
+export const RAGE_CLICK_EVENT_TYPE: VisitorEventType = 'rage_click'
+
+/** «Мёртвый» клик: не по интерактивному элементу и без реакции страницы */
+export const DEAD_CLICK_EVENT_TYPE: VisitorEventType = 'dead_click'
+
 /** Микро-события формы: детализация воронки между form_open и form_submit */
 export const FORM_MICRO_EVENT_TYPES: readonly VisitorEventType[] = [
   'form_view',
   'form_focus',
-  'form_typing'
+  'form_typing',
+  'form_field_focus',
+  'form_field_error'
+]
+
+/** События полей формы (имена полей, без значений пользователя) */
+export const FORM_FIELD_EVENT_TYPES: readonly VisitorEventType[] = [
+  'form_field_focus',
+  'form_field_error'
 ]
 
 /**
@@ -88,6 +123,24 @@ export const FORM_MICRO_EVENT_TYPES: readonly VisitorEventType[] = [
  */
 export const IMPRESSION_EVENT_TYPES: readonly VisitorEventType[] = [
   'form_view'
+]
+
+/**
+ * Диагностика UX (rage/dead clicks). Не является действием пользователя:
+ * в вовлечение не входит, «отказ» не снимает, в eventsCount не считается.
+ */
+export const UX_EVENT_TYPES: readonly VisitorEventType[] = [
+  'rage_click',
+  'dead_click'
+]
+
+/**
+ * НЕ-действия: показы (impressions) и диагностика UX.
+ * Такие события не увеличивают eventsCount визита и не снимают признак «отказ».
+ */
+export const NON_ACTION_EVENT_TYPES: readonly VisitorEventType[] = [
+  ...IMPRESSION_EVENT_TYPES,
+  ...UX_EVENT_TYPES
 ]
 
 export const VISITOR_EVENT_LABELS: Record<VisitorEventType, string> = {
@@ -100,11 +153,15 @@ export const VISITOR_EVENT_LABELS: Record<VisitorEventType, string> = {
   cta_click: 'Клик по CTA',
   form_view: 'Показ формы',
   form_focus: 'Фокус на поле',
-  form_typing: 'Ввод в форму'
+  form_typing: 'Ввод в форму',
+  form_field_focus: 'Фокус на поле формы',
+  form_field_error: 'Ошибка поля формы',
+  rage_click: 'Серия кликов (rage)',
+  dead_click: 'Мёртвый клик'
 }
 
 /** Группы событий для фильтров в интерфейсе аналитики */
-export type VisitorEventGroup = 'lead' | 'conversion' | 'engagement' | 'impression'
+export type VisitorEventGroup = 'lead' | 'conversion' | 'engagement' | 'impression' | 'ux'
 
 export function isVisitorEventType(value: string): value is VisitorEventType {
   return (VISITOR_EVENT_TYPES as readonly string[]).includes(value)
@@ -118,9 +175,14 @@ export function isLeadEvent(type: string): boolean {
   return type === LEAD_EVENT_TYPE
 }
 
-/** Микро-событие формы (form_view / form_focus / form_typing) */
+/** Микро-событие формы (показ/фокус/ввод/поля) */
 export function isFormMicroEvent(type: string): boolean {
   return (FORM_MICRO_EVENT_TYPES as readonly string[]).includes(type)
+}
+
+/** Событие поля формы (form_field_focus / form_field_error) */
+export function isFormFieldEvent(type: string): boolean {
+  return (FORM_FIELD_EVENT_TYPES as readonly string[]).includes(type)
 }
 
 /** Показ (impression): форма попала в кадр — действие пользователя не подразумевается */
@@ -128,9 +190,20 @@ export function isImpressionEvent(type: string): boolean {
   return (IMPRESSION_EVENT_TYPES as readonly string[]).includes(type)
 }
 
+/** Диагностика UX (rage/dead clicks) — не действие пользователя */
+export function isUxEvent(type: string): boolean {
+  return (UX_EVENT_TYPES as readonly string[]).includes(type)
+}
+
+/** Не-действие: показ формы или UX-диагностика (не влияет на eventsCount и «отказ») */
+export function isNonActionEvent(type: string): boolean {
+  return (NON_ACTION_EVENT_TYPES as readonly string[]).includes(type)
+}
+
 export function eventGroupOf(type: string): VisitorEventGroup {
   if (isLeadEvent(type)) return 'lead'
   if (isConversionEvent(type)) return 'conversion'
+  if (isUxEvent(type)) return 'ux'
   return isImpressionEvent(type) ? 'impression' : 'engagement'
 }
 

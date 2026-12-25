@@ -2,6 +2,7 @@
 <template>
   <div
     ref="containerRef"
+    data-ux-ignore
     :class="[
       'before-after',
       { 'before-after--vertical': orientation === 'vertical' }

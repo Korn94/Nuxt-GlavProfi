@@ -91,7 +91,7 @@
         <div class="footer-title">Обратный звонок</div>
         <!-- Форма связи -->
         <form ref="formEl" class="footer-contact-form" @submit.prevent="openConsentModal" @focusin="onFooterFormFocusIn" @input="microForm.onInput">
-          <input type="tel" v-model="phoneNumber" v-phone-format placeholder="Обратный звонок" required
+          <input type="tel" name="phone" v-model="phoneNumber" v-phone-format placeholder="Обратный звонок" required
             :class="{ 'error-border': phoneError }" :disabled="isSubmitting" />
           <!-- Изменили type="button" на type="submit" и убрали @click -->
           <UiButtonsPrimary type="submit" :disabled="isSubmitting">
@@ -146,6 +146,7 @@ import { copyToClipboard } from '~/utils/clipboard'
 import { trackVisitorEvent } from '~/composables/useVisitorTracker'
 import { onFormInteraction } from '~/composables/visitor/trackerForms'
 import { bindFormMicro, observeFormView } from '~/composables/visitor/trackerFormMicro'
+import { trackFormFieldError } from '~/composables/visitor/trackerFormFields'
 import { isCompleteRuPhone } from 'shared/utils/phone'
 
 // Данные
@@ -208,6 +209,8 @@ function openConsentModal() {
   phoneError.value = !isCompleteRuPhone(phoneNumber.value)
 
   if (phoneError.value) {
+    // 📊 Аналитика полей формы: ошибка валидации телефона (значение не отправляется)
+    trackFormFieldError(FOOTER_FORM_SOURCE, 'phone', 'phone')
     notifications.error('Введите корректный номер телефона', 'Ошибка')
     return
   }

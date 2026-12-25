@@ -255,6 +255,7 @@ npm run start
 | GET | `/api/online` | Онлайн-пользователи |
 | POST | `/api/send-message` | Отправить сообщение |
 | GET | `/api/analytics/*` | Аналитические данные |
+| GET | `/api/search-analytics/behavior/*` | Поведение: обзор, пути (Sankey), карта страницы (admin) |
 | POST | `/api/telegram` | Telegram webhook |
 
 ---
@@ -580,6 +581,16 @@ Markdown-версия недоступна: /partner.md
 
 #### Уведомления
 - `notifications` — уведомления пользователей
+
+#### Посетители сайта и поведение (собственный трекер, без Вебвизора)
+- `site_visitors`, `site_visitor_sessions`, `site_visitor_pageviews`, `site_visitor_events` — визиты, просмотры и события
+  (включая `form_field_focus` / `form_field_error`, `rage_click` / `dead_click`)
+- `site_click_daily`, `site_click_target_daily` — тепловая карта кликов (сетка 5%) и цели кликов по дням
+- `site_page_landmarks` — секции-ориентиры страниц (карта скролла)
+- `site_client_errors_daily` — ошибки клиента (`window.onerror` / `unhandledrejection`) по fingerprint
+
+> UX-сбор включается флагами `NUXT_PUBLIC_VISITOR_UX_TRACKING` / `NUXT_PUBLIC_VISITOR_ERROR_TRACKING`
+> (см. `.env.example`), интерфейс — `/cabinet/analytics` → вкладка «Поведение» (только admin).
 
 ---
 

@@ -94,6 +94,9 @@ const PUBLIC_PATHS = [
   '/api/visitors/ping',
   // События посетителя (клик по телефону и т. п.) — тоже без JWT
   '/api/visitors/event',
+  // Батч UX-сигналов (клики/скролл-ориентиры/ошибки клиента/rage-dead/поля форм) — без JWT.
+  // ⚠️ Должен быть в PUBLIC_PATHS: иначе сработает правило '/api/visitors' (users:view).
+  '/api/visitors/ux',
 
   '/api/_nuxt_icon',
   '/api/_nuxt_icon/**',

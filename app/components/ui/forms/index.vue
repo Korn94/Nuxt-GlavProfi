@@ -27,6 +27,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useNotifications } from '~/composables/useNotifications'
 import { trackFormOpen } from '~/composables/visitor/trackerForms'
 import { bindFormMicro, observeFormView } from '~/composables/visitor/trackerFormMicro'
+import { trackFormFieldError } from '~/composables/visitor/trackerFormFields'
 import { isCompleteRuPhone } from 'shared/utils/phone'
 
 const notifications = useNotifications()
@@ -82,6 +83,8 @@ async function submitForm() {
   // Проверка телефона
   if (!isCompleteRuPhone(phoneNumber.value)) {
     phoneError.value = true
+    // 📊 Аналитика полей формы: ошибка валидации телефона (значение не отправляется)
+    trackFormFieldError(props.source || 'Форма на сайте', 'phone', 'phone')
     notifications.error('Введите корректный номер телефона')
     return
   }

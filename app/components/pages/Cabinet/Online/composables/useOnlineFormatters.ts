@@ -50,7 +50,11 @@ const eventMetaLabels: Record<string, string> = {
   label: 'кнопка',
   form: 'форма',
   cta: 'кнопка',
-  target: 'форма',
+  target: 'цель',
+  field: 'поле',
+  reason: 'причина',
+  tag: 'элемент',
+  count: 'кликов',
 }
 
 /** Подпись типа события: единый словарь shared/constants/visitorEvents */

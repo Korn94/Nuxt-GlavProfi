@@ -35,6 +35,8 @@ import { CHANNEL_LABELS, type TrafficChannel } from '../../utils/trafficSource'
 import {
   CONVERSION_EVENT_TYPES,
   CTA_CLICK_EVENT_TYPE,
+  FORM_FIELD_ERROR_EVENT_TYPE,
+  FORM_FIELD_FOCUS_EVENT_TYPE,
   FORM_FOCUS_EVENT_TYPE,
   FORM_MICRO_EVENT_TYPES,
   FORM_OPEN_EVENT_TYPE,
@@ -42,6 +44,7 @@ import {
   FORM_VIEW_EVENT_TYPE,
   IMPRESSION_EVENT_TYPES,
   LEAD_EVENT_TYPE,
+  UX_EVENT_TYPES,
   VISITOR_EVENT_TYPES,
   isConversionEvent
 } from '../../utils/visitorTypes'
@@ -55,8 +58,13 @@ const MICRO_EVENTS_LIMIT = 50
 /** Сколько последних показов формы (impression, form_view) добавляем — отдельный лимит */
 const IMPRESSION_EVENTS_LIMIT = 20
 
-/** Микро-события-действия (фокус/ввод): показы формы в ленту не попадают */
-const FORM_ACTION_EVENT_TYPES = [FORM_FOCUS_EVENT_TYPE, FORM_TYPING_EVENT_TYPE]
+/** Микро-события-действия (фокус/ввод/поля): показы формы в ленту не попадают */
+const FORM_ACTION_EVENT_TYPES = [
+  FORM_FOCUS_EVENT_TYPE,
+  FORM_TYPING_EVENT_TYPE,
+  FORM_FIELD_FOCUS_EVENT_TYPE,
+  FORM_FIELD_ERROR_EVENT_TYPE
+]
 
 /** Сколько последних визитов отдаём в «Историю визитов» по умолчанию */
 const VISITS_LIMIT = 40
@@ -322,12 +330,12 @@ export default defineApi(async (event) => {
       .orderBy(desc(ev.createdAt))
       .limit(IMPRESSION_EVENTS_LIMIT),
 
-    // Всего событий-действий за период (показы формы не в счёт — это метрика, не событие)
+    // Всего событий-действий за период (показы формы и UX-диагностика не в счёт)
     db.select({
       total: sql<number>`COUNT(*)`
     }).from(ev).where(and(
       gte(ev.createdAt, border),
-      notInArray(ev.type, [...IMPRESSION_EVENT_TYPES]),
+      notInArray(ev.type, [...IMPRESSION_EVENT_TYPES, ...UX_EVENT_TYPES]),
       noStaffEvent
     )),
 

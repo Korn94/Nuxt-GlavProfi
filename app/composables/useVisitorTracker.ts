@@ -36,6 +36,10 @@ import {
   visitorId
 } from './visitor/trackerCore'
 import { classifyHref, trackVisitorEvent } from './visitor/trackerEvents'
+import { flushUxQueue, setUxQueueEnabled } from './visitor/uxQueue'
+import { startClickTracking } from './visitor/trackerClicks'
+import { startErrorTracking } from './visitor/trackerErrors'
+import { resetLandmarksState, scheduleLandmarks } from './visitor/trackerLandmarks'
 
 // Реэкспорт: trackVisitorEvent доступен как авто-импорт Nuxt в любом компоненте
 export { trackVisitorEvent }
@@ -44,6 +48,8 @@ let pingTimer: ReturnType<typeof setInterval> | null = null
 let tickTimer: ReturnType<typeof setInterval> | null = null
 let routeWatcher: (() => void) | null = null
 let cleanupListeners: (() => void) | null = null
+let stopClickTracking: (() => void) | null = null
+let stopErrorTracking: (() => void) | null = null
 let lifecycleRegistered = false
 
 /**
@@ -55,7 +61,15 @@ export function useVisitorTracker() {
   const authToken = useCookie<string | null>('auth_token')
   // Счётчик Яндекс.Метрики захватываем на этапе setup: внутри setInterval вызов
   // useRuntimeConfig() вне контекста компонента может дать предупреждение/ошибку.
-  const metricaCounterId = Number(useRuntimeConfig().public.yandexMetricaId) || null
+  const runtimePublic = useRuntimeConfig().public as Record<string, unknown>
+  const metricaCounterId = Number(runtimePublic.yandexMetricaId) || null
+  // 🧭 Флаги UX-сбора (как visitorMicroTracking): выключаются через env без пересборки
+  const uxTrackingEnabled = runtimePublic.visitorUxTracking !== false && runtimePublic.visitorUxTracking !== 'false'
+  const errorTrackingEnabled = uxTrackingEnabled &&
+    runtimePublic.visitorErrorTracking !== false && runtimePublic.visitorErrorTracking !== 'false'
+
+  /** Путь текущей страницы для UX-сигналов (без query — как в pageviews) */
+  const currentPath = () => (typeof window !== 'undefined' ? window.location.pathname || '/' : '/')
   const visitorIdCookie = useCookie<string | null>(VISITOR_ID_COOKIE, {
     maxAge: VISITOR_ID_MAX_AGE,
     sameSite: 'lax',
@@ -113,6 +127,8 @@ export function useVisitorTracker() {
     } catch {
       // молча
     }
+    // UX-сигналы (клики/ошибки/поля/rage-dead) уходят вместе с пингом
+    flushUxQueue()
   }
 
   /** Beacon: переживает закрытие вкладки */
@@ -128,6 +144,8 @@ export function useVisitorTracker() {
     } catch {
       // молча
     }
+    // UX-сигналы — тоже beacon'ом (переживают закрытие вкладки)
+    flushUxQueue({ beacon: true })
   }
 
   /** Подтянуть clientID Яндекс.Метрики (если счётчик загружен) — для сверки отчётов */
@@ -152,6 +170,16 @@ export function useVisitorTracker() {
     trackerState.maxScroll = currentScrollPct()
     sendPing()
 
+    // 🧭 UX-сигналы: клики/rage/dead, ошибки клиента, секции-ориентиры страницы.
+    // Включаются флагами runtimeConfig.public (visitorUxTracking / visitorErrorTracking).
+    setUxQueueEnabled(uxTrackingEnabled)
+    if (uxTrackingEnabled) {
+      stopClickTracking = startClickTracking(currentPath)
+      if (errorTrackingEnabled) stopErrorTracking = startErrorTracking(currentPath)
+      resetLandmarksState()
+      scheduleLandmarks(currentPath())
+    }
+
     // Пинг по таймеру — только пока вкладка видима
     pingTimer = setInterval(() => {
       if (document.visibilityState === 'visible') sendPing()
@@ -169,7 +197,9 @@ export function useVisitorTracker() {
     routeWatcher = watch(() => route.fullPath, (_newPath, oldPath) => {
       const prevScroll = trackerState.maxScroll
       trackerState.maxScroll = 0
+      // sendPing отправляет и накопленные UX-сигналы (буферы привязаны к путям)
       sendPing({ prevPath: oldPath, prevScroll })
+      if (uxTrackingEnabled) scheduleLandmarks(currentPath())
     })
 
     const onInteraction = () => { trackerState.lastInteraction = Date.now() }
@@ -220,6 +250,9 @@ export function useVisitorTracker() {
     if (tickTimer) { clearInterval(tickTimer); tickTimer = null }
     if (routeWatcher) { routeWatcher(); routeWatcher = null }
     if (cleanupListeners) { cleanupListeners(); cleanupListeners = null }
+    if (stopClickTracking) { stopClickTracking(); stopClickTracking = null }
+    if (stopErrorTracking) { stopErrorTracking(); stopErrorTracking = null }
+    resetLandmarksState()
 
     // Сообщаем серверу, что вкладка закрыта (визит продолжится при возврате)
     sendBeaconPing({ leave: true, visible: false })

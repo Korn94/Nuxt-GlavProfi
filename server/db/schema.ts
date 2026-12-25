@@ -1416,6 +1416,77 @@ export const siteVisitorEvents = mysqlTable('site_visitor_events', {
 }))
 
 // ============================================
+// 📈 ПОВЕДЕНИЕ: КЛИКИ, СКРОЛЛ-ОРИЕНТИРЫ, ОШИБКИ КЛИЕНТА
+// ============================================
+// Агрегаты по дням (без session_id — маленькие и быстрые). Пишутся из реестра
+// батчами (server/utils/visitorStorage.ts) с инкрементом счётчиков по уникальному
+// ключу. Визиты сотрудников (linked_user_id) в агрегаты не попадают.
+// Раздел UI: /cabinet/analytics → вкладка «Поведение» (только admin).
+
+// Тепловая карта кликов: сетка 5% документа (x/y — проценты, кратны 5)
+export const siteClickDaily = mysqlTable('site_click_daily', {
+  id: serial('id').primaryKey(),
+  day: varchar('day', { length: 10 }).notNull(), // 'YYYY-MM-DD'
+  path: varchar('path', { length: 300 }).notNull(),
+  deviceType: varchar('device_type', { length: 20 }).default('unknown').notNull(),
+  xBucket: int('x_bucket').notNull(),
+  yBucket: int('y_bucket').notNull(),
+  clicks: int('clicks').default(0).notNull()
+}, (table) => ({
+  uniqueBucket: uniqueIndex('scd_unique_idx').on(table.day, table.path, table.deviceType, table.xBucket, table.yBucket),
+  dayPathIndex: index('scd_day_path_idx').on(table.day, table.path)
+}))
+
+// Клики по интерактивным элементам (подпись элемента ≤ 40 символов)
+export const siteClickTargetDaily = mysqlTable('site_click_target_daily', {
+  id: serial('id').primaryKey(),
+  day: varchar('day', { length: 10 }).notNull(), // 'YYYY-MM-DD'
+  path: varchar('path', { length: 300 }).notNull(),
+  deviceType: varchar('device_type', { length: 20 }).default('unknown').notNull(),
+  label: varchar('label', { length: 120 }).notNull(),
+  clicks: int('clicks').default(0).notNull()
+}, (table) => ({
+  uniqueTarget: uniqueIndex('sctd_unique_idx').on(table.day, table.path, table.deviceType, table.label),
+  dayPathIndex: index('sctd_day_path_idx').on(table.day, table.path)
+}))
+
+// Секции-ориентиры страницы (для карты скролла): последняя схема на путь × устройство
+export const sitePageLandmarks = mysqlTable('site_page_landmarks', {
+  id: serial('id').primaryKey(),
+  path: varchar('path', { length: 300 }).notNull(),
+  deviceType: varchar('device_type', { length: 20 }).default('unknown').notNull(),
+  landmarks: json('landmarks').$type<Array<{ id: string; label: string; top: number }>>(),
+  updatedAt: datetime('updated_at', { mode: 'string' }).notNull()
+}, (table) => ({
+  uniqueLandmarks: uniqueIndex('spl_unique_idx').on(table.path, table.deviceType),
+  updatedIndex: index('spl_updated_idx').on(table.updatedAt)
+}))
+
+// Ошибки клиента (window.onerror / unhandledrejection), сгруппированные по fingerprint
+export const siteClientErrorsDaily = mysqlTable('site_client_errors_daily', {
+  id: serial('id').primaryKey(),
+  day: varchar('day', { length: 10 }).notNull(), // 'YYYY-MM-DD'
+  fingerprint: varchar('fingerprint', { length: 64 }).notNull(),
+  path: varchar('path', { length: 300 }).notNull(),
+  message: varchar('message', { length: 500 }).notNull(),
+  source: varchar('source', { length: 300 }),
+  deviceType: varchar('device_type', { length: 20 }).default('unknown').notNull(),
+  browser: varchar('browser', { length: 40 }),
+  count: int('count').default(0).notNull(),
+  sessions: int('sessions').default(0).notNull(),
+  sampleStack: text('sample_stack'),
+  lastSessionId: varchar('last_session_id', { length: 32 }),
+  lastVisitorId: varchar('last_visitor_id', { length: 64 }),
+  firstSeenAt: datetime('first_seen_at', { mode: 'string' }),
+  lastSeenAt: datetime('last_seen_at', { mode: 'string' })
+}, (table) => ({
+  uniqueError: uniqueIndex('sced_unique_idx').on(table.day, table.fingerprint, table.path, table.deviceType),
+  dayIndex: index('sced_day_idx').on(table.day),
+  fingerprintIndex: index('sced_fingerprint_idx').on(table.fingerprint)
+}))
+
+
+// ============================================
 // ПАРТНЁРЫ (риелторы, дизайнеры и пр.)
 // ============================================
 

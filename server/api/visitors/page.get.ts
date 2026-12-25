@@ -27,13 +27,16 @@ import { formatMySQLDate } from '../../utils/sessions'
 import { CHANNEL_LABELS, normalizePath, type TrafficChannel } from '../../utils/trafficSource'
 import {
   CONVERSION_EVENT_TYPES,
+  FORM_FIELD_ERROR_EVENT_TYPE,
+  FORM_FIELD_FOCUS_EVENT_TYPE,
   FORM_FOCUS_EVENT_TYPE,
   FORM_MICRO_EVENT_TYPES,
   FORM_TYPING_EVENT_TYPE,
   IMPRESSION_EVENT_TYPES,
   VISITOR_EVENT_TYPES,
   isConversionEvent,
-  isImpressionEvent
+  isImpressionEvent,
+  isUxEvent
 } from '../../utils/visitorTypes'
 
 /** Сколько последних микро-событий формы добавляем к таблице страницы */
@@ -42,8 +45,13 @@ const MICRO_EVENTS_LIMIT = 50
 /** Сколько последних показов формы (impression, form_view) добавляем — отдельный лимит */
 const IMPRESSION_EVENTS_LIMIT = 20
 
-/** Микро-события-действия (фокус/ввод): показы формы в ленту не попадают */
-const FORM_ACTION_EVENT_TYPES = [FORM_FOCUS_EVENT_TYPE, FORM_TYPING_EVENT_TYPE]
+/** Микро-события-действия (фокус/ввод/поля): показы формы в ленту не попадают */
+const FORM_ACTION_EVENT_TYPES = [
+  FORM_FOCUS_EVENT_TYPE,
+  FORM_TYPING_EVENT_TYPE,
+  FORM_FIELD_FOCUS_EVENT_TYPE,
+  FORM_FIELD_ERROR_EVENT_TYPE
+]
 
 const num = (value: unknown): number => {
   const n = Number(value)
@@ -357,9 +365,9 @@ export default defineApi(async (event) => {
 
   const scrollByBucket = new Map(scrollRows.map(r => [r.bucket, num(r.views)]))
   const eventCounts = new Map(eventTypeRows.map(r => [r.type, num(r.total)]))
-  // Показы формы (impression) — метрика, а не событие: в общий счётчик не входят
+  // Показы формы (impression) и UX-диагностика (rage/dead) — не события-действия
   const eventsTotal = eventTypeRows
-    .filter(r => !isImpressionEvent(r.type))
+    .filter(r => !isImpressionEvent(r.type) && !isUxEvent(r.type))
     .reduce((sum, r) => sum + num(r.total), 0)
 
   return {

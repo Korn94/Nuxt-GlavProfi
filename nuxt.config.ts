@@ -528,6 +528,14 @@ export default defineNuxtConfig({
       visitorMicroViewMinMs: Number.isFinite(visitorMicroViewMinMs) && visitorMicroViewMinMs >= 0
         ? visitorMicroViewMinMs
         : 1200,
+      // 🧭 UX-сигналы посетителей (вкладка «Поведение» в /cabinet/analytics):
+      // тепловая карта кликов, rage/dead clicks, секции-ориентиры, поля форм.
+      // См. app/composables/visitor/uxQueue.ts. Включены по умолчанию;
+      // выключить: NUXT_PUBLIC_VISITOR_UX_TRACKING=false.
+      visitorUxTracking: process.env.NUXT_PUBLIC_VISITOR_UX_TRACKING !== 'false',
+      // Ошибки клиента (window.onerror / unhandledrejection) — часть UX-сбора.
+      // Выключить отдельно: NUXT_PUBLIC_VISITOR_ERROR_TRACKING=false.
+      visitorErrorTracking: process.env.NUXT_PUBLIC_VISITOR_ERROR_TRACKING !== 'false',
       // 🏷️ Метка сборки для клиента (та же строка, что runtimeConfig.buildTime и /api/version).
       // Клиент сверяет её с ответом /api/version и после деплоя предлагает обновиться
       // (app/plugins/app-update.client.ts).

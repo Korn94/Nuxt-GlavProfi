@@ -1,6 +1,7 @@
 <!-- app\components\ui\map\YandexMap.vue -->
 <template>
-  <div class="yandex-map-wrapper">
+  <!-- data-ux-ignore: клики/драг по карте — не «мёртвые» клики и не шум тепловой карты -->
+  <div class="yandex-map-wrapper" data-ux-ignore>
     <div class="yandex-map-header">
       <h2 class="yandex-map-title">
         <Icon name="mdi:map-marker-radius" size="28" class="yandex-map-title-icon" />

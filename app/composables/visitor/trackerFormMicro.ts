@@ -31,6 +31,7 @@
 
 import { useRuntimeConfig } from 'nuxt/app'
 import { trackVisitorEvent } from './trackerEvents'
+import { handleNativeInvalid, trackFormFieldFocus } from './trackerFormFields'
 
 /** Подпись формы: строка или геттер (source может зависеть от props) */
 export type FormMicroSource = string | (() => string)
@@ -50,6 +51,9 @@ const NON_TEXT_INPUT_TYPES = new Set([
 
 /** Уже отправленные микро-события в рамках просмотра страницы: `${path}|${source}|${type}` */
 const sentOnPage = new Set<string>()
+
+/** Формы, на которые уже повешен слушатель invalid (аналитика полей) */
+const invalidBoundForms = new WeakSet<Element>()
 
 /** Сколько форма должна пробыть в кадре, чтобы показ считался осознанным (мс) */
 export const DEFAULT_VIEW_MIN_MS = 1200
@@ -321,6 +325,18 @@ export function bindFormMicro(
   const scope = opts.scope || 'page'
   const sentInInstance = new Set<FormMicroKind>()
 
+  // Нативное событие invalid (required/pattern/type): ловим один раз на форму.
+  // Нужно для аналитики полей (form_field_error) — значения не читаются.
+  const ensureFieldListeners = (form: EventTarget | null): void => {
+    if (!form || typeof Element === 'undefined' || !(form instanceof Element)) return
+    if (invalidBoundForms.has(form)) return
+    invalidBoundForms.add(form)
+    form.addEventListener('invalid', (event) => {
+      if (!isFormMicroEnabled(source)) return
+      handleNativeInvalid(normalizeSource(source), event.target)
+    }, true)
+  }
+
   const emit = (kind: FormMicroKind): void => {
     if (!isFormMicroEnabled(source)) return
     if (scope === 'instance') {
@@ -338,14 +354,22 @@ export function bindFormMicro(
 
   return {
     onFocusIn: (event?: Event) => {
+      // Слушатель нативного invalid вешаем на форму при ЛЮБОМ focusin внутри неё
+      // (в т.ч. на кнопке «Отправить»): иначе при отправке пустой формы браузер
+      // покажет ошибку поля, а form_field_error не запишется.
+      if (isFormMicroEnabled(source)) ensureFieldListeners(event?.currentTarget ?? null)
       if (event && !isTextField(event.target)) return
       // Фокус без предшествующего жеста = автофокус из кода — не считаем
       if (!hasRecentGesture()) return
       emit('focus')
+      // 📊 Аналитика полей: имя поля и факт фокуса (без значения)
+      if (isFormMicroEnabled(source)) trackFormFieldFocus(normalizeSource(source), event?.target ?? null)
     },
     onInput: (event?: Event) => {
       if (event && !isTextField(event.target)) return
       emit('typing')
+      // Форма могла получить invalid до первого focusin — подстрахуемся
+      if (isFormMicroEnabled(source)) ensureFieldListeners(event?.currentTarget ?? null)
     },
     reset: () => {
       sentInInstance.clear()
