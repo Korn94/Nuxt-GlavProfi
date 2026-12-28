@@ -1,9 +1,12 @@
 <!-- app/components/Layout/Cabinet/Header/ui/boards.vue -->
 <!--
   📋 Меню «Доски» в сайдбаре кабинета: папки по категориям (`objects` / `general`),
-  внутри активной папки — её доски. Создание/переименование/удаление — по правам
-  страницы `boards` (create/edit/delete), модалки форм — FolderModal / BoardModal
-  (они телепортируются в `body`, поэтому доступны из сайдбара).
+  внутри раскрытой папки — её доски. Клик по папке только раскрывает/сворачивает
+  список её досок (несколько папок могут быть раскрыты одновременно), переход на
+  доску — кликом по доске. Папка из URL (`?folder=<id>`) раскрывается автоматически.
+  Создание/переименование/удаление — по правам страницы `boards` (create/edit/delete),
+  модалки форм — FolderModal / BoardModal (они телепортируются в `body`, поэтому
+  доступны из сайдбара).
   Навигация — в URL страницы: /cabinet/boards?folder=<id>&board=<id>.
 -->
 <template>
@@ -37,10 +40,21 @@
             <div
               class="folder-item"
               :class="{ 'folder-item--active': folder.id === activeFolderId }"
-              @click="goToFolder(folder)"
+              role="button"
+              tabindex="0"
+              :aria-expanded="isExpanded(folder.id)"
+              @click="toggleFolder(folder)"
+              @keydown.enter.prevent="toggleFolder(folder)"
+              @keydown.space.prevent="toggleFolder(folder)"
             >
               <Icon
-                :name="folder.id === activeFolderId ? 'mdi:folder-open' : 'mdi:folder-outline'"
+                name="mdi:chevron-right"
+                size="16"
+                class="folder-item__chevron"
+                :class="{ 'folder-item__chevron--open': isExpanded(folder.id) }"
+              />
+              <Icon
+                :name="isExpanded(folder.id) ? 'mdi:folder-open' : 'mdi:folder-outline'"
                 size="16"
                 class="folder-item__icon"
               />
@@ -66,9 +80,17 @@
               </span>
             </div>
 
-            <!-- Доски активной папки -->
-            <div v-if="folder.id === activeFolderId" class="board-list">
-              <p v-if="store.boardsOfFolder(folder.id).length === 0" class="board-list__empty">
+            <!-- Доски раскрытой папки -->
+            <div v-if="isExpanded(folder.id)" class="board-list">
+              <p
+                v-if="loadingFolders.has(folder.id) && store.boardsOfFolder(folder.id).length === 0"
+                class="board-list__loading"
+              >
+                <Icon name="mdi:loading" class="spin" size="13" />
+                <span>Загрузка...</span>
+              </p>
+
+              <p v-else-if="store.boardsOfFolder(folder.id).length === 0" class="board-list__empty">
                 Досок нет
               </p>
 
@@ -139,7 +161,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useBoardsStore } from 'stores/boards'
 import { usePermissions } from '~/composables/usePermissions'
@@ -183,22 +205,56 @@ function toId(value: unknown): number | null {
 const activeFolderId = computed(() => toId(route.query.folder))
 const activeBoardId = computed(() => toId(route.query.board))
 
-/** Выбор папки: грузим её доски и открываем первую доску */
-async function goToFolder(folder: BoardFolderDto): Promise<void> {
+// ── Раскрытие папок ────────────────────────────────────────────────
+// Состояние раскрытия живёт отдельно от URL: клик по папке только
+// раскрывает/сворачивает список её досок (переход — кликом по доске).
+// Папка из `?folder=` раскрывается автоматически (deep-link, табы досок).
+const expandedFolders = ref<Set<number>>(new Set())
+/** Папки, чьи доски грузятся прямо сейчас (в списке — «Загрузка...») */
+const loadingFolders = ref<Set<number>>(new Set())
+
+function isExpanded(folderId: number): boolean {
+  return expandedFolders.value.has(folderId)
+}
+
+function expandFolder(folderId: number): void {
+  if (expandedFolders.value.has(folderId)) return
+  expandedFolders.value = new Set([...expandedFolders.value, folderId])
+}
+
+function collapseFolder(folderId: number): void {
+  expandedFolders.value = new Set([...expandedFolders.value].filter(id => id !== folderId))
+}
+
+/** Клик по папке: раскрыть/свернуть её доски (доски грузятся лениво) */
+async function toggleFolder(folder: BoardFolderDto): Promise<void> {
+  if (isExpanded(folder.id)) {
+    collapseFolder(folder.id)
+    return
+  }
+  expandFolder(folder.id)
+  if (store.boardsOfFolder(folder.id).length > 0 || loadingFolders.value.has(folder.id)) return
+
+  loadingFolders.value = new Set([...loadingFolders.value, folder.id])
   try {
     await store.fetchBoards(folder.id)
   } catch (error: any) {
     notifications.error(
       error?.data?.statusMessage || error?.message || 'Не удалось загрузить доски папки'
     )
+  } finally {
+    loadingFolders.value = new Set([...loadingFolders.value].filter(id => id !== folder.id))
   }
-  const first = store.boardsOfFolder(folder.id)[0] ?? null
-  await router.push({
-    path: '/cabinet/boards',
-    query: { folder: String(folder.id), ...(first ? { board: String(first.id) } : {}) }
-  })
-  emit('closeSidebar')
 }
+
+// Папка активной доски всегда раскрыта (URL → состояние сайдбара)
+watch(
+  activeFolderId,
+  folderId => {
+    if (folderId) expandFolder(folderId)
+  },
+  { immediate: true }
+)
 
 /** Выбор доски активной папки */
 async function goToBoard(folder: BoardFolderDto, board: BoardDto): Promise<void> {
@@ -229,6 +285,7 @@ async function removeFolder(folder: BoardFolderDto): Promise<void> {
   if (!window.confirm(`Удалить папку «${folder.name}» со всеми досками и задачами?`)) return
   try {
     await store.deleteFolder(folder.id)
+    collapseFolder(folder.id)
     notifications.success(`Папка «${folder.name}» удалена`)
     // Удалили открытую папку — убираем её из URL (страница покажет пустое состояние)
     if (activeFolderId.value === folder.id && route.path.startsWith('/cabinet/boards')) {
@@ -318,6 +375,17 @@ onMounted(() => {
   padding: 0 8px;
 }
 
+// Шеврон раскрытия папки (поворот на 90° в раскрытом состоянии)
+.folder-item__chevron {
+  color: var(--crm-text-muted);
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+
+  &--open {
+    transform: rotate(90deg);
+  }
+}
+
 .folder-item,
 .board-item {
   display: flex;
@@ -360,6 +428,11 @@ onMounted(() => {
     align-items: center;
     gap: 2px;
     flex-shrink: 0;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--crm-accent-border);
+    outline-offset: -2px;
   }
 
   &:hover {
@@ -413,6 +486,16 @@ onMounted(() => {
     padding: 4px 8px;
     font-size: var(--crm-text-sm);
     color: var(--crm-text-disabled);
+  }
+
+  &__loading {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 4px 8px;
+    font-size: var(--crm-text-sm);
+    color: var(--crm-text-muted);
   }
 
   &__add {

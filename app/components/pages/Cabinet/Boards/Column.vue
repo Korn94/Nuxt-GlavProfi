@@ -1,6 +1,6 @@
 <!-- app/components/pages/Cabinet/Boards/Column.vue -->
 <!--
-  🧱 Колонка канбана: шапка (тип колонки, счётчик), быстрое добавление задачи
+  🧱 Колонка канбана: шапка (точка-индикатор типа колонки, счётчик), быстрое добавление задачи
   (с дедлайном, кнопка — над списком) и список задач с drag & drop и кнопками
   быстрого завершения / возврата в работу.
 -->
@@ -12,8 +12,13 @@
       </span>
 
       <div class="kb-col__title">
+        <span
+          class="kb-col__kind"
+          :title="kindLabel"
+          :aria-label="kindLabel"
+          role="img"
+        />
         <span class="kb-col__name">{{ column.name }}</span>
-        <span class="kb-col__kind">{{ kindLabel }}</span>
       </div>
 
       <span class="kb-col__count">{{ tasksModel.length }}</span>
@@ -274,15 +279,13 @@ async function runQuickAction(taskId: number, action: QuickAction | null): Promi
     border-color: rgba(61, 214, 140, 0.3);
 
     .kb-col__kind {
-      color: var(--crm-success);
-      background: var(--crm-success-dim);
+      background: var(--crm-success);
     }
   }
 
   &--doing {
     .kb-col__kind {
-      color: var(--crm-warning);
-      background: var(--crm-warning-dim);
+      background: var(--crm-warning);
     }
   }
 
@@ -321,16 +324,13 @@ async function runQuickAction(taskId: number, action: QuickAction | null): Promi
     text-overflow: ellipsis;
   }
 
+  // Точка-индикатор типа колонки: Начало (accent) / В работе (warning) / Финал (success)
   &__kind {
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    padding: 1px 5px;
-    border-radius: 10px;
-    background: var(--crm-bg-overlay);
-    color: var(--crm-text-muted);
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
     flex-shrink: 0;
+    background: var(--crm-accent);
   }
 
   &__count {

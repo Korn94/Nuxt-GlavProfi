@@ -8,11 +8,9 @@
 <template>
   <div class="boards-page">
     <PagesCabinetUiLayoutPageTitle
-      title="Доски задач"
+      :title="pageTitle"
       icon="mdi:clipboard-text-multiple-outline"
-      :badge="store.folders.length || undefined"
     >
-      <template #subtitle>Папки → доски → колонки → задачи</template>
       <template #actions>
         <button
           class="crm-btn crm-btn--ghost crm-btn--sm"
@@ -73,6 +71,14 @@ const boardId = computed(() => toId(route.query.board))
 const folderBoards = computed(() =>
   folderId.value ? store.boardsOfFolder(folderId.value) : []
 )
+
+/** Выбранная папка (для заголовка страницы) */
+const activeFolder = computed(() =>
+  folderId.value ? store.folders.find(folder => folder.id === folderId.value) ?? null : null
+)
+
+/** Заголовок шапки: название выбранной папки, иначе — название раздела */
+const pageTitle = computed(() => activeFolder.value?.name || 'Доски задач')
 
 const emptyText = computed(() => {
   if (store.folders.length === 0) return 'Папок пока нет — создайте первую в левом меню'
