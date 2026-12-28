@@ -1,7 +1,8 @@
 <!-- app/components/pages/Cabinet/Boards/TaskCard.vue -->
 <!--
   🃏 Карточка задачи на канбане: заголовок, период (начало → срок) с подсказкой состояния срока
-  («Осталось 3 дня» / «Просрочено 2 дня» / «Срок сегодня»), прогресс подзадач и шкала приоритета
+  («Осталось 3 дня» / «Просрочено 2 дня» / «Срок сегодня»), прогресс подзадач, исполнители
+  (чипы: первые два имени + «+N», полный список — в подсказке) и шкала приоритета
   (тонкая линия из 10 прямоугольников внизу карточки — TaskPriorityScale).
   Клик — открыть модалку задачи (её показывает Board.vue).
   Быстрое действие в шапке (`quickAction`): завершить задачу / вернуть в работу —
@@ -35,7 +36,10 @@
 
     <p v-if="task.description" class="task-card__desc">{{ task.description }}</p>
 
-    <div v-if="datesText || deadline.label || subtasksTotal > 0" class="task-card__meta">
+    <div
+      v-if="datesText || deadline.label || subtasksTotal > 0 || assignees.length > 0"
+      class="task-card__meta"
+    >
       <span
         v-if="datesText"
         class="task-card__dates"
@@ -59,6 +63,15 @@
         <Icon name="mdi:checkbox-marked-circle-outline" size="12" />
         {{ subtasksDone }}/{{ subtasksTotal }}
       </span>
+
+      <!-- Исполнители: первые два имени, остальные — «+N» (полный список в подсказке) -->
+      <span v-if="assignees.length > 0" class="task-card__assignees" :title="assigneesTitle">
+        <span v-for="assignee in visibleAssignees" :key="assignee.id" class="task-card__assignee">
+          <Icon name="mdi:account-outline" size="12" />
+          {{ assigneeLabel(assignee) }}
+        </span>
+        <span v-if="hiddenAssignees > 0" class="task-card__assignee-more">+{{ hiddenAssignees }}</span>
+      </span>
     </div>
 
     <PagesCabinetBoardsTaskPriorityScale class="task-card__priority" variant="bar" :model-value="task.priority" />
@@ -67,7 +80,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { BoardTaskWithSubtasksDto } from 'shared/types/boards'
+import type { BoardAssigneeDto, BoardTaskWithSubtasksDto } from 'shared/types/boards'
 import {
   getBoardTaskDatesIcon,
   getBoardTaskDatesText,
@@ -112,6 +125,26 @@ const datesText = computed(() => getBoardTaskDatesText(props.task))
 
 /** Иконка периода: обе даты / только начало / только срок */
 const datesIcon = computed(() => getBoardTaskDatesIcon(props.task))
+
+// ── Исполнители ────────────────────────────────────────────────────
+/** Сколько имён показываем на карточке (остальные — «+N») */
+const MAX_VISIBLE_ASSIGNEES = 2
+
+const assignees = computed<BoardAssigneeDto[]>(() => props.task.assignees ?? [])
+const visibleAssignees = computed(() => assignees.value.slice(0, MAX_VISIBLE_ASSIGNEES))
+const hiddenAssignees = computed(() => Math.max(0, assignees.value.length - MAX_VISIBLE_ASSIGNEES))
+
+/** Полный список исполнителей для подсказки */
+const assigneesTitle = computed(() =>
+  assignees.value
+    .map(assigneeLabel)
+    .filter(Boolean)
+    .join(', ')
+)
+
+function assigneeLabel(user: BoardAssigneeDto): string {
+  return user.name || user.login || `#${user.id}`
+}
 </script>
 
 <style lang="scss" scoped>
@@ -230,12 +263,39 @@ const datesIcon = computed(() => getBoardTaskDatesIcon(props.task))
 
   &__dates,
   &__deadline,
-  &__subtasks {
+  &__subtasks,
+  &__assignees {
     display: inline-flex;
     align-items: center;
     gap: 4px;
     font-size: var(--crm-text-xs);
     color: var(--crm-text-muted);
+  }
+
+  // Исполнители: чипы с именами (первые два + «+N»)
+  &__assignees {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  &__assignee {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    max-width: 100%;
+    padding: 1px 6px;
+    background: var(--crm-accent-dim);
+    border-radius: 999px;
+    color: var(--crm-accent);
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__assignee-more {
+    color: var(--crm-text-muted);
+    font-weight: 600;
   }
 
   // Период «12.01 → 20.01»: краснеет при просрочке, зелёный у завершённой задачи

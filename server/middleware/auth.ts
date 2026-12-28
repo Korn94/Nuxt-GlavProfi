@@ -474,6 +474,9 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
     { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },
     { type: 'page', value: 'boards', action: 'create', methods: ['POST'] }
   ],
+  // Справочник исполнителей задач: только чтение, право boards:view
+  // (отдельный эндпоинт, т.к. '/api/users' требует users:view)
+  '/api/boards/assignees': { type: 'page', value: 'boards', action: 'view' },
   '/api/boards/[id]/columns/order': { type: 'page', value: 'boards', action: 'special' },
   '/api/boards/[id]/columns/[columnId]': [
     { type: 'page', value: 'boards', action: 'edit', methods: ['PUT'] },

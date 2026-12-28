@@ -5,10 +5,13 @@
  * v2: положение задачи определяется колонкой (`boards_tasks.column_id`), а завершённость —
  * типом колонки (`board_columns.kind === 'done'`). Поле `status` больше не источник правды.
  * Задачи без колонки (колонку удалили / не назначена) считаем открытыми.
+ *
+ * Исполнители — в `boards_task_assignees` (их может быть несколько на задачу);
+ * `boards_tasks.assigned_to` — только зеркало первого исполнителя.
  */
 import { and, eq, sql } from 'drizzle-orm'
 import { db } from '../../db'
-import { boardColumns, boardsTasks, users } from '../../db/schema'
+import { boardColumns, boardsTasks } from '../../db/schema'
 import { num } from './shared'
 
 export async function getTasks(userId: number) {
@@ -35,18 +38,28 @@ export async function getTasks(userId: number) {
       .select({ n: sql<string>`COUNT(*)` })
       .from(boardsTasks)
       .leftJoin(boardColumns, eq(boardsTasks.columnId, boardColumns.id))
-      .where(and(open, eq(boardsTasks.assignedTo, userId))),
+      .where(
+        and(
+          open,
+          sql`EXISTS (SELECT 1 FROM board_task_assignees bta WHERE bta.task_id = ${boardsTasks.id} AND bta.user_id = ${userId})`
+        )
+      ),
     db
       .select({
         id: boardsTasks.id,
         title: boardsTasks.title,
         dueDate: boardsTasks.dueDate,
         priority: boardsTasks.priority,
-        assigneeName: users.name
+        // Все исполнители задачи одной строкой: «Иван, Пётр» (пусто → null)
+        assigneeName: sql<string | null>`(
+          SELECT GROUP_CONCAT(DISTINCT u.name ORDER BY u.name SEPARATOR ', ')
+          FROM board_task_assignees bta
+          JOIN users u ON u.id = bta.user_id
+          WHERE bta.task_id = ${boardsTasks.id}
+        )`
       })
       .from(boardsTasks)
       .leftJoin(boardColumns, eq(boardsTasks.columnId, boardColumns.id))
-      .leftJoin(users, eq(boardsTasks.assignedTo, users.id))
       .where(overdueCond)
       .orderBy(boardsTasks.dueDate)
       .limit(5)

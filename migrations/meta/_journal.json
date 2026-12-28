@@ -379,6 +379,13 @@
       "when": 1798462028363,
       "tag": "0053_flippant_lord_tyger",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "5",
+      "when": 1798467870052,
+      "tag": "0054_omniscient_roland_deschain",
+      "breakpoints": true
     }
   ]
 }

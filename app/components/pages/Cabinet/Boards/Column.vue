@@ -1,8 +1,8 @@
 <!-- app/components/pages/Cabinet/Boards/Column.vue -->
 <!--
   🧱 Колонка канбана: шапка (точка-индикатор типа колонки, счётчик), быстрое добавление задачи
-  (с необязательными приоритетом 1..10, датой начала и сроком, кнопка — над списком) и список задач
-  с drag & drop и кнопками быстрого завершения / возврата в работу.
+  (с необязательными приоритетом 1..10, исполнителями, датой начала и сроком, кнопка — над списком)
+  и список задач с drag & drop и кнопками быстрого завершения / возврата в работу.
   Даты: срок не может быть раньше даты начала (подсветка + блокировка «Добавить»),
   пресеты срока («Сегодня / Завтра / +7 дн. / = начало») — см. shared/utils/boardTaskDates.
 -->
@@ -51,6 +51,10 @@
       <div class="crm-field">
         <label class="crm-field__label">Приоритет</label>
         <PagesCabinetBoardsTaskPriorityScale v-model="newPriority" variant="slider" />
+      </div>
+      <div class="crm-field">
+        <label class="crm-field__label">Исполнители</label>
+        <PagesCabinetBoardsTaskAssignees v-model="newAssigneeIds" />
       </div>
       <!-- Даты компактно, одной строкой и без подписей: начало → срок -->
       <div class="kb-col__dates">
@@ -233,6 +237,8 @@ const creating = ref(false)
 const newTitle = ref('')
 /** Приоритет новой задачи (1..10; необязателен — по умолчанию середина шкалы) */
 const newPriority = ref(BOARD_TASK_PRIORITY_DEFAULT)
+/** ID исполнителей новой задачи (необязательно) */
+const newAssigneeIds = ref<number[]>([])
 /** Дата начала новой задачи ('YYYY-MM-DD'; пусто — не задана) */
 const newStartDate = ref('')
 /** Дедлайн новой задачи ('YYYY-MM-DD'; пусто — без срока) */
@@ -285,6 +291,7 @@ function applyDuePresetEqualStart(): void {
 function resetCreateForm(): void {
   newTitle.value = ''
   newPriority.value = BOARD_TASK_PRIORITY_DEFAULT
+  newAssigneeIds.value = []
   newStartDate.value = ''
   newDueDate.value = ''
 }
@@ -308,6 +315,7 @@ async function submitCreate(): Promise<void> {
       title: newTitle.value.trim(),
       columnId: props.column.id,
       priority: newPriority.value,
+      assigneeIds: [...newAssigneeIds.value],
       startDate: newStartDate.value || null,
       dueDate: newDueDate.value || null
     })

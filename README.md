@@ -224,9 +224,18 @@ npm run start
 > тонкие ручки — `server/api/boards/**`. Доступ — право страницы `boards`
 > (view / create / edit / delete / special — для порядка drag & drop).
 > UI — `app/components/pages/Cabinet/Boards/`, состояние — стор `boards` (`stores/boards/index.ts`).
+>
+> Исполнители задачи (до 10 на задачу) — таблица `boards_task_assignees` (уникальная пара
+> `task_id + user_id`), в API — поле `assigneeIds` (массив ID, заменяет набор целиком;
+> `null`/`[]` — снять всех, не передано — не менять) и `assignees: BoardAssigneeDto[]` в DTO задачи.
+> `boards_tasks.assigned_to` остаётся зеркалом первого исполнителя (обратная совместимость).
+> Справочник для выбора — `GET /api/boards/assignees` (право `boards:view`, активные пользователи
+> кроме партнёров); UI — `TaskAssignees.vue` (модалка задачи и быстрое создание в колонке),
+> на карточке — чипы исполнителей (`TaskCard.vue`).
 
 | Метод | Endpoint | Описание |
 |-------|----------|----------|
+| GET | `/api/boards/assignees` | Справочник исполнителей задач (активные пользователи) |
 | GET/POST | `/api/boards/folders` | Папки досок / создать папку |
 | GET/PUT/DELETE | `/api/boards/folders/:id` | Папка по ID |
 | PUT | `/api/boards/folders/order` | Порядок папок (`special`) |

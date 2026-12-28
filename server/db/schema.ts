@@ -1069,7 +1069,26 @@ export const boardsTasks = mysqlTable('boards_tasks', {
   columnIndex: index('column_idx').on(table.columnId)
 }))
 
-// 3. Подзадачи (плоские, одного уровня — без parentId)
+// 3. Исполнители задачи (несколько пользователей на одну задачу).
+// ⚠️ `boards_tasks.assigned_to` остаётся как зеркало первого исполнителя
+// (обратная совместимость: старые клиенты, дашборд, внешние выборки).
+export const boardTaskAssignees = mysqlTable('boards_task_assignees', {
+  id: serial('id').primaryKey(),
+  taskId: bigint('task_id', { mode: 'number', unsigned: true })
+    .notNull()
+    .references(() => boardsTasks.id, { onDelete: 'cascade' }), // Ссылка на задачу
+  userId: bigint('user_id', { mode: 'number', unsigned: true })
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }), // Назначенный исполнитель
+  createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`)
+}, (table) => ({
+  // Один и тот же пользователь не может быть назначен дважды
+  taskUserUnique: uniqueIndex('boards_task_assignees_task_user_uq').on(table.taskId, table.userId),
+  taskIndex: index('boards_task_assignees_task_idx').on(table.taskId),
+  userIndex: index('boards_task_assignees_user_idx').on(table.userId)
+}))
+
+// 4. Подзадачи (плоские, одного уровня — без parentId)
 export const boardsSubtasks = mysqlTable('boards_subtasks', {
   id: serial('id').primaryKey(),
   taskId: bigint('task_id', { mode: 'number', unsigned: true })
@@ -1088,7 +1107,7 @@ export const boardsSubtasks = mysqlTable('boards_subtasks', {
   orderIndex: index('subtask_order_idx').on(table.taskId, table.order)
 }))
 
-// 4. Комментарии
+// 5. Комментарии
 export const boardsComments = mysqlTable('boards_comments', {
   id: serial('id').primaryKey(),
   taskId: bigint('task_id', { mode: 'number', unsigned: true })

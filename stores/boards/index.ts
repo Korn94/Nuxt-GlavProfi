@@ -5,6 +5,8 @@
  * Модель: папки → доски → колонки → задачи (+ плоские подзадачи, комментарии).
  * - положение задачи определяется ТОЛЬКО `columnId`;
  * - завершённость — тип колонки (`kind === 'done'`), поля `status` нет;
+ * - исполнители задачи (их может быть несколько) приходят в DTO задачи (`assignees`),
+ *   справочник для выбора — `GET /api/boards/assignees` (`assignees`, `fetchAssignees()`);
  * - вместо десятка сторов — один: `folders`, `boards`, `snapshot` (+ кэш комментариев).
  *
  * Все мутации возвращают DTO из ответа сервера и сразу применяют его к локальному
@@ -22,6 +24,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { useApi } from '~/composables/useApi'
 import type {
+  BoardAssigneeDto,
   BoardColumnCreateInput,
   BoardColumnDto,
   BoardColumnUpdateInput,
@@ -65,10 +68,13 @@ export const useBoardsStore = defineStore('boards', () => {
   const snapshot = ref<BoardSnapshotDto | null>(null)
   /** Комментарии по задачам (грузятся лениво из модалки задачи) */
   const comments = ref<Record<number, BoardCommentDto[]>>({})
+  /** Справочник исполнителей задач (активные пользователи, кроме партнёров) */
+  const assignees = ref<BoardAssigneeDto[]>([])
 
   const foldersLoading = ref(false)
   const boardsLoading = ref(false)
   const snapshotLoading = ref(false)
+  const assigneesLoading = ref(false)
   const error = ref<string | null>(null)
 
   // ============================================
@@ -102,6 +108,11 @@ export const useBoardsStore = defineStore('boards', () => {
 
   function commentsOfTask(taskId: number): BoardCommentDto[] {
     return comments.value[taskId] ?? []
+  }
+
+  /** Исполнитель из справочника по ID (для подписей/chips) */
+  function assigneeById(id: number): BoardAssigneeDto | null {
+    return assignees.value.find(assignee => assignee.id === id) ?? null
   }
 
   // ============================================
@@ -143,6 +154,27 @@ export const useBoardsStore = defineStore('boards', () => {
             : [...task.subtasks, subtask]
         }
       })
+    }
+  }
+
+  // ============================================
+  // 👥 ИСПОЛНИТЕЛИ ЗАДАЧ
+  // ============================================
+  /**
+   * Справочник исполнителей (`/api/boards/assignees`).
+   * `force = false` — повторно не перечитываем, если уже загружен.
+   */
+  async function fetchAssignees(force = false): Promise<BoardAssigneeDto[]> {
+    if (!force && assignees.value.length > 0) return assignees.value
+    assigneesLoading.value = true
+    try {
+      const res = await call(() =>
+        useApi().get<{ assignees: BoardAssigneeDto[] }>('/api/boards/assignees')
+      )
+      assignees.value = res.assignees
+      return assignees.value
+    } finally {
+      assigneesLoading.value = false
     }
   }
 
@@ -492,6 +524,7 @@ export const useBoardsStore = defineStore('boards', () => {
     boards.value = []
     snapshot.value = null
     comments.value = {}
+    assignees.value = []
     error.value = null
     snapshotRequestId++
   }
@@ -502,9 +535,11 @@ export const useBoardsStore = defineStore('boards', () => {
     boards,
     snapshot,
     comments,
+    assignees,
     foldersLoading,
     boardsLoading,
     snapshotLoading,
+    assigneesLoading,
     error,
 
     // Getters
@@ -516,6 +551,10 @@ export const useBoardsStore = defineStore('boards', () => {
     tasksOfColumn,
     taskById,
     commentsOfTask,
+    assigneeById,
+
+    // Actions — исполнители
+    fetchAssignees,
 
     // Actions — папки
     fetchFolders,

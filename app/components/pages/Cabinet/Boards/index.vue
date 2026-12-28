@@ -90,6 +90,8 @@ const emptyText = computed(() => {
 async function reload(): Promise<void> {
   try {
     await store.fetchFolders()
+    // Справочник исполнителей обновляем вместе с остальными данными (ошибка не критична)
+    store.fetchAssignees(true).catch(() => undefined)
     if (folderId.value) await store.fetchBoards(folderId.value)
     if (boardId.value) await store.fetchSnapshot(boardId.value)
   } catch (error) {
@@ -137,6 +139,8 @@ useBoardRealtime({
 })
 
 onMounted(async () => {
+  // Справочник исполнителей задач (для мультивыбора в модалке/колонке) — ошибка не критична
+  store.fetchAssignees().catch(() => undefined)
   try {
     await store.fetchFolders()
   } catch {

@@ -1,7 +1,8 @@
 <!-- app/components/pages/Cabinet/Boards/TaskModal.vue -->
 <!--
   🗒️ Модалка задачи: поля (название, описание, приоритет — шкала 1..10 с ползунком,
-  колонка, дата начала, срок), подзадачи и комментарии. Задача берётся из снапшота стора по `taskId`,
+  исполнители — мультивыбор, колонка, дата начала, срок), подзадачи и комментарии.
+  Задача берётся из снапшота стора по `taskId`,
   поэтому изменения из других вкладок подхватываются автоматически.
   Даты: срок не может быть раньше даты начала (подсветка + блокировка «Сохранить»),
   пресеты срока («Сегодня / Завтра / +7 дн. / +30 дн. / = начало») и сводка периода
@@ -38,6 +39,15 @@
             v-model="form.priority"
             variant="slider"
             :disabled="!canEdit"
+          />
+        </div>
+
+        <div class="crm-field">
+          <label class="crm-field__label">Исполнители</label>
+          <PagesCabinetBoardsTaskAssignees
+            v-model="form.assigneeIds"
+            :disabled="!canEdit"
+            :known="task.assignees"
           />
         </div>
 
@@ -190,6 +200,8 @@ const form = reactive({
   columnId: 0,
   /** Приоритет по 10-балльной шкале (1..10) */
   priority: BOARD_TASK_PRIORITY_DEFAULT as BoardTaskPriority,
+  /** ID исполнителей задачи (порядок назначения сохраняется) */
+  assigneeIds: [] as number[],
   /** Дата начала ('YYYY-MM-DD'; пусто — не задана) */
   startDate: '',
   dueDate: ''
@@ -211,6 +223,8 @@ watch(
     form.description = current.description ?? ''
     form.columnId = current.columnId ?? store.columns[0]?.id ?? 0
     form.priority = current.priority
+    // `?? []` — страховка от снапшота, загруженного до появления исполнителей
+    form.assigneeIds = (current.assignees ?? []).map(assignee => assignee.id)
     form.startDate = normalizeBoardDayKey(current.startDate)
     form.dueDate = normalizeBoardDayKey(current.dueDate)
   },
@@ -282,6 +296,7 @@ async function save(): Promise<void> {
       title: form.title.trim(),
       description: form.description.trim() || null,
       priority: form.priority,
+      assigneeIds: [...form.assigneeIds],
       startDate: form.startDate || null,
       dueDate: form.dueDate || null,
       ...(movedToColumn ? { columnId: form.columnId } : {})

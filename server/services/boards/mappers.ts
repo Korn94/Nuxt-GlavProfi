@@ -4,6 +4,7 @@
  * Все даты приводятся к ISO-строкам, «мусорные» enum-значения — к дефолтам.
  */
 import type {
+  BoardAssigneeDto,
   BoardColumnDto,
   BoardColumnKind,
   BoardCommentDto,
@@ -99,6 +100,13 @@ export interface TaskRow {
   updatedAt: DateLike
 }
 
+export interface AssigneeRow {
+  id: number
+  name: string
+  login: string
+  role: string
+}
+
 export interface SubtaskRow {
   id: number
   taskId: number
@@ -165,7 +173,23 @@ export function mapColumn(row: ColumnRow): BoardColumnDto {
   }
 }
 
-export function mapTask(row: TaskRow): BoardTaskDto {
+/** Исполнитель задачи: строка `users` → DTO */
+export function mapAssignee(row: AssigneeRow): BoardAssigneeDto {
+  return {
+    id: row.id,
+    name: row.name ?? '',
+    login: row.login ?? '',
+    role: row.role ?? ''
+  }
+}
+
+/**
+ * Задача: строка БД → DTO.
+ * `assignees` — исполнители из `boards_task_assignees` (порядок назначения);
+ * `assignedTo` — зеркало первого исполнителя (для старых клиентов и дашборда).
+ */
+export function mapTask(row: TaskRow, assignees: AssigneeRow[] = []): BoardTaskDto {
+  const list = assignees.map(mapAssignee)
   return {
     id: row.id,
     boardId: row.boardId,
@@ -173,7 +197,8 @@ export function mapTask(row: TaskRow): BoardTaskDto {
     title: row.title,
     description: row.description ?? null,
     priority: toTaskPriority(row.priority),
-    assignedTo: row.assignedTo ?? null,
+    assignedTo: list[0]?.id ?? row.assignedTo ?? null,
+    assignees: list,
     startDate: row.startDate ?? null,
     dueDate: row.dueDate ?? null,
     completedDate: row.completedDate ?? null,

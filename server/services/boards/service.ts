@@ -11,6 +11,7 @@
  */
 import { createError } from 'h3'
 import type {
+  BoardAssigneeDto,
   BoardChangedPayload,
   BoardColumnCreateInput,
   BoardColumnDto,
@@ -34,10 +35,11 @@ import type {
   BoardTaskUpdateInput,
   BoardTaskWithSubtasksDto
 } from 'shared/types/boards'
+import { BOARD_TASK_ASSIGNEES_MAX } from 'shared/types/boards'
 import { notifyBoardChanged } from '../../socket/handlers/boards'
 import { toDbDateTime } from 'shared/utils/objectDates'
 import { getBoardTaskDateError, normalizeBoardDayKey } from 'shared/utils/boardTaskDates'
-import { mapBoard, mapColumn, mapComment, mapFolder, mapSubtask, mapTask } from './mappers'
+import { mapAssignee, mapBoard, mapColumn, mapComment, mapFolder, mapSubtask, mapTask } from './mappers'
 import * as repo from './repository'
 
 // ============================================
@@ -132,6 +134,52 @@ async function isDoneColumn(columnId: number | null): Promise<boolean> {
 }
 
 // ============================================
+// 👥 ИСПОЛНИТЕЛИ ЗАДАЧИ
+// ============================================
+
+/**
+ * Набор ID исполнителей из входа задачи:
+ * - `assigneeIds` — новый контракт (заменяет набор целиком);
+ * - `assignedTo` — устаревший одиночный исполнитель (старые клиенты);
+ * - ничего не передано → `undefined` (набор не меняем).
+ */
+function resolveAssigneeIds(input: {
+  assigneeIds?: number[] | null
+  assignedTo?: number | null
+}): number[] | undefined {
+  if (input.assigneeIds !== undefined) return input.assigneeIds ?? []
+  if (input.assignedTo !== undefined) return input.assignedTo ? [input.assignedTo] : []
+  return undefined
+}
+
+/**
+ * Проверить исполнителей: без дублей, не больше лимита, все пользователи существуют.
+ * Возвращает нормализованный список ID (порядок сохраняется).
+ */
+async function requireAssignees(ids: number[]): Promise<number[]> {
+  const unique = [...new Set(ids)]
+  if (unique.length === 0) return []
+  if (unique.length > BOARD_TASK_ASSIGNEES_MAX) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: `Нельзя назначить больше ${BOARD_TASK_ASSIGNEES_MAX} исполнителей`
+    })
+  }
+  const rows = await repo.selectUsersByIds(unique)
+  const found = new Set(rows.map(row => row.id))
+  if (unique.some(id => !found.has(id))) {
+    throw createError({ statusCode: 400, statusMessage: 'Исполнитель не найден' })
+  }
+  return unique
+}
+
+/** Справочник исполнителей для выбора в UI (активные пользователи, кроме партнёров) */
+export async function listAssignees(): Promise<BoardAssigneeDto[]> {
+  const rows = await repo.selectAssignees()
+  return rows.map(mapAssignee)
+}
+
+// ============================================
 // 📁 ПАПКИ ДОСОК
 // ============================================
 
@@ -220,7 +268,7 @@ export async function deleteBoard(id: number): Promise<void> {
 }
 
 /**
- * Агрегат доски для страницы канбана: 4 запроса, без N+1.
+ * Агрегат доски для страницы канбана: 5 запросов, без N+1.
  */
 export async function getBoardSnapshot(boardId: number): Promise<BoardSnapshotDto> {
   const found = await requireBoard(boardId)
@@ -230,13 +278,17 @@ export async function getBoardSnapshot(boardId: number): Promise<BoardSnapshotDt
     repo.selectTasksByBoard(boardId)
   ])
 
-  const subtasksByTask = await repo.selectSubtasksByTasks(tasks.map(task => task.id))
+  const taskIds = tasks.map(task => task.id)
+  const [subtasksByTask, assigneesByTask] = await Promise.all([
+    repo.selectSubtasksByTasks(taskIds),
+    repo.selectAssigneesByTasks(taskIds)
+  ])
 
   return {
     board: mapBoard(found.board, found.object),
     columns: columns.map(mapColumn),
     tasks: tasks.map(task => ({
-      ...mapTask(task),
+      ...mapTask(task, assigneesByTask.get(task.id) ?? []),
       subtasks: (subtasksByTask.get(task.id) ?? []).map(mapSubtask)
     }))
   }
@@ -333,14 +385,18 @@ export async function reorderColumns(
 
 export async function getTask(taskId: number): Promise<BoardTaskWithSubtasksDto> {
   const task = await requireTask(taskId)
-  const subtasks = await repo.selectSubtasksByTask(taskId)
-  return { ...mapTask(task), subtasks: subtasks.map(mapSubtask) }
+  const [subtasks, assignees] = await Promise.all([
+    repo.selectSubtasksByTask(taskId),
+    repo.selectAssigneesByTask(taskId)
+  ])
+  return { ...mapTask(task, assignees), subtasks: subtasks.map(mapSubtask) }
 }
 
 export async function listTasks(boardId: number): Promise<BoardTaskDto[]> {
   await requireBoard(boardId)
   const rows = await repo.selectTasksByBoard(boardId)
-  return rows.map(mapTask)
+  const assigneesByTask = await repo.selectAssigneesByTasks(rows.map(row => row.id))
+  return rows.map(row => mapTask(row, assigneesByTask.get(row.id) ?? []))
 }
 
 export async function createTask(
@@ -354,6 +410,9 @@ export async function createTask(
   // Срок не может быть раньше даты начала + даты нормализуем к «дню» для DATETIME
   const dates = resolveTaskDates(input.startDate, input.dueDate)
 
+  // Исполнители: проверяем существование пользователей (набор — из assigneeIds/assignedTo)
+  const assigneeIds = await requireAssignees(resolveAssigneeIds(input) ?? [])
+
   const order = (await repo.selectMaxTaskOrder(input.columnId)) + 1
   const created = await repo.insertTask({
     boardId,
@@ -361,20 +420,25 @@ export async function createTask(
     title: input.title,
     description: input.description ?? null,
     priority: input.priority,
-    assignedTo: input.assignedTo ?? null,
+    // assigned_to — зеркало первого исполнителя (для старых клиентов и дашборда)
+    assignedTo: assigneeIds[0] ?? null,
     startDate: dates.startDate,
     dueDate: dates.dueDate,
     order,
     createdBy: userId
   })
 
+  if (assigneeIds.length > 0) await repo.replaceTaskAssignees(created.id, assigneeIds)
+
   let row = created
   if (await isDoneColumn(input.columnId)) {
     row = (await repo.updateTaskById(created.id, { completedDate: nowMysql() })) ?? created
   }
 
+  const assignees = assigneeIds.length > 0 ? await repo.selectAssigneesByTask(created.id) : []
+
   notify({ boardId, entity: 'task', action: 'created' })
-  return mapTask(row)
+  return mapTask(row, assignees)
 }
 
 export async function updateTask(taskId: number, input: BoardTaskUpdateInput): Promise<BoardTaskDto> {
@@ -386,12 +450,18 @@ export async function updateTask(taskId: number, input: BoardTaskUpdateInput): P
     input.dueDate !== undefined ? input.dueDate : current.dueDate
   )
 
+  // undefined — набор исполнителей не меняем; массив (в т.ч. пустой) — заменяем целиком
+  const resolvedAssignees = resolveAssigneeIds(input)
+  const assigneeIds =
+    resolvedAssignees === undefined ? undefined : await requireAssignees(resolvedAssignees)
+
   const patch: Parameters<typeof repo.updateTaskById>[1] = {
     title: input.title,
     description: input.description,
-    priority: input.priority,
-    assignedTo: input.assignedTo
+    priority: input.priority
   }
+  // assigned_to — зеркало первого исполнителя (для старых клиентов и дашборда)
+  if (assigneeIds !== undefined) patch.assignedTo = assigneeIds[0] ?? null
   if (input.startDate !== undefined) patch.startDate = dates.startDate
   if (input.dueDate !== undefined) patch.dueDate = dates.dueDate
 
@@ -409,8 +479,12 @@ export async function updateTask(taskId: number, input: BoardTaskUpdateInput): P
   const row = await repo.updateTaskById(taskId, patch)
   if (!row) notFound('Задача не найдена')
 
+  if (assigneeIds !== undefined) await repo.replaceTaskAssignees(taskId, assigneeIds)
+
+  const assignees = await repo.selectAssigneesByTask(taskId)
+
   notify({ boardId: current.boardId, entity: 'task', action: 'updated' })
-  return mapTask(row)
+  return mapTask(row, assignees)
 }
 
 export async function deleteTask(taskId: number): Promise<void> {

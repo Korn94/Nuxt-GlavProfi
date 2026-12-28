@@ -7,11 +7,12 @@
  * - батч-выборки вместо N+1;
  * - наружу отдаются строки в форме строк-мапперов (mappers.ts).
  */
-import { asc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { db } from '../../db'
 import {
   boardColumns,
   boardFolders,
+  boardTaskAssignees,
   boards,
   boardsComments,
   boardsSubtasks,
@@ -20,7 +21,7 @@ import {
   users
 } from '../../db/schema'
 import type { BoardObjectRefDto } from 'shared/types/boards'
-import type { BoardRow, ColumnRow, CommentRow, FolderRow, SubtaskRow, TaskRow } from './mappers'
+import type { AssigneeRow, BoardRow, ColumnRow, CommentRow, FolderRow, SubtaskRow, TaskRow } from './mappers'
 
 // ============================================
 // ПАПКИ ДОСОК
@@ -460,6 +461,73 @@ export async function updateTasksOrder(
         .where(eq(boardsTasks.id, item.id))
     }
   })
+}
+
+// ============================================
+// ИСПОЛНИТЕЛИ ЗАДАЧ
+// ============================================
+
+const assigneeColumns = {
+  id: users.id,
+  name: users.name,
+  login: users.login,
+  role: users.role
+}
+
+/** Исполнители сразу для набора задач (батч, без N+1) */
+export async function selectAssigneesByTasks(taskIds: number[]): Promise<Map<number, AssigneeRow[]>> {
+  const result = new Map<number, AssigneeRow[]>()
+  if (taskIds.length === 0) return result
+
+  const rows = await db
+    .select({ taskId: boardTaskAssignees.taskId, ...assigneeColumns })
+    .from(boardTaskAssignees)
+    .innerJoin(users, eq(boardTaskAssignees.userId, users.id))
+    .where(inArray(boardTaskAssignees.taskId, taskIds))
+    .orderBy(asc(boardTaskAssignees.id))
+
+  for (const row of rows) {
+    const assignee: AssigneeRow = { id: row.id, name: row.name, login: row.login, role: row.role }
+    const list = result.get(row.taskId)
+    if (list) list.push(assignee)
+    else result.set(row.taskId, [assignee])
+  }
+  return result
+}
+
+/** Исполнители одной задачи */
+export async function selectAssigneesByTask(taskId: number): Promise<AssigneeRow[]> {
+  return db
+    .select(assigneeColumns)
+    .from(boardTaskAssignees)
+    .innerJoin(users, eq(boardTaskAssignees.userId, users.id))
+    .where(eq(boardTaskAssignees.taskId, taskId))
+    .orderBy(asc(boardTaskAssignees.id))
+}
+
+/** Заменить набор исполнителей задачи (delete + insert одной транзакцией) */
+export async function replaceTaskAssignees(taskId: number, userIds: number[]): Promise<void> {
+  const unique = [...new Set(userIds)]
+  await db.transaction(async tx => {
+    await tx.delete(boardTaskAssignees).where(eq(boardTaskAssignees.taskId, taskId))
+    if (unique.length === 0) return
+    await tx.insert(boardTaskAssignees).values(unique.map(userId => ({ taskId, userId })))
+  })
+}
+
+/** Кандидаты в исполнители: активные пользователи (не заблокированы, не удалены, не партнёры) */
+export async function selectAssignees(): Promise<AssigneeRow[]> {
+  return db
+    .select(assigneeColumns)
+    .from(users)
+    .where(and(eq(users.isBlocked, false), isNull(users.deletedAt), ne(users.role, 'partner')))
+    .orderBy(asc(users.name), asc(users.id))
+}
+
+/** Существующие пользователи по набору ID (валидация исполнителей) */
+export async function selectUsersByIds(ids: number[]): Promise<AssigneeRow[]> {
+  if (ids.length === 0) return []
+  return db.select(assigneeColumns).from(users).where(inArray(users.id, ids))
 }
 
 // ============================================

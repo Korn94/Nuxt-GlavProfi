@@ -96,6 +96,13 @@ export const BoardFolderCategorySchema = z.enum(BOARD_FOLDER_CATEGORIES)
 export type BoardFolderCategory = z.infer<typeof BoardFolderCategorySchema>
 
 // ============================================
+// 👥 ИСПОЛНИТЕЛИ ЗАДАЧИ (несколько на задачу)
+// ============================================
+
+/** Максимум исполнителей у одной задачи */
+export const BOARD_TASK_ASSIGNEES_MAX = 10
+
+// ============================================
 // 📦 DTO (ответы API)
 // ============================================
 
@@ -141,6 +148,14 @@ export interface BoardColumnDto {
   updatedAt: string | null
 }
 
+/** Исполнитель задачи (краткая карточка пользователя для UI) */
+export interface BoardAssigneeDto {
+  id: number
+  name: string
+  login: string
+  role: string
+}
+
 export interface BoardTaskDto {
   id: number
   boardId: number
@@ -150,7 +165,10 @@ export interface BoardTaskDto {
   description: string | null
   /** Приоритет по 10-балльной шкале: целое 1..10 */
   priority: BoardTaskPriority
+  /** @deprecated Зеркало первого исполнителя (`assignees[0]?.id ?? null`) — для обратной совместимости */
   assignedTo: number | null
+  /** Исполнители задачи (до `BOARD_TASK_ASSIGNEES_MAX` пользователей) */
+  assignees: BoardAssigneeDto[]
   /** Дата начала задачи */
   startDate: string | null
   dueDate: string | null
@@ -266,6 +284,15 @@ const BoardTaskBaseSchema = z.object({
   columnId: IdSchema,
   /** Необязательный при создании: по умолчанию — середина шкалы (5) */
   priority: BoardTaskPrioritySchema.default(BOARD_TASK_PRIORITY_DEFAULT),
+  /**
+   * Исполнители задачи: массив ID пользователей (заменяет набор целиком).
+   * `null`/пустой массив — снять всех исполнителей; `undefined` — не менять набор.
+   */
+  assigneeIds: z.array(IdSchema).max(BOARD_TASK_ASSIGNEES_MAX).nullish(),
+  /**
+   * @deprecated Одиночный исполнитель (старые клиенты). Если `assigneeIds` не передан —
+   * трактуется как `[assignedTo]`; `null` — снять всех исполнителей.
+   */
   assignedTo: IdSchema.nullish(),
   /** Дата начала задачи ('YYYY-MM-DD'; необязательна) */
   startDate: BoardTaskDateSchema.nullish(),
