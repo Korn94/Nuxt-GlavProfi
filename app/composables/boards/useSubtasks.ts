@@ -11,7 +11,6 @@
  */
 
 import { useSubtasksStore } from 'stores/boards/subtasks'
-import { socketService } from 'services/socket.service'
 import type { Subtask, SubtaskTree, CreateSubtaskData, UpdateSubtaskData } from '~/types/boards'
 import { MAX_SUBTASK_DEPTH } from '~/types/boards'
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
@@ -38,10 +37,6 @@ export interface UseSubtasksReturn {
   completeSubtask: (id: number, isCompleted?: boolean, updateChildren?: boolean) => Promise<Subtask>
   deleteSubtask: (id: number) => Promise<void>
   
-  // Actions - Socket Subscription
-  subscribeToBoard: (boardId: number) => void
-  unsubscribeFromBoard: (boardId: number) => void
-  
   // Actions - Utility
   clearTaskSubtasks: (taskId: number) => void
   clearState: () => void
@@ -58,17 +53,8 @@ export interface UseSubtasksReturn {
  *   error,
  *   fetchSubtasks,
  *   createSubtask,
- *   subscribeToBoard
  * } = useSubtasks()
  * 
- * onMounted(async () => {
- *   await fetchSubtasks(taskId.value)
- *   subscribeToBoard(boardId.value)
- * })
- * 
- * onUnmounted(() => {
- *   unsubscribeFromBoard(boardId.value)
- * })
  * ```
  */
 export function useSubtasks(): UseSubtasksReturn {
@@ -320,45 +306,6 @@ export function useSubtasks(): UseSubtasksReturn {
   }
   
   // ============================================
-  // ACTIONS - Socket Subscription
-  // ============================================
-  
-  /**
-   * Подписаться на обновления доски
-   * ⚠️ Все пользователи в комнате видят изменения мгновенно
-   * 
-   * @param boardId - ID доски
-   */
-  function subscribeToBoard(boardId: number): void {
-    console.log(`[useSubtasks] 🔔 Subscribing to board ${boardId}`)
-    
-    // Подписка через SocketService
-    socketService.subscribeToBoard(boardId)
-    
-    // Обновляем store
-    subtasksStore.subscribeToBoard(boardId)
-    
-    console.log(`[useSubtasks] ✅ Subscribed to board ${boardId}`)
-  }
-  
-  /**
-   * Отписаться от обновлений доски
-   * 
-   * @param boardId - ID доски
-   */
-  function unsubscribeFromBoard(boardId: number): void {
-    console.log(`[useSubtasks] 📴 Unsubscribing from board ${boardId}`)
-    
-    // Отписка через SocketService
-    socketService.unsubscribeFromBoard(boardId)
-    
-    // Обновляем store
-    subtasksStore.unsubscribeFromBoard()
-    
-    console.log(`[useSubtasks] ✅ Unsubscribed from board ${boardId}`)
-  }
-  
-  // ============================================
   // ACTIONS - Utility
   // ============================================
   
@@ -426,10 +373,6 @@ export function useSubtasks(): UseSubtasksReturn {
     updateSubtask,
     completeSubtask,
     deleteSubtask,
-    
-    // Actions - Socket Subscription
-    subscribeToBoard,
-    unsubscribeFromBoard,
     
     // Actions - Utility
     clearTaskSubtasks,

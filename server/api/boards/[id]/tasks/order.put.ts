@@ -3,6 +3,7 @@ import { eventHandler, createError, readBody } from 'h3'
 import { db, boardsTasks } from '../../../../db'
 import { eq } from 'drizzle-orm'
 import { verifyAuth } from '../../../../utils/auth'
+import { notifyBoardChanged } from '../../../../socket/handlers/boards'
 
 export default eventHandler(async (event) => {
   try {
@@ -28,20 +29,8 @@ export default eventHandler(async (event) => {
         .where(eq(boardsTasks.id, update.id))
     }
     
-    // ✅ ОТПРАВЛЯЕМ СОКЕТ-СОБЫТИЕ ОБНОВЛЕНИЯ ВСЕХ ЗАДАЧ
-    const io = event.context.nitro?.io
-    if (io) {
-      // Получаем обновлённые задачи
-      const updatedTasks = await db
-        .select()
-        .from(boardsTasks)
-        .where(eq(boardsTasks.boardId, boardId))
-        .orderBy(boardsTasks.order)
-      
-      io.to(`board:${boardId}`).emit(`board:${boardId}:tasks:updated`, { 
-        tasks: updatedTasks 
-      })
-    }
+    // Уведомляем подписчиков доски: инвалидация → перезапрос данных на клиенте
+    notifyBoardChanged({ boardId, entity: 'task', action: 'reordered' })
     
     return { success: true }
   } catch (error) {

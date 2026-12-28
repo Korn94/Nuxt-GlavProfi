@@ -12,7 +12,6 @@
  * - Логирование на русском языке
  */
 import { useColumnsStore } from 'stores/boards/columns'
-import { socketService } from 'services/socket.service'
 import type { BoardColumn, CreateBoardColumnData, UpdateBoardColumnData } from '~/types/boards'
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 
@@ -40,10 +39,6 @@ export interface UseColumnsReturn {
   deleteColumn: (columnId: number) => Promise<void>
   updateColumnsOrder: (boardId: number, updates: Array<{ id: number; order: number }>) => Promise<void>
   
-  // Actions - Socket Subscription
-  subscribeToBoard: (boardId: number) => void
-  unsubscribeFromBoard: (boardId: number) => void
-  
   // Actions - Optimistic Updates
   updateColumnOptimistic: (columnId: number, data: Partial<BoardColumn>) => void
   updateColumnsOrderOptimistic: (boardId: number, orderedColumns: BoardColumn[]) => void
@@ -67,17 +62,8 @@ export interface UseColumnsReturn {
  *   error,
  *   fetchColumns,
  *   createColumn,
- *   subscribeToBoard
  * } = useColumns()
  *
- * onMounted(async () => {
- *   await fetchColumns(boardId.value)
- *   subscribeToBoard(boardId.value)
- * })
- *
- * onUnmounted(() => {
- *   unsubscribeFromBoard(boardId.value)
- * })
  * ```
  */
 export function useColumns(): UseColumnsReturn {
@@ -266,38 +252,6 @@ export function useColumns(): UseColumnsReturn {
   }
   
   // ============================================
-  // ACTIONS - Socket Subscription
-  // ============================================
-  /**
-   * Подписаться на обновления доски
-   * ⚠️ Все пользователи в комнате видят изменения мгновенно
-   *
-   * @param boardId - ID доски
-   */
-  function subscribeToBoard(boardId: number): void {
-    console.log(`[useColumns] 🔔 Подписка на обновления доски ${boardId}`)
-    // Подписка через SocketService
-    socketService.subscribeToBoard(boardId)
-    // Обновляем store
-    columnsStore.subscribeToBoard(boardId)
-    console.log(`[useColumns] ✅ Подписка на доску ${boardId} активна`)
-  }
-  
-  /**
-   * Отписаться от обновлений доски
-   *
-   * @param boardId - ID доски
-   */
-  function unsubscribeFromBoard(boardId: number): void {
-    console.log(`[useColumns] 📴 Отписка от обновлений доски ${boardId}`)
-    // Отписка через SocketService
-    socketService.unsubscribeFromBoard(boardId)
-    // Обновляем store
-    columnsStore.unsubscribeFromBoard(boardId)
-    console.log(`[useColumns] ✅ Отписка от доски ${boardId} завершена`)
-  }
-  
-  // ============================================
   // ACTIONS - Optimistic Updates (UI only)
   // ============================================
   /**
@@ -391,9 +345,6 @@ export function useColumns(): UseColumnsReturn {
     updateColumn,
     deleteColumn,
     updateColumnsOrder,
-    // Actions - Socket Subscription
-    subscribeToBoard,
-    unsubscribeFromBoard,
     // Actions - Optimistic
     updateColumnOptimistic,
     updateColumnsOrderOptimistic,

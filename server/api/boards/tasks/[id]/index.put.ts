@@ -14,7 +14,7 @@ import { db, boardsTasks, boardsTasksTags } from '../../../../db'
 import { eq } from 'drizzle-orm'
 import { verifyAuth } from '../../../../utils/auth'
 import { getIO } from '../../../../socket/common'
-import { broadcastTaskUpdated } from '../../../../socket/handlers/tasks'
+import { notifyBoardChanged } from '../../../../socket/handlers/boards'
 import type { Task } from '~/types/boards'
 
 /**
@@ -325,7 +325,7 @@ export default eventHandler(async (event): Promise<UpdateTaskResponse> => {
       console.log(`[API] 📡 Broadcast обновления задачи ${taskId} на доску ${boardId}`)
       
       // ✅ ИСПОЛЬЗУЕМ broadcastTaskUpdated (io.to), а НЕ handleTaskUpdate (socket.to)
-      broadcastTaskUpdated(io, taskForResponse, boardId)
+      notifyBoardChanged({ boardId, entity: 'task', action: 'updated' })
     } else {
       console.warn(`[API] ⚠️ Socket.IO instance не доступен или boardId не найден`)
     }

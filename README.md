@@ -212,27 +212,29 @@ npm run start
 > новая настройка добавляется в реестр без миграции БД.
 
 ### Доски задач (Kanban)
-| Метод | Endpoint | Описание |
-|-------|----------|----------|
-| GET | `/api/boards` | Все доски |
-| POST | `/api/boards` | Создать доску |
-| GET | `/api/boards/:id` | Доска по ID |
-| PUT | `/api/boards/:id` | Обновить доску |
-| DELETE | `/api/boards/:id` | Удалить доску |
-| GET | `/api/boards/:id/tasks` | Задачи доски |
-| POST | `/api/boards/:id/tasks` | Создать задачу |
+> Модуль переписывается (v2): папки → доски → колонки → задачи (+ плоские подзадачи, комментарии).
+> Положение задачи — только `columnId`; у колонки тип `kind` (`todo`/`doing`/`done`).
+> Контракт (DTO, zod-схемы, realtime) — `shared/types/boards.ts`.
 
-### Задачи
 | Метод | Endpoint | Описание |
 |-------|----------|----------|
-| GET | `/api/tasks/:id` | Получить задачу |
-| PUT | `/api/tasks/:id` | Обновить задачу |
-| DELETE | `/api/tasks/:id` | Удалить задачу |
-| POST | `/api/tasks/:id/subtasks` | Создать подзадачу |
-| GET | `/api/tasks/:id/comments` | Комментарии задачи |
-| POST | `/api/tasks/:id/comments` | Добавить комментарий |
-| POST | `/api/tasks/:id/tags` | Добавить теги |
-| POST | `/api/tasks/:id/attachments` | Загрузить вложение |
+| GET/POST | `/api/boards/folders` | Папки досок / создать папку (+ первая доска) |
+| GET/PUT/DELETE | `/api/boards/folders/:id` | Папка по ID |
+| PUT | `/api/boards/folders/order` | Порядок папок |
+| GET | `/api/boards/folders/:id/boards` | Доски папки |
+| GET/POST | `/api/boards` | Все доски / создать доску |
+| GET/PUT/DELETE | `/api/boards/:id` | Доска по ID |
+| GET/POST | `/api/boards/:id/columns` | Колонки доски / создать колонку |
+| PUT/DELETE | `/api/boards/:id/columns/:columnId` | Изменить / удалить колонку |
+| PUT | `/api/boards/:id/columns/order` | Порядок колонок |
+| GET/POST | `/api/boards/:id/tasks` | Задачи доски / создать задачу |
+| PUT | `/api/boards/:id/tasks/order` | Порядок задач |
+| GET/PUT/DELETE | `/api/boards/tasks/:id` | Задача по ID |
+| GET/POST | `/api/boards/tasks/:id/subtasks` | Подзадачи задачи / создать подзадачу |
+| PUT/DELETE | `/api/boards/subtasks/:id` | Изменить / удалить подзадачу |
+| PUT | `/api/boards/subtasks/:id/complete` | Отметить подзадачу выполненной |
+| PUT | `/api/boards/subtasks/:id/reorder` | Порядок подзадач |
+| GET/POST | `/api/boards/tasks/:id/comments` | Комментарии задачи / добавить комментарий |
 
 ### Объекты
 | Метод | Endpoint | Описание |
@@ -560,14 +562,14 @@ Markdown-версия недоступна: /partner.md
 - `object_contracts` — договоры по объектам
 - `object_phases` — этапы объектов
 
-#### Задачи (Kanban)
-- `boards` — доски задач
-- `tasks` — задачи
-- `subtasks` — подзадачи
-- `tags` — теги
-- `task_tags` — связь задач с тегами
-- `comments` — комментарии
-- `attachments` — вложения
+#### Доски задач (Kanban)
+- `board_folders` — папки досок (категории `objects` / `general`)
+- `boards` — доски (`folder_id`, `object_id` — привязка к объекту)
+- `board_columns` — колонки доски (`kind`: `todo` / `doing` / `done`)
+- `boards_tasks` — задачи (`column_id` — положение на доске, приоритет, исполнитель, срок)
+- `boards_subtasks` — подзадачи
+- `boards_comments` — комментарии
+- `boards_tags`, `boards_tasks_tags`, `boards_attachments`, `boards_activity_log` — legacy, в v2 не используются
 
 #### Контрагенты
 - `contractors` — контрагенты (мастера, рабочие, прорабы)
@@ -689,7 +691,8 @@ Markdown-версия недоступна: /partner.md
 - `user:status` — смена статуса другого пользователя (online/afk/offline)
 - `permissions:changed` — права пользователя изменились (комната `user:{id}`)
 - `force:disconnect` — принудительное отключение (блокировка/отзыв прав)
-- `board:task:*`, `board:subtask:*`, `board:column:*` — изменения на доске (комната `board:{id}`)
+- `board:changed` — изменились данные доски (комната `board:{id}`): payload `{ boardId, entity, action }`,
+  стратегия «инвалидация → перезапрос» (`shared/types/boards.ts`, `server/socket/handlers/boards.ts`)
 - `object:changed` — изменились данные объекта/организации (комнаты `object:{id}`,
   `object-group:{id}`, `objects:list`). Рассылается из REST-эндпоинтов через
   `notifyObjectChanged()`; payload — только `{ objectId, objectIds, groupId, entity, action }`

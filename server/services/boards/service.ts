@@ -1,0 +1,524 @@
+// server/services/boards/service.ts
+/**
+ * Бизнес-логика модуля «Доски задач» (v2).
+ *
+ * Правила:
+ * - эндпоинты тонкие: валидируют вход (zod из shared/types/boards) и зовут сервис;
+ * - все проверки существования/принадлежности — здесь (404/403 через createError);
+ * - после каждой мутации — `notifyBoardChanged()` (единое событие-инвалидация);
+ * - положение задачи = `columnId`; `completedDate` выставляется по типу колонки (`kind === 'done'`);
+ * - подзадачи плоские (без parentId), тегов/вложений/истории в v2 нет.
+ */
+import { createError } from 'h3'
+import type {
+  BoardChangedPayload,
+  BoardColumnCreateInput,
+  BoardColumnDto,
+  BoardColumnReorderInput,
+  BoardColumnUpdateInput,
+  BoardCommentCreateInput,
+  BoardCommentDto,
+  BoardCreateInput,
+  BoardDto,
+  BoardFolderCreateInput,
+  BoardFolderDto,
+  BoardFolderUpdateInput,
+  BoardSnapshotDto,
+  BoardSubtaskCreateInput,
+  BoardSubtaskDto,
+  BoardSubtaskReorderInput,
+  BoardSubtaskUpdateInput,
+  BoardTaskCreateInput,
+  BoardTaskDto,
+  BoardTaskReorderInput,
+  BoardTaskUpdateInput
+} from 'shared/types/boards'
+import { notifyBoardChanged } from '../../socket/handlers/boards'
+import { mapBoard, mapColumn, mapComment, mapFolder, mapSubtask, mapTask } from './mappers'
+import * as repo from './repository'
+
+// ============================================
+// 🧰 ХЕЛПЕРЫ
+// ============================================
+
+function notFound(message: string): never {
+  throw createError({ statusCode: 404, statusMessage: message })
+}
+
+function forbidden(message: string): never {
+  throw createError({ statusCode: 403, statusMessage: message })
+}
+
+function notify(payload: BoardChangedPayload): void {
+  notifyBoardChanged(payload)
+}
+
+async function requireFolder(id: number) {
+  const folder = await repo.selectFolderById(id)
+  if (!folder) notFound('Папка досок не найдена')
+  return folder
+}
+
+async function requireObject(id: number) {
+  if (!(await repo.selectObjectExists(id))) notFound('Объект не найден')
+}
+
+async function requireBoard(id: number) {
+  const found = await repo.selectBoardById(id)
+  if (!found) notFound('Доска не найдена')
+  return found
+}
+
+async function requireColumnInBoard(boardId: number, columnId: number) {
+  const column = await repo.selectColumnById(columnId)
+  if (!column || column.boardId !== boardId) notFound('Колонка не найдена на этой доске')
+  return column
+}
+
+async function requireTask(taskId: number) {
+  const task = await repo.selectTaskById(taskId)
+  if (!task) notFound('Задача не найдена')
+  return task
+}
+
+async function requireSubtask(subtaskId: number) {
+  const subtask = await repo.selectSubtaskById(subtaskId)
+  if (!subtask) notFound('Подзадача не найдена')
+  return subtask
+}
+
+async function requireComment(commentId: number) {
+  const comment = await repo.selectCommentById(commentId)
+  if (!comment) notFound('Комментарий не найден')
+  return comment
+}
+
+/** Финальная ли колонка (kind === 'done') */
+async function isDoneColumn(columnId: number | null): Promise<boolean> {
+  if (!columnId) return false
+  const column = await repo.selectColumnById(columnId)
+  return column?.kind === 'done'
+}
+
+// ============================================
+// 📁 ПАПКИ ДОСОК
+// ============================================
+
+export async function listFolders(): Promise<BoardFolderDto[]> {
+  const rows = await repo.selectFolders()
+  return rows.map(row => mapFolder(row, row.boardsCount))
+}
+
+export async function createFolder(input: BoardFolderCreateInput, userId: number): Promise<BoardFolderDto> {
+  const order = (await repo.selectMaxFolderOrder()) + 1
+  const row = await repo.insertFolder({
+    name: input.name,
+    description: input.description ?? null,
+    category: input.category,
+    order,
+    createdBy: userId
+  })
+  return mapFolder(row, row.boardsCount)
+}
+
+export async function updateFolder(id: number, input: BoardFolderUpdateInput): Promise<BoardFolderDto> {
+  await requireFolder(id)
+  const row = await repo.updateFolderById(id, input)
+  if (!row) notFound('Папка досок не найдена')
+  return mapFolder(row, row.boardsCount)
+}
+
+export async function deleteFolder(id: number): Promise<void> {
+  await requireFolder(id)
+  await repo.deleteFolderById(id)
+}
+
+export async function reorderFolders(items: Array<{ id: number; order: number }>): Promise<void> {
+  await repo.updateFoldersOrder(items)
+}
+
+// ============================================
+// 🗂️ ДОСКИ
+// ============================================
+
+export async function listBoards(folderId?: number): Promise<BoardDto[]> {
+  if (folderId !== undefined) await requireFolder(folderId)
+  const rows = await repo.selectBoards(folderId)
+  return rows.map(row => mapBoard(row.board, row.object))
+}
+
+export async function getBoard(id: number): Promise<BoardDto> {
+  const found = await requireBoard(id)
+  return mapBoard(found.board, found.object)
+}
+
+export async function createBoard(input: BoardCreateInput, userId: number): Promise<BoardDto> {
+  await requireFolder(input.folderId)
+  if (input.objectId != null) await requireObject(input.objectId)
+
+  const order = (await repo.selectMaxBoardOrder(input.folderId)) + 1
+  const created = await repo.insertBoard({
+    name: input.name,
+    description: input.description ?? null,
+    folderId: input.folderId,
+    objectId: input.objectId ?? null,
+    order,
+    createdBy: userId
+  })
+  return mapBoard(created.board, created.object)
+}
+
+export async function updateBoard(id: number, input: BoardUpdateInput): Promise<BoardDto> {
+  await requireBoard(id)
+  if (input.folderId !== undefined) await requireFolder(input.folderId)
+  if (input.objectId != null) await requireObject(input.objectId)
+
+  const updated = await repo.updateBoardById(id, input)
+  if (!updated) notFound('Доска не найдена')
+  return mapBoard(updated.board, updated.object)
+}
+
+export async function deleteBoard(id: number): Promise<void> {
+  await requireBoard(id)
+  await repo.deleteBoardById(id)
+}
+
+/**
+ * Агрегат доски для страницы канбана: 4 запроса, без N+1.
+ */
+export async function getBoardSnapshot(boardId: number): Promise<BoardSnapshotDto> {
+  const found = await requireBoard(boardId)
+
+  const [columns, tasks] = await Promise.all([
+    repo.selectColumnsByBoard(boardId),
+    repo.selectTasksByBoard(boardId)
+  ])
+
+  const subtasksByTask = await repo.selectSubtasksByTasks(tasks.map(task => task.id))
+
+  return {
+    board: mapBoard(found.board, found.object),
+    columns: columns.map(mapColumn),
+    tasks: tasks.map(task => ({
+      ...mapTask(task),
+      subtasks: (subtasksByTask.get(task.id) ?? []).map(mapSubtask)
+    }))
+  }
+}
+
+// ============================================
+// 🧱 КОЛОНКИ
+// ============================================
+
+export async function listColumns(boardId: number): Promise<BoardColumnDto[]> {
+  await requireBoard(boardId)
+  const rows = await repo.selectColumnsByBoard(boardId)
+  return rows.map(mapColumn)
+}
+
+export async function createColumn(boardId: number, input: BoardColumnCreateInput): Promise<BoardColumnDto> {
+  await requireBoard(boardId)
+  const order = input.order ?? (await repo.selectMaxColumnOrder(boardId)) + 1
+
+  const row = await repo.insertColumn({
+    boardId,
+    name: input.name,
+    kind: input.kind,
+    order
+  })
+  const column = mapColumn(row)
+  notify({ boardId, entity: 'column', action: 'created' })
+  return column
+}
+
+export async function updateColumn(
+  boardId: number,
+  columnId: number,
+  input: BoardColumnUpdateInput
+): Promise<BoardColumnDto> {
+  await requireColumnInBoard(boardId, columnId)
+  const row = await repo.updateColumnById(columnId, {
+    name: input.name,
+    kind: input.kind,
+    order: input.order
+  })
+  if (!row) notFound('Колонка не найдена')
+
+  // Если колонка стала финальной/перестала быть финальной — синхронизируем completedDate задач
+  if (input.kind !== undefined) {
+    const nowDone = input.kind === 'done'
+    const taskRows = await repo.selectTasksByBoard(boardId)
+    for (const task of taskRows) {
+      if (task.columnId !== columnId) continue
+      if (nowDone && !task.completedDate) {
+        await repo.updateTaskById(task.id, { completedDate: new Date().toISOString() })
+      } else if (!nowDone && task.completedDate) {
+        await repo.updateTaskById(task.id, { completedDate: null })
+      }
+    }
+  }
+
+  const column = mapColumn(row)
+  notify({ boardId, entity: 'column', action: 'updated' })
+  return column
+}
+
+export async function deleteColumn(boardId: number, columnId: number): Promise<void> {
+  await requireColumnInBoard(boardId, columnId)
+  await repo.deleteColumnById(columnId)
+  notify({ boardId, entity: 'column', action: 'deleted' })
+}
+
+export async function reorderColumns(
+  boardId: number,
+  input: BoardColumnReorderInput
+): Promise<BoardColumnDto[]> {
+  await requireBoard(boardId)
+
+  for (const item of input.items) {
+    await requireColumnInBoard(boardId, item.id)
+  }
+  await repo.updateColumnsOrder(input.items)
+
+  notify({ boardId, entity: 'column', action: 'reordered' })
+  return listColumns(boardId)
+}
+
+// ============================================
+// ✅ ЗАДАЧИ
+// ============================================
+
+export async function listTasks(boardId: number): Promise<BoardTaskDto[]> {
+  await requireBoard(boardId)
+  const rows = await repo.selectTasksByBoard(boardId)
+  return rows.map(mapTask)
+}
+
+export async function createTask(
+  boardId: number,
+  input: BoardTaskCreateInput,
+  userId: number
+): Promise<BoardTaskDto> {
+  await requireBoard(boardId)
+  await requireColumnInBoard(boardId, input.columnId)
+
+  const order = (await repo.selectMaxTaskOrder(input.columnId)) + 1
+  const created = await repo.insertTask({
+    boardId,
+    columnId: input.columnId,
+    title: input.title,
+    description: input.description ?? null,
+    priority: input.priority,
+    assignedTo: input.assignedTo ?? null,
+    dueDate: input.dueDate ?? null,
+    order,
+    createdBy: userId
+  })
+
+  let row = created
+  if (await isDoneColumn(input.columnId)) {
+    row = (await repo.updateTaskById(created.id, { completedDate: new Date().toISOString() })) ?? created
+  }
+
+  notify({ boardId, entity: 'task', action: 'created' })
+  return mapTask(row)
+}
+
+export async function updateTask(taskId: number, input: BoardTaskUpdateInput): Promise<BoardTaskDto> {
+  const current = await requireTask(taskId)
+
+  const patch: Parameters<typeof repo.updateTaskById>[1] = {
+    title: input.title,
+    description: input.description,
+    priority: input.priority,
+    assignedTo: input.assignedTo,
+    dueDate: input.dueDate
+  }
+
+  if (input.columnId !== undefined && input.columnId !== current.columnId) {
+    await requireColumnInBoard(current.boardId, input.columnId)
+    patch.columnId = input.columnId
+    // Перенос в другую колонку — в конец списка
+    patch.order = (await repo.selectMaxTaskOrder(input.columnId)) + 1
+    // completedDate — по типу колонки (kind === 'done')
+    patch.completedDate = (await isDoneColumn(input.columnId))
+      ? current.completedDate ?? new Date().toISOString()
+      : null
+  }
+
+  const row = await repo.updateTaskById(taskId, patch)
+  if (!row) notFound('Задача не найдена')
+
+  notify({ boardId: current.boardId, entity: 'task', action: 'updated' })
+  return mapTask(row)
+}
+
+export async function deleteTask(taskId: number): Promise<void> {
+  const task = await requireTask(taskId)
+  await repo.deleteTaskById(taskId)
+  notify({ boardId: task.boardId, entity: 'task', action: 'deleted' })
+}
+
+export async function reorderTasks(
+  boardId: number,
+  input: BoardTaskReorderInput
+): Promise<BoardTaskDto[]> {
+  await requireBoard(boardId)
+
+  const refs = await repo.selectTaskRefs(input.items.map(item => item.id))
+  const refMap = new Map(refs.map(ref => [ref.id, ref]))
+
+  for (const item of input.items) {
+    const ref = refMap.get(item.id)
+    if (!ref || ref.boardId !== boardId) notFound('Задача не найдена на этой доске')
+    await requireColumnInBoard(boardId, item.columnId)
+  }
+
+  await repo.updateTasksOrder(input.items)
+
+  // Синхронизируем completedDate с типом колонки (done / не done)
+  const doneByColumn = new Map<number, boolean>()
+  for (const item of input.items) {
+    let done = doneByColumn.get(item.columnId)
+    if (done === undefined) {
+      done = await isDoneColumn(item.columnId)
+      doneByColumn.set(item.columnId, done)
+    }
+    const ref = refMap.get(item.id)
+    if (!ref) continue
+    if (done && !ref.completedDate) {
+      await repo.updateTaskById(item.id, { completedDate: new Date().toISOString() })
+    } else if (!done && ref.completedDate) {
+      await repo.updateTaskById(item.id, { completedDate: null })
+    }
+  }
+
+  notify({ boardId, entity: 'task', action: 'reordered' })
+  return listTasks(boardId)
+}
+
+// ============================================
+// ☑️ ПОДЗАДАЧИ (плоские)
+// ============================================
+
+export async function listSubtasks(taskId: number): Promise<BoardSubtaskDto[]> {
+  await requireTask(taskId)
+  const rows = await repo.selectSubtasksByTask(taskId)
+  return rows.map(mapSubtask)
+}
+
+export async function createSubtask(
+  taskId: number,
+  input: BoardSubtaskCreateInput
+): Promise<BoardSubtaskDto> {
+  const task = await requireTask(taskId)
+  const order = (await repo.selectMaxSubtaskOrder(taskId)) + 1
+
+  const row = await repo.insertSubtask({
+    taskId,
+    title: input.title,
+    description: input.description ?? null,
+    order
+  })
+
+  notify({ boardId: task.boardId, entity: 'subtask', action: 'created' })
+  return mapSubtask(row)
+}
+
+export async function updateSubtask(
+  subtaskId: number,
+  input: BoardSubtaskUpdateInput
+): Promise<BoardSubtaskDto> {
+  const current = await requireSubtask(subtaskId)
+  const task = await requireTask(current.taskId)
+
+  const patch: Parameters<typeof repo.updateSubtaskById>[1] = {
+    title: input.title,
+    description: input.description
+  }
+
+  if (input.isCompleted !== undefined && input.isCompleted !== Boolean(current.isCompleted)) {
+    patch.isCompleted = input.isCompleted
+    patch.completedAt = input.isCompleted ? new Date().toISOString() : null
+  }
+
+  const row = await repo.updateSubtaskById(subtaskId, patch)
+  if (!row) notFound('Подзадача не найдена')
+
+  notify({ boardId: task.boardId, entity: 'subtask', action: 'updated' })
+  return mapSubtask(row)
+}
+
+export async function deleteSubtask(subtaskId: number): Promise<void> {
+  const current = await requireSubtask(subtaskId)
+  const task = await requireTask(current.taskId)
+
+  await repo.deleteSubtaskById(subtaskId)
+  notify({ boardId: task.boardId, entity: 'subtask', action: 'deleted' })
+}
+
+export async function reorderSubtasks(
+  taskId: number,
+  input: BoardSubtaskReorderInput
+): Promise<BoardSubtaskDto[]> {
+  const task = await requireTask(taskId)
+
+  for (const item of input.items) {
+    const subtask = await requireSubtask(item.id)
+    if (subtask.taskId !== taskId) notFound('Подзадача не найдена у этой задачи')
+  }
+  await repo.updateSubtasksOrder(input.items)
+
+  notify({ boardId: task.boardId, entity: 'subtask', action: 'reordered' })
+  return listSubtasks(taskId)
+}
+
+// ============================================
+// 💬 КОММЕНТАРИИ
+// ============================================
+
+export async function listComments(taskId: number): Promise<BoardCommentDto[]> {
+  await requireTask(taskId)
+  const rows = await repo.selectCommentsByTask(taskId)
+  return rows.map(mapComment)
+}
+
+export async function createComment(
+  taskId: number,
+  userId: number,
+  input: BoardCommentCreateInput
+): Promise<BoardCommentDto> {
+  const task = await requireTask(taskId)
+
+  const row = await repo.insertComment({ taskId, userId, comment: input.comment })
+
+  notify({ boardId: task.boardId, entity: 'comment', action: 'created' })
+  return mapComment(row)
+}
+
+export async function updateComment(
+  commentId: number,
+  userId: number,
+  isAdmin: boolean,
+  input: BoardCommentCreateInput
+): Promise<BoardCommentDto> {
+  const current = await requireComment(commentId)
+  if (!isAdmin && current.userId !== userId) forbidden('Редактировать можно только свой комментарий')
+
+  const task = await requireTask(current.taskId)
+  const row = await repo.updateCommentById(commentId, input.comment)
+  if (!row) notFound('Комментарий не найден')
+
+  notify({ boardId: task.boardId, entity: 'comment', action: 'updated' })
+  return mapComment(row)
+}
+
+export async function deleteComment(commentId: number, userId: number, isAdmin: boolean): Promise<void> {
+  const current = await requireComment(commentId)
+  if (!isAdmin && current.userId !== userId) forbidden('Удалить можно только свой комментарий')
+
+  const task = await requireTask(current.taskId)
+  await repo.deleteCommentById(commentId)
+
+  notify({ boardId: task.boardId, entity: 'comment', action: 'deleted' })
+}

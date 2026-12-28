@@ -1,0 +1,1 @@
+ALTER TABLE `board_columns` ADD `kind` varchar(20) DEFAULT 'todo' NOT NULL;

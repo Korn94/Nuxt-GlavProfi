@@ -129,8 +129,6 @@ const emit = defineEmits<{
 const { 
   fetchSubtasks, 
   createSubtask,  // ✅ ДОБАВЛЕНО: метод создания
-  subscribeToBoard, 
-  unsubscribeFromBoard,
   loading,        // ✅ ДОБАВЛЕНО: состояние загрузки
   error           // ✅ ДОБАВЛЕНО: состояние ошибки
 } = useSubtasks()
@@ -312,18 +310,10 @@ onMounted(() => {
     boardId: boardId.value
   })
   
-  if (boardId.value) {
-    subscribeToBoard(boardId.value)
-    console.log('[Subtasks] 🔔 Subscribed to board:', boardId.value)
-  }
 })
 
 onUnmounted(() => {
   console.log('[Subtasks] 🗑️ Component unmounted')
-  
-  if (boardId.value) {
-    unsubscribeFromBoard(boardId.value)
-  }
   
   if (taskId.value) {
     clearTree(taskId.value)

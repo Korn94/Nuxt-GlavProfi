@@ -151,8 +151,6 @@ const {
   error: columnsError,
   fetchColumns,
   createColumn,
-  subscribeToBoard,
-  unsubscribeFromBoard,
   updateColumnsOrder
 } = useColumns()
 
@@ -429,11 +427,6 @@ onMounted(async () => {
 onUnmounted(() => {
   tasksStore.clearState()
 
-  if (selectedBoard.value?.id) {
-    unsubscribeFromBoard(selectedBoard.value.id)
-    console.log('[Kanban] ✅ Отписка от доски:', selectedBoard.value.id)
-  }
-
   window.removeEventListener('mouseup', handleBoardMouseUp)
   window.removeEventListener('mouseleave', handleBoardMouseLeave)
 })
@@ -444,14 +437,6 @@ watch(
   async (newBoardId, oldBoardId) => {
     if (newBoardId && newBoardId !== oldBoardId) {
       console.log('[Kanban] 🔄 Смена доски:', { from: oldBoardId, to: newBoardId })
-
-      // ✅ Отписываемся от старой доски
-      if (oldBoardId) {
-        unsubscribeFromBoard(oldBoardId)
-      }
-
-      // ✅ Подписываемся на новую доску
-      subscribeToBoard(newBoardId)
 
       await fetchData()
     }

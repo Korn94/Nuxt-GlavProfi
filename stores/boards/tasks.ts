@@ -385,99 +385,13 @@ export const useTasksStore = defineStore('tasks', () => {
     }
   }
 
-  // ============================================
-  // ACTIONS - Socket Event Handlers
-  // ============================================
   /**
-   * Обработка события создания задачи (от Socket)
-   * 📡 Вызывается из SocketService
-   */
-  function handleTaskCreated(task: Task) {
-    if (import.meta.dev) {
-      console.log(`[TasksStore] 📡 Socket: task:created ${task.id}`)
-    }
-    const exists = tasks.value.some(t => t.id === task.id)
-    if (!exists) {
-      tasks.value = [...tasks.value, task]
-      if (task.boardId) {
-        if (!tasksByBoard.value[task.boardId]) {
-          tasksByBoard.value[task.boardId] = []
-        }
-        // ✅ ПРОВЕРКА: tasksByBoard.value[task.boardId] может быть undefined
-        const boardTasks = tasksByBoard.value[task.boardId] || []
-        const boardExists = boardTasks.some(t => t.id === task.id)
-        if (!boardExists) {
-          tasksByBoard.value[task.boardId] = [
-            ...boardTasks,
-            task
-          ]
-        }
-      }
-      if (import.meta.dev) {
-        console.log(`[TasksStore] ✅ Added task ${task.id} to store`)
-      }
-    } else {
-      if (import.meta.dev) {
-        console.log(`[TasksStore] ⚠️ Task ${task.id} already exists`)
-      }
-    }
-  }
-
-  /**
-   * Обработка события обновления задачи (от Socket)
-   * 📡 Вызывается из SocketService
-   */
-  function handleTaskUpdated(task: Task) {
-    if (import.meta.dev) {
-      console.log(`[TasksStore] 📡 Socket: task:updated ${task.id}`)
-    }
-    
-    // Обновляем в глобальном списке
-    const globalIndex = tasks.value.findIndex(t => t.id === task.id)
-    if (globalIndex !== -1) {
-      tasks.value = [
-        ...tasks.value.slice(0, globalIndex),
-        task,
-        ...tasks.value.slice(globalIndex + 1)
-      ]
-    } else {
-      tasks.value = [...tasks.value, task]
-    }
-    
-    // ✅ ИСПРАВЛЕНО: Обновляем в списке по доске с проверками
-    if (task.boardId) {
-      // ✅ Сохраняем массив в переменную с fallback на пустой массив
-      const boardTasks = tasksByBoard.value[task.boardId] ?? []
-      
-      const boardIndex = boardTasks.findIndex(t => t.id === task.id)
-      if (boardIndex !== -1) {
-        // Обновляем существующую задачу
-        tasksByBoard.value[task.boardId] = [
-          ...boardTasks.slice(0, boardIndex),
-          task,
-          ...boardTasks.slice(boardIndex + 1)
-        ]
-      } else {
-        // Добавляем новую задачу в список доски
-        tasksByBoard.value[task.boardId] = [
-          ...boardTasks,
-          task
-        ]
-      }
-    }
-    
-    if (import.meta.dev) {
-      console.log(`[TasksStore] ✅ Updated task ${task.id} in store`)
-    }
-  }
-
-  /**
-   * Обработка события удаления задачи (от Socket)
-   * 📡 Вызывается из SocketService
+   * Локальное удаление задачи из store (оптимистичное)
+   * 📡 Вызывается из TaskCard.vue после успешного DELETE
    */
   function handleTaskDeleted(taskId: number) {
     if (import.meta.dev) {
-      console.log(`[TasksStore] 📡 Socket: task:deleted ${taskId}`)
+      console.log(`[TasksStore] 🗑️ Удаление задачи ${taskId} из store`)
     }
     // Находим задачу для получения boardId
     const task = tasks.value.find(t => t.id === taskId)
@@ -496,47 +410,6 @@ export const useTasksStore = defineStore('tasks', () => {
     }
     if (import.meta.dev) {
       console.log(`[TasksStore] ✅ Deleted task ${taskId} from store`)
-    }
-  }
-
-  /**
-   * ✅ ОБРАБОТКА СОБЫТИЯ ИЗМЕНЕНИЯ ПОРЯДКА ЗАДАЧ (ОТ SOCKET)
-   * 📡 Вызывается из SocketService при reorder внутри колонки
-   */
-  function handleTasksReordered(data: {
-    boardId: number
-    status: string
-    tasks: Array<{ id: number; order: number }>
-  }) {
-    if (import.meta.dev) {
-      console.log(`[TasksStore] 📡 Socket: tasks:reordered в колонке "${data.status}"`, data.tasks)
-    }
-    
-    // ✅ ПРОВЕРКА: tasksByBoard.value[data.boardId] может быть undefined
-    const boardTasks = tasksByBoard.value[data.boardId]
-    if (boardTasks && boardTasks.length > 0) {
-      boardTasks.forEach(task => {
-        const reorderInfo = data.tasks.find(t => t.id === task.id)
-        if (reorderInfo) {
-          task.order = reorderInfo.order
-        }
-      })
-    }
-    
-    // ✅ ПРОВЕРКА: tasks.value может быть undefined
-    if (tasks.value && tasks.value.length > 0) {
-      tasks.value.forEach(task => {
-        if (task.boardId === data.boardId) {
-          const reorderInfo = data.tasks.find(t => t.id === task.id)
-          if (reorderInfo) {
-            task.order = reorderInfo.order
-          }
-        }
-      })
-    }
-    
-    if (import.meta.dev) {
-      console.log(`[TasksStore] ✅ Порядок задач обновлён для доски ${data.boardId}`)
     }
   }
 
@@ -598,11 +471,8 @@ export const useTasksStore = defineStore('tasks', () => {
     // Actions - Optimistic
     updateTaskOptimistic,
     updateTasksOrderOptimistic,
-    // Actions - Socket
-    handleTaskCreated,
-    handleTaskUpdated,
+    // Actions - Оптимистичное удаление
     handleTaskDeleted,
-    handleTasksReordered, // ✅ ДОБАВЛЕНО
     // Actions - Utility
     clearState,
     clearBoardTasks

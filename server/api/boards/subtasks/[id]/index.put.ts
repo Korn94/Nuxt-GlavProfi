@@ -17,7 +17,7 @@ import { db, boardsSubtasks, boardsTasks } from '../../../../db'
 import { eq, and } from 'drizzle-orm'
 import { verifyAuth } from '../../../../utils/auth'
 import { getIO } from '../../../../socket/common'
-import { emitSubtaskUpdated } from '../../../../socket/handlers/subtasks'
+import { notifyBoardChanged } from '../../../../socket/handlers/boards'
 import type { Subtask } from '~/types/boards'
 import { MAX_SUBTASK_DEPTH } from '~/types/boards'
 
@@ -334,7 +334,7 @@ export default eventHandler(async (event): Promise<UpdateSubtaskResponse> => {
     // ============================================
     const io = getIO()
     if (io) {
-      emitSubtaskUpdated(io, updatedSubtask, boardId)
+      notifyBoardChanged({ boardId, entity: 'subtask', action: 'updated' })
       console.log(`[API] 📡 Socket событие отправлено в комнату board:${boardId}`)
     } else {
       console.warn(`[API] ⚠️ Socket.IO instance не доступен`)

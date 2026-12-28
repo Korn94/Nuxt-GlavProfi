@@ -14,7 +14,7 @@ import { db, boards, boardColumns } from '../../../../db'
 import { eq, and } from 'drizzle-orm'
 import { verifyAuth } from '../../../../utils/auth'
 import { getIO } from '../../../../socket/common'
-import { broadcastColumnUpdated } from '../../../../socket/handlers/columns'
+import { notifyBoardChanged } from '../../../../socket/handlers/boards'
 import type { BoardColumn } from '~/types/boards'
 
 /**
@@ -229,7 +229,7 @@ export default eventHandler(async (event): Promise<UpdateColumnResponse> => {
     const io = getIO()
     if (io) {
       console.log(`[API] 📡 Broadcast обновления колонки ${columnId} на доску ${boardId}`)
-      broadcastColumnUpdated(io, columnForResponse, boardId)
+      notifyBoardChanged({ boardId, entity: 'column', action: 'updated' })
     } else {
       console.warn(`[API] ⚠️ Socket.IO instance не доступен`)
     }

@@ -16,7 +16,7 @@ import { db, boards, boardColumns, boardsTasks } from '../../../../db'
 import { eq, and } from 'drizzle-orm'
 import { verifyAuth } from '../../../../utils/auth'
 import { getIO } from '../../../../socket/common'
-import { broadcastColumnDeleted } from '../../../../socket/handlers/columns'
+import { notifyBoardChanged } from '../../../../socket/handlers/boards'
 
 /**
  * Интерфейс ответа API
@@ -174,7 +174,7 @@ export default eventHandler(async (event): Promise<DeleteColumnResponse> => {
     const io = getIO()
     if (io) {
       console.log(`[API] 📡 Broadcast удаления колонки ${columnId} на доску ${boardId}`)
-      broadcastColumnDeleted(io, columnId, boardId)
+      notifyBoardChanged({ boardId, entity: 'column', action: 'deleted' })
     } else {
       console.warn(`[API] ⚠️ Socket.IO instance не доступен`)
     }

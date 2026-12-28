@@ -15,7 +15,7 @@ import { db, boardsSubtasks, boardsTasks } from '../../../../db'
 import { eq } from 'drizzle-orm'
 import { verifyAuth } from '../../../../utils/auth'
 import { getIO } from '../../../../socket/common'
-import { emitSubtaskDeleted } from '../../../../socket/handlers/subtasks'
+import { notifyBoardChanged } from '../../../../socket/handlers/boards'
 import type { Subtask } from '~/types/boards'
 
 /**
@@ -171,7 +171,7 @@ export default eventHandler(async (event): Promise<DeleteSubtaskResponse> => {
     const io = getIO()
     
     if (io) {
-      emitSubtaskDeleted(io, subtaskId, taskId, boardId)
+      notifyBoardChanged({ boardId, entity: 'subtask', action: 'deleted' })
       console.log(`[API] 📡 Socket событие отправлено в комнату board:${boardId}`)
     } else {
       console.warn(`[API] ⚠️ Socket.IO instance не доступен`)

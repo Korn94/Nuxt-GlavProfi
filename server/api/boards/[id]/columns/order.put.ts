@@ -16,7 +16,7 @@ import { db, boards, boardColumns } from '../../../../db'
 import { eq, inArray } from 'drizzle-orm'
 import { verifyAuth } from '../../../../utils/auth'
 import { getIO } from '../../../../socket/common'
-import { broadcastColumnsReordered } from '../../../../socket/handlers/columns'
+import { notifyBoardChanged } from '../../../../socket/handlers/boards'
 
 /**
  * Интерфейс элемента обновления порядка
@@ -239,7 +239,7 @@ export default eventHandler(async (event): Promise<ReorderColumnsResponse> => {
     const io = getIO()
     if (io) {
       console.log(`[API] 📡 Broadcast изменения порядка колонок на доску ${boardId}`)
-      broadcastColumnsReordered(io, boardId, columnsForResponse)
+      notifyBoardChanged({ boardId, entity: 'column', action: 'reordered' })
     } else {
       console.warn(`[API] ⚠️ Socket.IO instance не доступен`)
     }

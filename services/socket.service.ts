@@ -5,7 +5,7 @@
  * Архитектура:
  * - Единая точка подключения к сокет-серверу
  * - Подписка на комнаты досок (board:{boardId})
- * - Обработка всех socket-событий (tasks, subtasks, columns, etc.)
+ * - Обработка socket-событий (сессия, объекты, онлайн, активность)
  * - Интеграция с Pinia stores
  * - Клиент-сайдовый только (process.client)
  * - ✅ Поддержка нового JSON-формата куки авторизации
@@ -15,8 +15,8 @@
 import { io, type Socket } from 'socket.io-client'
 import { useCookie, useRuntimeConfig } from 'nuxt/app'
 import { Buffer as BufferPolyfill } from 'buffer'
-import type { Subtask, Task, BoardColumn } from '~/types/boards'
 import type { ObjectChangedPayload } from 'shared/types/objectRealtime'
+import type { BoardChangedPayload } from 'shared/types/boards'
 import { handleInvalidSocketAuth, isInvalidSocketAuthError } from 'services/helpers/socketAuthError'
 
 // ============================================
@@ -64,40 +64,15 @@ interface EventHandlerMap {
   'board:subscribed': SocketEventHandler<{ boardId: number; success: boolean }>
   'board:unsubscribed': SocketEventHandler<{ success: boolean }>
 
+  // Realtime доски: единое событие-инвалидация (см. shared/types/boards.ts)
+  'board:changed': SocketEventHandler<BoardChangedPayload>
+
   // События объектов (страница /cabinet/objects/[id], организация, список /cabinet/objects)
   'object:changed': SocketEventHandler<ObjectChangedPayload>
   'object:subscribed': SocketEventHandler<{ objectId: number; groupId: number | null; success: boolean }>
   'object:unsubscribed': SocketEventHandler<{ objectId: number; groupId: number | null; success: boolean }>
   'objects:subscribed': SocketEventHandler<{ success: boolean }>
   'objects:unsubscribed': SocketEventHandler<{ success: boolean }>
-
-  // События задач
-  'board:task:created': SocketEventHandler<{ task: Task; boardId: number }>
-  'board:task:updated': SocketEventHandler<{ task: Task; boardId: number }>
-  'board:task:deleted': SocketEventHandler<{ taskId: number; boardId: number }>
-  'board:tasks:reordered': SocketEventHandler<{
-    boardId: number
-    status: string
-    tasks: Array<{ id: number; order: number }>
-  }>
-
-  // События подзадач
-  'board:subtask:created': SocketEventHandler<{ subtask: Subtask; boardId: number }>
-  'board:subtask:updated': SocketEventHandler<{ subtask: Subtask; boardId: number }>
-  'board:subtask:deleted': SocketEventHandler<{
-    subtaskId: number
-    taskId: number
-    boardId: number
-  }>
-
-  // События колонок
-  'board:column:created': SocketEventHandler<{ column: BoardColumn; boardId: number }>
-  'board:column:updated': SocketEventHandler<{ column: BoardColumn; boardId: number }>
-  'board:column:deleted': SocketEventHandler<{ columnId: number; boardId: number }>
-  'board:columns:reordered': SocketEventHandler<{
-    boardId: number
-    columns: Array<{ id: number; order: number }>
-  }>
 
   // Динамические события
   [key: string]: SocketEventHandler
@@ -602,20 +577,6 @@ export class SocketService {
       this.currentBoardId = null
     }
   }
-
-  unsubscribeFromAll(): void {
-    if (!this.socket) {
-      this.clearSubscriptions()
-      return
-    }
-    console.log(`[SocketService] 📴 Отписка от всех досок (${this.subscribedBoards.size})`)
-    this.subscribedBoards.forEach(boardId => {
-      const roomName = `board:${boardId}`
-      this.socket?.emit('leave', roomName)
-    })
-    this.clearSubscriptions()
-  }
-
   /**
    * ✅ P7: очистка локального состояния подписок без эмита 'leave'.
    * Используется при закрытии соединения (disconnect/logout/unload).
@@ -717,14 +678,6 @@ export class SocketService {
     return this.socket?.io?.engine?.transport?.name || '—'
   }
 
-  getCurrentBoardId(): number | null {
-    return this.currentBoardId
-  }
-
-  getSubscribedBoards(): number[] {
-    return Array.from(this.subscribedBoards)
-  }
-
   // ============================================
   // PRIVATE METHODS - Connection Handlers
   // ============================================
@@ -792,23 +745,6 @@ export class SocketService {
       this.scheduleFallbackReconnect()
     })
 
-    this.socket.on('board:tasks:reordered', (data: {
-      boardId: number
-      status: string
-      tasks: Array<{ id: number; order: number }>
-    }) => {
-      console.log('[SocketService] 📋 Tasks reordered:', data)
-      this.handleTasksReordered(data)
-    })
-
-    this.socket.on('board:columns:reordered', (data: {
-      boardId: number
-      columns: Array<{ id: number; order: number }>
-    }) => {
-      console.log('[SocketService] 📋 Columns reordered:', data)
-      this.handleColumnsReordered(data)
-    })
-
     // ✅ P2: события реконнекта эмитит Manager (socket.io), а не Socket.
     // Пробрасываем их в зарегистрированные обработчики, чтобы стор видел reconnect_attempt/reconnect.
     const manager = this.socket.io
@@ -844,52 +780,6 @@ export class SocketService {
     // онлайна обновлялся дважды, а store инстанцировался на любой странице.
     // Источник правды — подписка самого store (OnlineWidget / cabinet/online).
 
-    // События для задач
-    this.socket.on('board:task:created', (data: { task: Task; boardId: number }) => {
-      console.log('[SocketService] 🆕 Задача создана:', data.task.id, 'доска:', data.boardId)
-      this.handleTaskCreated(data.task, data.boardId)
-    })
-    this.socket.on('board:task:updated', (data: { task: Task; boardId: number }) => {
-      console.log('[SocketService] 🔄 Задача обновлена:', data.task.id, 'доска:', data.boardId)
-      this.handleTaskUpdated(data.task, data.boardId)
-    })
-    this.socket.on('board:task:deleted', (data: { taskId: number; boardId: number }) => {
-      console.log('[SocketService] 🗑️ Задача удалена:', data.taskId, 'доска:', data.boardId)
-      this.handleTaskDeleted(data.taskId, data.boardId)
-    })
-
-    // События для подзадач
-    this.socket.on('board:subtask:created', (data: { subtask: Subtask; boardId: number }) => {
-      console.log('[SocketService] 🆕 Подзадача создана:', data.subtask.id, 'доска:', data.boardId)
-      this.handleSubtaskCreated(data.subtask, data.boardId)
-    })
-    this.socket.on('board:subtask:updated', (data: { subtask: Subtask; boardId: number }) => {
-      console.log('[SocketService] 🔄 Подзадача обновлена:', data.subtask.id, 'доска:', data.boardId)
-      this.handleSubtaskUpdated(data.subtask, data.boardId)
-    })
-    this.socket.on('board:subtask:deleted', (data: {
-      subtaskId: number
-      taskId: number
-      boardId: number
-    }) => {
-      console.log('[SocketService] 🗑️ Подзадача удалена:', data.subtaskId, 'задача:', data.taskId, 'доска:', data.boardId)
-      this.handleSubtaskDeleted(data.subtaskId, data.taskId, data.boardId)
-    })
-
-    // События для колонок
-    this.socket.on('board:column:created', (data: { column: BoardColumn; boardId: number }) => {
-      console.log('[SocketService] 🆕 Колонка создана:', data.column.id, 'доска:', data.boardId)
-      this.handleColumnCreated(data.column, data.boardId)
-    })
-    this.socket.on('board:column:updated', (data: { column: BoardColumn; boardId: number }) => {
-      console.log('[SocketService] 🔄 Колонка обновлена:', data.column.id, 'доска:', data.boardId)
-      this.handleColumnUpdated(data.column, data.boardId)
-    })
-    this.socket.on('board:column:deleted', (data: { columnId: number; boardId: number }) => {
-      console.log('[SocketService] 🗑️ Колонка удалена:', data.columnId, 'доска:', data.boardId)
-      this.handleColumnDeleted(data.columnId, data.boardId)
-    })
-
     // События сессии
     this.socket.on('session:initialized', (data: { sessionId: string; userId: number }) => {
       console.log('[SocketService] 🎫 Сессия инициализирована:', data.sessionId)
@@ -900,176 +790,6 @@ export class SocketService {
     this.socket.on('error', (error: any) => {
       console.error('[SocketService] ❌ Ошибка сервера:', error)
     })
-  }
-
-  // ============================================
-  // PRIVATE METHODS - Event Handlers (Tasks)
-  // ============================================
-  private handleTaskCreated(task: Task, boardId: number): void {
-    if (!process.client) return
-    try {
-      import('stores/boards/tasks').then(({ useTasksStore }) => {
-        const tasksStore = useTasksStore()
-        tasksStore.handleTaskCreated(task)
-      }).catch(error => {
-        console.error('[SocketService] ❌ Ошибка обработки task:created:', error)
-      })
-    } catch (error) {
-      console.error('[SocketService] ❌ Ошибка импорта tasksStore:', error)
-    }
-  }
-
-  private handleTaskUpdated(task: Task, boardId: number): void {
-    if (!process.client) return
-    try {
-      import('stores/boards/tasks').then(({ useTasksStore }) => {
-        const tasksStore = useTasksStore()
-        tasksStore.handleTaskUpdated(task)
-      }).catch(error => {
-        console.error('[SocketService] ❌ Ошибка обработки task:updated:', error)
-      })
-    } catch (error) {
-      console.error('[SocketService] ❌ Ошибка импорта tasksStore:', error)
-    }
-  }
-
-  private handleTaskDeleted(taskId: number, boardId: number): void {
-    if (!process.client) return
-    try {
-      import('stores/boards/tasks').then(({ useTasksStore }) => {
-        const tasksStore = useTasksStore()
-        tasksStore.handleTaskDeleted(taskId)
-      }).catch(error => {
-        console.error('[SocketService] ❌ Ошибка обработки task:deleted:', error)
-      })
-    } catch (error) {
-      console.error('[SocketService] ❌ Ошибка импорта tasksStore:', error)
-    }
-  }
-
-  // ============================================
-  // PRIVATE METHODS - Event Handlers (Subtasks)
-  // ============================================
-  private handleSubtaskCreated(subtask: Subtask, boardId: number): void {
-    if (!process.client) return
-    try {
-      import('stores/boards/subtasks').then(({ useSubtasksStore }) => {
-        const subtasksStore = useSubtasksStore()
-        subtasksStore.handleSubtaskCreated(subtask)
-      }).catch(error => {
-        console.error('[SocketService] ❌ Ошибка обработки subtask:created:', error)
-      })
-    } catch (error) {
-      console.error('[SocketService] ❌ Ошибка импорта subtasksStore:', error)
-    }
-  }
-
-  private handleSubtaskUpdated(subtask: Subtask, boardId: number): void {
-    if (!process.client) return
-    try {
-      import('stores/boards/subtasks').then(({ useSubtasksStore }) => {
-        const subtasksStore = useSubtasksStore()
-        subtasksStore.handleSubtaskUpdated(subtask)
-      }).catch(error => {
-        console.error('[SocketService] ❌ Ошибка обработки subtask:updated:', error)
-      })
-    } catch (error) {
-      console.error('[SocketService] ❌ Ошибка импорта subtasksStore:', error)
-    }
-  }
-
-  private handleSubtaskDeleted(subtaskId: number, taskId: number, boardId: number): void {
-    if (!process.client) return
-    try {
-      import('stores/boards/subtasks').then(({ useSubtasksStore }) => {
-        const subtasksStore = useSubtasksStore()
-        subtasksStore.handleSubtaskDeleted(subtaskId, taskId)
-      }).catch(error => {
-        console.error('[SocketService] ❌ Ошибка обработки subtask:deleted:', error)
-      })
-    } catch (error) {
-      console.error('[SocketService] ❌ Ошибка импорта subtasksStore:', error)
-    }
-  }
-
-  // ============================================
-  // PRIVATE METHODS - Event Handlers (Columns)
-  // ============================================
-  private handleColumnCreated(column: BoardColumn, boardId: number): void {
-    if (!process.client) return
-    try {
-      import('stores/boards/columns').then(({ useColumnsStore }) => {
-        const columnsStore = useColumnsStore()
-        columnsStore.handleColumnCreated(column)
-      }).catch(error => {
-        console.error('[SocketService] ❌ Ошибка обработки column:created:', error)
-      })
-    } catch (error) {
-      console.error('[SocketService] ❌ Ошибка импорта columnsStore:', error)
-    }
-  }
-
-  private handleColumnUpdated(column: BoardColumn, boardId: number): void {
-    if (!process.client) return
-    try {
-      import('stores/boards/columns').then(({ useColumnsStore }) => {
-        const columnsStore = useColumnsStore()
-        columnsStore.handleColumnUpdated(column)
-      }).catch(error => {
-        console.error('[SocketService] ❌ Ошибка обработки column:updated:', error)
-      })
-    } catch (error) {
-      console.error('[SocketService] ❌ Ошибка импорта columnsStore:', error)
-    }
-  }
-
-  private handleColumnDeleted(columnId: number, boardId: number): void {
-    if (!process.client) return
-    try {
-      import('stores/boards/columns').then(({ useColumnsStore }) => {
-        const columnsStore = useColumnsStore()
-        columnsStore.handleColumnDeleted(columnId)
-      }).catch(error => {
-        console.error('[SocketService] ❌ Ошибка обработки column:deleted:', error)
-      })
-    } catch (error) {
-      console.error('[SocketService] ❌ Ошибка импорта columnsStore:', error)
-    }
-  }
-
-  private handleTasksReordered(data: {
-    boardId: number
-    status: string
-    tasks: Array<{ id: number; order: number }>
-  }): void {
-    if (!process.client) return
-    try {
-      import('stores/boards/tasks').then(({ useTasksStore }) => {
-        const tasksStore = useTasksStore()
-        tasksStore.handleTasksReordered(data)
-      }).catch(error => {
-        console.error('[SocketService] ❌ Ошибка обработки tasks:reordered:', error)
-      })
-    } catch (error) {
-      console.error('[SocketService] ❌ Ошибка импорта tasksStore:', error)
-    }
-  }
-
-  private handleColumnsReordered(data: {
-    boardId: number
-    columns: Array<{ id: number; order: number }>
-  }): void {
-    if (!process.client) return
-    try {
-      import('stores/boards/columns').then(({ useColumnsStore }) => {
-        const columnsStore = useColumnsStore()
-        columnsStore.handleColumnsReordered(data)
-      }).catch(error => {
-        console.error('[SocketService] ❌ Ошибка обработки columns:reordered:', error)
-      })
-    } catch (error) {
-      console.error('[SocketService] ❌ Ошибка импорта columnsStore:', error)
-    }
   }
 
   private handleSessionInitialized(data: { sessionId: string; userId: number }): void {
@@ -1114,7 +834,6 @@ export function useSocket() {
   const emitNoAck = <T = any>(event: string, data?: T): boolean => socketService.emitNoAck(event, data)
   const subscribeToBoard = (boardId: number) => socketService.subscribeToBoard(boardId)
   const unsubscribeFromBoard = (boardId: number) => socketService.unsubscribeFromBoard(boardId)
-  const unsubscribeFromAll = () => socketService.unsubscribeFromAll()
   const subscribeToObject = (objectId: number, groupId: number | null = null) =>
     socketService.subscribeToObject(objectId, groupId)
   const unsubscribeFromObject = (objectId: number, groupId?: number | null) =>
@@ -1123,14 +842,11 @@ export function useSocket() {
   const unsubscribeFromObjectsList = () => socketService.unsubscribeFromObjectsList()
   const isConnected = () => socketService.getConnected()
   const getSocketId = () => socketService.getSocketId()
-  const getCurrentBoardId = () => socketService.getCurrentBoardId()
-  const getSubscribedBoards = () => socketService.getSubscribedBoards()
-
   return {
     init, connect, disconnect, on, off, emit, emitNoAck,
-    subscribeToBoard, unsubscribeFromBoard, unsubscribeFromAll,
+    subscribeToBoard, unsubscribeFromBoard,
     subscribeToObject, unsubscribeFromObject,
     subscribeToObjectsList, unsubscribeFromObjectsList,
-    isConnected, getSocketId, getCurrentBoardId, getSubscribedBoards
+    isConnected, getSocketId
   }
 }

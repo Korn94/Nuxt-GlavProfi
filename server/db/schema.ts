@@ -1030,6 +1030,11 @@ export const boardColumns = mysqlTable('board_columns', {
     .notNull()
     .references(() => boards.id, { onDelete: 'cascade' }),
   name: varchar('name', { length: 255 }).notNull(),
+  /** Тип колонки: начальная / в работе / завершающая (по нему считаются открытые/завершённые задачи) */
+  kind: varchar('kind', {
+    length: 20,
+    enum: ['todo', 'doing', 'done']
+  }).default('todo').notNull(),
   order: int('order').default(0).notNull(),
   createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`),
   updatedAt: datetime('updated_at').default(sql`CURRENT_TIMESTAMP`).notNull().$type<Date>()

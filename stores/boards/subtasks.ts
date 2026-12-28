@@ -27,11 +27,6 @@ export const useSubtasksStore = defineStore('subtasks', () => {
   const error = ref<string | null>(null)
 
   /**
-   * ID текущей подписанной доски
-   */
-  const subscribedBoardId = ref<number | null>(null)
-
-  /**
    * Кэш деревьев подзадач по taskId (для оптимизации)
    */
   const treeCache = ref<Record<number, SubtaskTree[]>>({})
@@ -407,136 +402,6 @@ export const useSubtasksStore = defineStore('subtasks', () => {
   }
 
   // ============================================
-  // ACTIONS - Socket Event Handlers
-  // ============================================
-
-  /**
-   * Обработка события создания подзадачи (от Socket)
-   * 📡 Вызывается из SocketService
-   */
-  function handleSubtaskCreated(subtask: Subtask) {
-    if (import.meta.dev) {
-      console.log(`[SubtasksStore] 📡 Socket: subtask:created ${subtask.id}`)
-    }
-
-    const exists = subtasks.value.some(s => s.id === subtask.id)
-    if (!exists) {
-      subtasks.value = [...subtasks.value, subtask]
-
-      // Очищаем кэш дерева для этой задачи
-      delete treeCache.value[subtask.taskId]
-
-      if (import.meta.dev) {
-        console.log(`[SubtasksStore] ✅ Added subtask ${subtask.id} to store`)
-      }
-    } else {
-      if (import.meta.dev) {
-        console.log(`[SubtasksStore] ⚠️ Subtask ${subtask.id} already exists`)
-      }
-    }
-  }
-
-  /**
-   * Обработка события обновления подзадачи (от Socket)
-   * 📡 Вызывается из SocketService
-   */
-  function handleSubtaskUpdated(subtask: Subtask) {
-    if (import.meta.dev) {
-      console.log(`[SubtasksStore] 📡 Socket: subtask:updated ${subtask.id}`)
-    }
-
-    const index = subtasks.value.findIndex(s => s.id === subtask.id)
-
-    if (index !== -1) {
-      // Обновляем существующую
-      subtasks.value = [
-        ...subtasks.value.slice(0, index),
-        subtask,
-        ...subtasks.value.slice(index + 1)
-      ]
-
-      // Очищаем кэш дерева для этой задачи
-      delete treeCache.value[subtask.taskId]
-
-      if (import.meta.dev) {
-        console.log(`[SubtasksStore] ✅ Updated subtask ${subtask.id} in store`)
-      }
-    } else {
-      // Добавляем новую (если пришла но не была в store)
-      subtasks.value = [...subtasks.value, subtask]
-      delete treeCache.value[subtask.taskId]
-
-      if (import.meta.dev) {
-        console.log(`[SubtasksStore] ✅ Added subtask ${subtask.id} to store (was missing)`)
-      }
-    }
-  }
-
-  /**
-   * Обработка события удаления подзадачи (от Socket)
-   * 📡 Вызывается из SocketService
-   */
-  function handleSubtaskDeleted(subtaskId: number, taskId: number) {
-    if (import.meta.dev) {
-      console.log(`[SubtasksStore] 📡 Socket: subtask:deleted ${subtaskId}`)
-    }
-
-    // Собираем все ID для удаления (сама подзадача + все дочерние)
-    const collectIds = (id: number): number[] => {
-      const children = subtasks.value.filter(s => s.parentId === id)
-      return children.reduce<number[]>(
-        (acc, c) => [...acc, c.id, ...collectIds(c.id)],
-        [id]
-      )
-    }
-
-    const idsToDelete = collectIds(subtaskId)
-    const beforeCount = subtasks.value.length
-
-    subtasks.value = subtasks.value.filter(s => !idsToDelete.includes(s.id))
-
-    // Очищаем кэш дерева для этой задачи
-    delete treeCache.value[taskId]
-
-    if (import.meta.dev) {
-      console.log(`[SubtasksStore] ✅ Deleted ${beforeCount - subtasks.value.length} subtasks (including children)`)
-    }
-  }
-
-  // ============================================
-  // ACTIONS - Subscription Management
-  // ============================================
-
-  /**
-   * Подписаться на обновления доски
-   */
-  function subscribeToBoard(boardId: number) {
-    if (subscribedBoardId.value === boardId) {
-      if (import.meta.dev) {
-        console.log(`[SubtasksStore] ⚠️ Already subscribed to board ${boardId}`)
-      }
-      return
-    }
-
-    if (import.meta.dev) {
-      console.log(`[SubtasksStore] 🔔 Subscribing to board ${boardId}`)
-    }
-    subscribedBoardId.value = boardId
-  }
-
-  /**
-   * Отписаться от обновлений доски
-   */
-  function unsubscribeFromBoard() {
-    if (subscribedBoardId.value === null) return
-
-    if (import.meta.dev) {
-      console.log(`[SubtasksStore] 📴 Unsubscribing from board ${subscribedBoardId.value}`)
-    }
-    subscribedBoardId.value = null
-  }
-
-  // ============================================
   // ACTIONS - Utility
   // ============================================
 
@@ -578,7 +443,6 @@ export const useSubtasksStore = defineStore('subtasks', () => {
     subtasks.value = []
     treeCache.value = {}
     error.value = null
-    subscribedBoardId.value = null
   }
 
   /**
@@ -601,7 +465,6 @@ export const useSubtasksStore = defineStore('subtasks', () => {
     subtasks,
     loading,
     error,
-    subscribedBoardId,
 
     // Getters
     allSubtasks,
@@ -618,15 +481,6 @@ export const useSubtasksStore = defineStore('subtasks', () => {
     updateSubtask,
     completeSubtask,
     deleteSubtask,
-
-    // Actions - Socket
-    handleSubtaskCreated,
-    handleSubtaskUpdated,
-    handleSubtaskDeleted,
-
-    // Actions - Subscription
-    subscribeToBoard,
-    unsubscribeFromBoard,
 
     // Actions - Utility
     hasCircularDependency,

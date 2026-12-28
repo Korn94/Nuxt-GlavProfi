@@ -479,9 +479,6 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
   '/api/boards/subtasks/[id]/complete': { type: 'page', value: 'dashboard', action: 'view' },
   '/api/boards/subtasks/[id]/reorder': { type: 'page', value: 'objects', action: 'edit' },
 
-  '/api/attachments': { type: 'page', value: 'dashboard', action: 'view' },
-  '/api/comments': { type: 'page', value: 'dashboard', action: 'view' },
-
   // ═══════════════════════════════════════════════════════════════
   // 👤 ПОЛЬЗОВАТЕЛИ (users)
   // ═══════════════════════════════════════════════════════════════

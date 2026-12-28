@@ -107,13 +107,11 @@ export function setupSocketServer(io: Server): void {
   console.log('[Socket] 🚀 Initializing Socket.IO server...')
 
   // ============================================
-  // ✅ P8: РЕГИСТРАЦИЯ ПРЯМЫХ SOCKET-ОБРАБОТЧИКОВ ЗАДАЧ УДАЛЕНА
+  // REALTIME ДОСОК: только серверная рассылка `board:changed`
   // ============================================
-  // registerTaskHandlers(io) вешал socket.on(board:task:created|updated|deleted) и
-  // socket.on(board:tasks:reorder): рассылка в любую комнату board:{id} без ACL и
-  // запись нового порядка задач прямо в БД (UPDATE boards_tasks) по клиентским id/order.
-  // Клиент эти события не отправлял (рассылка идёт из REST через broadcastTask*()),
-  // поэтому обработчики удалены — см. server/socket/handlers/tasks.ts.
+  // Клиентских socket.on(...) для досок нет: изменения идут через REST,
+  // сервер уведомляет подписчиков комнаты board:{id} из сервиса досок
+  // (server/socket/handlers/boards.ts → notifyBoardChanged).
 
   // ============================================
   // MIDDLEWARE ДЛЯ АУТЕНТИФИКАЦИИ

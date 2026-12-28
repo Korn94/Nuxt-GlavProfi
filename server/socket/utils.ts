@@ -297,20 +297,10 @@ export function withAcl<TArgs extends any[], TResult>(
 // ============================================
 
 /**
- * Извлечь boardId из названия комнаты (формат: "board:123").
+ * Комнаты досок: источник истины — shared/types/boards.ts
+ * (единый контракт с клиентом: комната `board:{id}` и событие `board:changed`).
  */
-export function parseBoardRoomName(roomName: string): number | null {
-  if (!roomName.startsWith('board:')) return null
-  const id = parseInt(roomName.replace('board:', ''), 10)
-  return Number.isFinite(id) && id > 0 ? id : null
-}
-
-/**
- * Сформировать имя комнаты для доски.
- */
-export function getBoardRoomName(boardId: number): string {
-  return `board:${boardId}`
-}
+export { parseBoardRoomName, getBoardRoomName } from 'shared/types/boards'
 
 /**
  * Сформировать имя комнаты для роли (для широковещательных событий).

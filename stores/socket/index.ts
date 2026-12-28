@@ -295,39 +295,6 @@ export const useSocketStore = defineStore('socket', () => {
   }
 
   // ============================================
-  // ACTIONS — Подписки на доски
-  // ============================================
-
-  // ⚠️ Загрузка сервиса асинхронная: ошибку чанка гасим в console (иначе —
-  // unhandled rejection, например при 404 на устаревший хэш после деплоя).
-  function subscribeToBoard(boardId: number) {
-    if (import.meta.dev) {
-      console.log(`[SocketStore] 🔔 Подписка на доску ${boardId}`)
-    }
-    void loadSocketService()
-      .then(socketService => socketService.subscribeToBoard(boardId))
-      .catch(error => console.error('[SocketStore] ❌ Не удалось подписаться на доску:', error))
-  }
-
-  function unsubscribeFromBoard(boardId: number) {
-    if (import.meta.dev) {
-      console.log(`[SocketStore] 📴 Отписка от доски ${boardId}`)
-    }
-    void loadSocketService()
-      .then(socketService => socketService.unsubscribeFromBoard(boardId))
-      .catch(error => console.error('[SocketStore] ❌ Не удалось отписаться от доски:', error))
-  }
-
-  function unsubscribeFromAll() {
-    if (import.meta.dev) {
-      console.log('[SocketStore] 📴 Отписка от всех досок')
-    }
-    void loadSocketService()
-      .then(socketService => socketService.unsubscribeFromAll())
-      .catch(error => console.error('[SocketStore] ❌ Не удалось отписаться от всех досок:', error))
-  }
-
-  // ============================================
   // ACTIONS — Утилиты
   // ============================================
 
@@ -387,11 +354,6 @@ export const useSocketStore = defineStore('socket', () => {
     connected,
     hasError,
     isReconnecting,
-
-    // Actions — Подписки
-    subscribeToBoard,
-    unsubscribeFromBoard,
-    unsubscribeFromAll,
 
     // Actions — Утилиты
     clearState,

@@ -19,7 +19,7 @@ import { db, boardsSubtasks, boardsTasks } from '../../../../db'
 import { eq, inArray, and } from 'drizzle-orm'
 import { verifyAuth } from '../../../../utils/auth'
 import { getIO } from '../../../../socket/common'
-import { emitSubtaskUpdated } from '../../../../socket/handlers/subtasks'
+import { notifyBoardChanged } from '../../../../socket/handlers/boards'
 import type { Subtask } from '~/types/boards'
 import { MAX_SUBTASK_DEPTH } from '~/types/boards'
 
@@ -367,7 +367,7 @@ export default eventHandler(async (event): Promise<ReorderSubtasksResponse> => {
     if (io && task.boardId) {
       // Отправляем событие для каждой обновлённой подзадачи
       for (const subtask of updatedSubtasks) {
-        emitSubtaskUpdated(io, subtask, task.boardId)
+        notifyBoardChanged({ boardId: task.boardId, entity: 'subtask', action: 'reordered' })
       }
       console.log(`[API] 📡 Отправлено ${updatedSubtasks.length} socket событий в комнату board:${task.boardId}`)
     } else {

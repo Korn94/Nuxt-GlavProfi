@@ -5,16 +5,15 @@
  * Реэкспортирует модули, чьи регистраторы вызываются из setupSocketServer():
  * - user     — setupUserHandlers()
  * - activity — setupActivityHandlers()
- * - tasks    — только broadcast-эмиттеры задач (registerTaskHandlers удалён, P8)
+ * - objects  — setupObjectHandlers()
  *
  * status — экспортирует broadcastStatus() (используется activity/user-обработчиками);
  * собственного регистратора нет: 'status:update' удалён в P7 (клиент его не отправлял).
  *
- * Вспомогательные эмиттеры (columns/subtasks) используются из API-эндпоинтов
- * и импортируются напрямую из своих файлов — в баррель не выносятся.
+ * Эмиттеры досок — server/socket/handlers/boards.ts (notifyBoardChanged),
+ * в баррель не выносятся: вызываются только из сервиса досок.
  */
 export * from './user'
 export * from './activity'
 export * from './status'
-export * from './tasks'
 export * from './objects'

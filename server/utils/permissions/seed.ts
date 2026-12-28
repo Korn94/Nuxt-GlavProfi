@@ -54,6 +54,7 @@ export const ROLE_PERMISSIONS_SEED: RolePermissionsSeed = {
   admin: {
     dashboard: { canView: true },
     objects: { canView: true, canCreate: true, canEdit: true, canDelete: true, canSpecial: true },
+    boards: { canView: true, canCreate: true, canEdit: true, canDelete: true, canSpecial: true },
     operations: { canView: true, canCreate: true, canEdit: true, canDelete: true },
     materials: { canView: true, canCreate: true, canEdit: true, canDelete: true, canSpecial: true },
     works: { canView: true, canCreate: true, canEdit: true, canDelete: true, canSpecial: true },

@@ -13,7 +13,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { BoardColumn, CreateBoardColumnData, UpdateBoardColumnData } from '~/types/boards'
-import { socketService } from 'services/socket.service'
 import { useApi } from '~/composables/useApi'
 
 // ============================================
@@ -55,11 +54,6 @@ export const useColumnsStore = defineStore('columns', () => {
    */
   const currentBoardId = ref<number | null>(null)
   
-  /**
-   * ID текущей подписанной доски (для socket)
-   */
-  const subscribedBoardId = ref<number | null>(null)
-
   // ============================================
   // GETTERS
   // ============================================
@@ -269,7 +263,7 @@ export const useColumnsStore = defineStore('columns', () => {
         console.log(`[ColumnsStore] ✅ Column ${columnId} updated on server.`)
       }
       
-      // ⛔ Не обновляем в store здесь — придёт socket событие
+      // Оптимистичное обновление store делает вызывающий код (updateColumnsOrderOptimistic)
       return response.column
     } catch (err: any) {
       error.value = err.data?.statusMessage || 'Ошибка при обновлении колонки'
@@ -349,7 +343,7 @@ export const useColumnsStore = defineStore('columns', () => {
         console.log(`[ColumnsStore] ✅ Columns order updated on server.`)
       }
       
-      // ⛔ Не обновляем в store здесь — придёт socket событие
+      // Оптимистичное обновление store делает вызывающий код (updateColumnsOrderOptimistic)
     } catch (err: any) {
       error.value = err.data?.statusMessage || 'Ошибка при обновлении порядка колонок'
       console.error('[ColumnsStore] ❌ Failed to update columns order:', err)
@@ -434,191 +428,6 @@ function updateColumnOptimistic(columnId: number, data: Partial<BoardColumn>) {
   }
 
   // ============================================
-  // ACTIONS - Socket Event Handlers
-  // ============================================
-  /**
-   * Обработка события создания колонки (от Socket)
-   * 📡 Вызывается из SocketService
-   */
-  function handleColumnCreated(column: BoardColumn) {
-    if (import.meta.dev) {
-      console.log(`[ColumnsStore] 📡 Socket: column:created ${column.id}`)
-    }
-    
-    const exists = columns.value.some(c => c.id === column.id)
-    if (!exists) {
-      columns.value = [...columns.value, column]
-      
-      if (column.boardId) {
-        if (!columnsByBoard.value[column.boardId]) {
-          columnsByBoard.value[column.boardId] = []
-        }
-        const boardColumns = columnsByBoard.value[column.boardId] || []
-        const boardExists = boardColumns.some(c => c.id === column.id)
-        if (!boardExists) {
-          columnsByBoard.value[column.boardId] = [...boardColumns, column]
-        }
-      }
-      
-      if (import.meta.dev) {
-        console.log(`[ColumnsStore] ✅ Added column ${column.id} to store`)
-      }
-    } else {
-      if (import.meta.dev) {
-        console.log(`[ColumnsStore] ⚠️ Column ${column.id} already exists`)
-      }
-    }
-  }
-  
-  /**
-   * Обработка события обновления колонки (от Socket)
-   * 📡 Вызывается из SocketService
-   */
-  function handleColumnUpdated(column: BoardColumn) {
-    if (import.meta.dev) {
-      console.log(`[ColumnsStore] 📡 Socket: column:updated ${column.id}`)
-    }
-    
-    // Обновляем в глобальном списке
-    const globalIndex = columns.value.findIndex(c => c.id === column.id)
-    if (globalIndex !== -1) {
-      columns.value = [
-        ...columns.value.slice(0, globalIndex),
-        column,
-        ...columns.value.slice(globalIndex + 1)
-      ]
-    } else {
-      columns.value = [...columns.value, column]
-    }
-    
-    // Обновляем в списке по доске
-    if (column.boardId) {
-      const boardColumns = columnsByBoard.value[column.boardId] ?? []
-      const boardIndex = boardColumns.findIndex(c => c.id === column.id)
-      if (boardIndex !== -1) {
-        // Обновляем существующую колонку
-        columnsByBoard.value[column.boardId] = [
-          ...boardColumns.slice(0, boardIndex),
-          column,
-          ...boardColumns.slice(boardIndex + 1)
-        ]
-      } else {
-        // Добавляем новую колонку в список доски
-        columnsByBoard.value[column.boardId] = [...boardColumns, column]
-      }
-    }
-    
-    if (import.meta.dev) {
-      console.log(`[ColumnsStore] ✅ Updated column ${column.id} in store`)
-    }
-  }
-  
-  /**
-   * Обработка события удаления колонки (от Socket)
-   * 📡 Вызывается из SocketService
-   */
-  function handleColumnDeleted(columnId: number) {
-    if (import.meta.dev) {
-      console.log(`[ColumnsStore] 📡 Socket: column:deleted ${columnId}`)
-    }
-    
-    // Находим колонку для получения boardId
-    const column = columns.value.find(c => c.id === columnId)
-    const boardId = column?.boardId
-    
-    // Удаляем из глобального списка
-    columns.value = columns.value.filter(c => c.id !== columnId)
-    
-    // Удаляем из списка по доске
-    if (boardId && columnsByBoard.value[boardId]) {
-      columnsByBoard.value[boardId] = columnsByBoard.value[boardId].filter(
-        c => c.id !== columnId
-      )
-    }
-    
-    if (import.meta.dev) {
-      console.log(`[ColumnsStore] ✅ Deleted column ${columnId} from store`)
-    }
-  }
-  
-  /**
-   * Обработка события изменения порядка колонок (от Socket)
-   * 📡 Вызывается из SocketService при reorder колонок
-   */
-  function handleColumnsReordered(data: {
-    boardId: number
-    columns: Array<{ id: number; order: number }>
-  }) {
-    if (import.meta.dev) {
-      console.log(`[ColumnsStore] 📡 Socket: columns:reordered`, data.columns)
-    }
-    
-    const boardColumns = columnsByBoard.value[data.boardId]
-    if (boardColumns && boardColumns.length > 0) {
-      boardColumns.forEach(column => {
-        const reorderInfo = data.columns.find(c => c.id === column.id)
-        if (reorderInfo) {
-          column.order = reorderInfo.order
-        }
-      })
-    }
-    
-    // Обновляем в глобальном списке
-    if (columns.value && columns.value.length > 0) {
-      columns.value.forEach(column => {
-        if (column.boardId === data.boardId) {
-          const reorderInfo = data.columns.find(c => c.id === column.id)
-          if (reorderInfo) {
-            column.order = reorderInfo.order
-          }
-        }
-      })
-    }
-    
-    if (import.meta.dev) {
-      console.log(`[ColumnsStore] ✅ Columns order updated for board ${data.boardId}`)
-    }
-  }
-
-  // ============================================
-  // ACTIONS - Subscription Management
-  // ============================================
-  /**
-   * Подписаться на обновления доски
-   */
-  function subscribeToBoard(boardId: number) {
-    if (subscribedBoardId.value === boardId) {
-      if (import.meta.dev) {
-        console.log(`[ColumnsStore] ⚠️ Already subscribed to board ${boardId}`)
-      }
-      return
-    }
-    
-    if (import.meta.dev) {
-      console.log(`[ColumnsStore] 🔔 Subscribing to board ${boardId}`)
-    }
-    subscribedBoardId.value = boardId
-    
-    // Подписка через SocketService
-    socketService.subscribeToBoard(boardId)
-  }
-  
-  /**
-   * Отписаться от обновлений доски
-   */
-  function unsubscribeFromBoard(boardId: number) {
-    if (subscribedBoardId.value === null) return
-    
-    if (import.meta.dev) {
-      console.log(`[ColumnsStore] 📴 Unsubscribing from board ${subscribedBoardId.value}`)
-    }
-    
-    // Отписка через SocketService
-    socketService.unsubscribeFromBoard(boardId)
-    subscribedBoardId.value = null
-  }
-
-  // ============================================
   // ACTIONS - Utility
   // ============================================
   /**
@@ -632,7 +441,6 @@ function updateColumnOptimistic(columnId: number, data: Partial<BoardColumn>) {
     columnsByBoard.value = {}
     error.value = null
     currentBoardId.value = null
-    subscribedBoardId.value = null
   }
   
   /**
@@ -656,7 +464,6 @@ function updateColumnOptimistic(columnId: number, data: Partial<BoardColumn>) {
     loading,
     error,
     currentBoardId,
-    subscribedBoardId,
     
     // Getters
     allColumns,
@@ -679,16 +486,6 @@ function updateColumnOptimistic(columnId: number, data: Partial<BoardColumn>) {
     // Actions - Optimistic
     updateColumnOptimistic,
     updateColumnsOrderOptimistic,
-    
-    // Actions - Socket
-    handleColumnCreated,
-    handleColumnUpdated,
-    handleColumnDeleted,
-    handleColumnsReordered,
-    
-    // Actions - Subscription
-    subscribeToBoard,
-    unsubscribeFromBoard,
     
     // Actions - Utility
     clearState,

@@ -25,6 +25,7 @@ import { z } from 'zod'
 export const PageSlugSchema = z.enum([
   'dashboard',     // 📊 Главная
   'objects',       // 🏗️ Объекты
+  'boards',        // 📋 Доски задач
   'operations',    // 💰 Операции (приходы + расходы)
   'materials',     // 📦 Чеки
   'works',         // 🔨 Работы
@@ -113,6 +114,7 @@ export const ACTION_BY_PERMISSION_FLAG: Record<PermissionFlag, PageAction> = {
 export const PAGE_LABELS: Record<PageSlug, string> = {
   dashboard: 'Главная',
   objects: 'Объекты',
+  boards: 'Доски задач',
   operations: 'Операции',
   materials: 'Чеки',
   works: 'Работы',
@@ -131,6 +133,7 @@ export const PAGE_LABELS: Record<PageSlug, string> = {
 export const PAGE_ICONS: Record<PageSlug, string> = {
   dashboard: 'mdi:view-dashboard',
   objects: 'mdi:office-building',
+  boards: 'mdi:view-kanban',
   operations: 'mdi:instant-transfer',
   materials: 'mdi:receipt-text-outline',
   works: 'mdi:hammer-wrench',
@@ -149,6 +152,7 @@ export const PAGE_ICONS: Record<PageSlug, string> = {
 export const PAGE_DESCRIPTIONS: Record<PageSlug, string> = {
   dashboard: 'Главная страница с обзором',
   objects: 'Управление объектами строительства',
+  boards: 'Доски задач: папки, доски, колонки, задачи и подзадачи',
   operations: 'Приходы и расходы по объектам',
   materials: 'Учёт чеков и материалов на объектах',
   works: 'Учёт выполненных работ',
@@ -187,6 +191,7 @@ export const ACTION_DESCRIPTIONS: Record<PageAction, string> = {
  */
 export const PAGE_SPECIAL_OPERATIONS: Partial<Record<PageSlug, string>> = {
   objects: 'Приёмка договорённостей и решение по заявкам на объём (подтвердить/отклонить)',
+  boards: 'Порядок колонок, задач и подзадач (drag & drop) и отметка выполнения подзадач',
   materials: 'Отметка «чек есть» у материала',
   works: 'Приёмка/отклонение работ и их оплата',
   'daily-work': 'Журнал изменений подневки и управление ставками сотрудников',
@@ -200,6 +205,7 @@ export const PAGE_SPECIAL_OPERATIONS: Partial<Record<PageSlug, string>> = {
 export const PAGE_SUPPORTED_ACTIONS: Record<PageSlug, PageAction[]> = {
   dashboard: ['view'],
   objects: ['view', 'create', 'edit', 'delete', 'special'], // special: приёмка договорённостей и заявки на объём
+  boards: ['view', 'create', 'edit', 'delete', 'special'],   // special: перестановка (drag & drop)
   operations: ['view', 'create', 'edit', 'delete'],
   materials: ['view', 'create', 'edit', 'delete', 'special'], // special: отметка «чек есть» (toggle-check)
   works: ['view', 'create', 'edit', 'delete', 'special'],     // special: приёмка/отклонение и оплата работ
@@ -247,24 +253,26 @@ export const PAGE_GROUPS: Array<{ id: PageGroupId; label: string; icon: string }
 const PAGE_ORDER: Record<PageSlug, number> = {
   dashboard: 1,
   objects: 2,
-  operations: 3,
-  materials: 4,
-  works: 5,
-  'daily-work': 6,
-  contractors: 7,
-  partners: 8,
-  portfolio: 9,
-  price: 10,
-  users: 11,
-  online: 12,
-  settings: 13,
-  test: 14
+  boards: 3,
+  operations: 4,
+  materials: 5,
+  works: 6,
+  'daily-work': 7,
+  contractors: 8,
+  partners: 9,
+  portfolio: 10,
+  price: 11,
+  users: 12,
+  online: 13,
+  settings: 14,
+  test: 15
 }
 
 /** Группа раздела */
 const PAGE_GROUP_BY_SLUG: Record<PageSlug, PageGroupId> = {
   dashboard: 'main',
   objects: 'objects',
+  boards: 'objects',
   operations: 'finance',
   materials: 'objects',
   works: 'objects',

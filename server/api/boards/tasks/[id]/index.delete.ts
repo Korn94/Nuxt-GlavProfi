@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm'
 import { verifyAuth } from '../../../../utils/auth'
 import { getIO } from '../../../../socket/common'
 // ✅ ИМПОРТИРУЕМ broadcast-функцию
-import { broadcastTaskDeleted } from '../../../../socket/handlers/tasks'
+import { notifyBoardChanged } from '../../../../socket/handlers/boards'
 
 export default eventHandler(async (event) => {
   try {
@@ -32,7 +32,7 @@ export default eventHandler(async (event) => {
     // ✅ BROADCAST через io.to()
     const io = getIO()
     if (io) {
-      broadcastTaskDeleted(io, taskId, boardId)
+      notifyBoardChanged({ boardId, entity: 'task', action: 'deleted' })
     }
 
     return { success: true, message: 'Задача удалена', boardId }
