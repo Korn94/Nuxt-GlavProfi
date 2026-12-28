@@ -104,7 +104,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from 'stores/auth'
 import { usePermissions } from '~/composables/usePermissions'
@@ -166,7 +166,18 @@ const userInitials = computed(() => {
 // ============================================
 const sidebarOpen = ref(false)
 const isMobile = ref(false)
-const menuMode = ref<'crm' | 'boards'>('crm')
+
+/** Маршрут раздела «Доски» (/cabinet/boards...) */
+function isBoardsRoute(path: string): boolean {
+  return path === '/cabinet/boards' || path.startsWith('/cabinet/boards/')
+}
+
+/**
+ * Активный режим меню сайдбара.
+ * На странице досок сразу открываем меню «Доски» (значение вычисляется из
+ * маршрута одинаково на SSR и клиенте — без hydration mismatch).
+ */
+const menuMode = ref<'crm' | 'boards'>(isBoardsRoute(route.path) ? 'boards' : 'crm')
 
 const roleLabels: Record<string, string> = {
   admin: 'Администратор',
@@ -201,6 +212,22 @@ function handleBoardsClick() {
   if (!isBoardsAvailable.value) return
   setMenuMode('boards')
 }
+
+/**
+ * Смена раздела: на /cabinet/boards автоматически открываем меню досок,
+ * на остальных страницах возвращаем CRM-меню. Ручной переключатель
+ * (setMenuMode) продолжает работать до следующей навигации.
+ */
+watch(
+  () => route.path,
+  path => {
+    if (isBoardsRoute(path)) {
+      if (isBoardsAvailable.value) menuMode.value = 'boards'
+      return
+    }
+    menuMode.value = 'crm'
+  }
+)
 
 // ============================================
 // МОБИЛЬНАЯ АДАПТАЦИЯ

@@ -133,7 +133,7 @@ export const PAGE_LABELS: Record<PageSlug, string> = {
 export const PAGE_ICONS: Record<PageSlug, string> = {
   dashboard: 'mdi:view-dashboard',
   objects: 'mdi:office-building',
-  boards: 'mdi:view-kanban',
+  boards: 'mdi:clipboard-text-multiple-outline',
   operations: 'mdi:instant-transfer',
   materials: 'mdi:receipt-text-outline',
   works: 'mdi:hammer-wrench',

@@ -1,6 +1,7 @@
 <!-- app/components/pages/Cabinet/Boards/index.vue -->
 <!--
-  📋 Доски задач (v2). Корень раздела: сайдбар с папками/досками + канбан.
+  📋 Доски задач (v2). Корень раздела: шапка + горизонтальные табы досок папки + канбан.
+  Меню папок/досок — в сайдбаре кабинета (Layout/Cabinet/Header/ui/boards.vue).
   Навигация хранится в URL: ?folder=<id>&board=<id> — ссылку можно шарить.
   Realtime: подписка на комнату board:{id} и событие board:changed → refreshSnapshot().
 -->
@@ -8,7 +9,7 @@
   <div class="boards-page">
     <PagesCabinetUiLayoutPageTitle
       title="Доски задач"
-      icon="mdi:view-kanban"
+      icon="mdi:clipboard-text-multiple-outline"
       :badge="store.folders.length || undefined"
     >
       <template #subtitle>Папки → доски → колонки → задачи</template>
@@ -24,27 +25,25 @@
       </template>
     </PagesCabinetUiLayoutPageTitle>
 
-    <div class="boards-page__body">
-      <PagesCabinetBoardsFolders
-        :active-folder-id="folderId"
-        :active-board-id="boardId"
-        @select-folder="selectFolder"
-        @select-board="selectBoard"
-      />
+    <PagesCabinetBoardsBoardTabs
+      v-if="folderId && folderBoards.length > 0"
+      :boards="folderBoards"
+      :active-board-id="boardId"
+      @select-board="selectBoard"
+    />
 
-      <div class="boards-page__main">
-        <div v-if="store.error" class="boards-notice">
-          <Icon name="mdi:alert-circle-outline" size="16" />
-          <span class="boards-notice__text">{{ store.error }}</span>
-          <button class="crm-btn crm-btn--ghost crm-btn--sm" @click="reload">Повторить</button>
-        </div>
+    <div class="boards-page__main">
+      <div v-if="store.error" class="boards-notice">
+        <Icon name="mdi:alert-circle-outline" size="16" />
+        <span class="boards-notice__text">{{ store.error }}</span>
+        <button class="crm-btn crm-btn--ghost crm-btn--sm" @click="reload">Повторить</button>
+      </div>
 
-        <PagesCabinetBoardsBoard v-if="boardId" :board-id="boardId" />
+      <PagesCabinetBoardsBoard v-if="boardId" :board-id="boardId" />
 
-        <div v-else class="boards-empty">
-          <Icon name="mdi:view-kanban-outline" size="48" />
-          <p class="boards-empty__text">{{ emptyText }}</p>
-        </div>
+      <div v-else class="boards-empty">
+        <Icon name="mdi:view-column-outline" size="48" />
+        <p class="boards-empty__text">{{ emptyText }}</p>
       </div>
     </div>
   </div>
@@ -70,9 +69,15 @@ function toId(value: unknown): number | null {
 const folderId = computed(() => toId(route.query.folder))
 const boardId = computed(() => toId(route.query.board))
 
+/** Доски выбранной папки (для горизонтального меню под шапкой) */
+const folderBoards = computed(() =>
+  folderId.value ? store.boardsOfFolder(folderId.value) : []
+)
+
 const emptyText = computed(() => {
   if (store.folders.length === 0) return 'Папок пока нет — создайте первую в левом меню'
-  if (!folderId.value) return 'Выберите папку и доску в левом меню'
+  if (!folderId.value) return 'Выберите папку в левом меню'
+  if (folderBoards.value.length > 0) return 'Выберите доску в горизонтальном меню под шапкой'
   return 'В папке нет досок — создайте доску в левом меню'
 })
 
@@ -86,20 +91,7 @@ async function reload(): Promise<void> {
   }
 }
 
-/** Выбор папки: грузим её доски и переходим на первую доску */
-async function selectFolder(id: number): Promise<void> {
-  try {
-    await store.fetchBoards(id)
-  } catch (error) {
-    console.warn('[Доски] Не удалось загрузить доски папки:', error)
-  }
-  const first = store.boardsOfFolder(id)[0] ?? null
-  await router.replace({
-    query: { folder: String(id), ...(first ? { board: String(first.id) } : {}) }
-  })
-}
-
-/** Выбор доски: синхронизируем оба параметра URL */
+/** Выбор доски (горизонтальные табы): синхронизируем оба параметра URL */
 async function selectBoard(id: number): Promise<void> {
   const board = store.boards.find(item => item.id === id)
   await router.replace({
@@ -125,13 +117,15 @@ watch(
   { immediate: true }
 )
 
-// Realtime: одно событие board:changed на доску → перезапрос снапшота
+// Realtime: одно событие board:changed на доску → перезапрос снапшота.
+// Папки/доски перечитываем, чтобы не расходились меню в сайдбаре и табы под шапкой.
 useBoardRealtime({
   boardId,
   onChanged: payload => {
     store.refreshSnapshot()
     if (payload.entity === 'folder' || payload.entity === 'board') {
       store.fetchFolders().catch(() => undefined)
+      if (folderId.value) store.fetchBoards(folderId.value).catch(() => undefined)
     }
   }
 })
@@ -153,15 +147,10 @@ onMounted(async () => {
   min-height: 0;
   background: var(--crm-bg-base);
 
-  &__body {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-  }
-
   &__main {
     flex: 1;
     min-width: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;

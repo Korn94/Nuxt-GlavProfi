@@ -1,8 +1,10 @@
 <!-- app/components/Layout/Cabinet/Header/ui/boards.vue -->
 <!--
-  📋 Тонкое меню «Доски» в сайдбаре кабинета: только навигация по папкам досок
-  (данные — из стора `boards`, тот же, что у страницы /cabinet/boards).
-  Создание/переименование/удаление папок и досок — на самой странице раздела.
+  📋 Меню «Доски» в сайдбаре кабинета: папки по категориям (`objects` / `general`),
+  внутри активной папки — её доски. Создание/переименование/удаление — по правам
+  страницы `boards` (create/edit/delete), модалки форм — FolderModal / BoardModal
+  (они телепортируются в `body`, поэтому доступны из сайдбара).
+  Навигация — в URL страницы: /cabinet/boards?folder=<id>&board=<id>.
 -->
 <template>
   <div class="boards-menu">
@@ -12,53 +14,149 @@
     </div>
 
     <template v-else>
-      <div v-for="group in groups" :key="group.category" class="boards-section">
-        <div class="boards-section__title">
-          <Icon :name="group.icon" size="14" />
-          <span>{{ group.label }}</span>
-        </div>
+      <section v-for="group in groups" :key="group.category" class="boards-group">
+        <header class="boards-group__head">
+          <div class="boards-group__title">
+            <Icon :name="group.icon" size="14" />
+            <span>{{ group.label }}</span>
+          </div>
+          <button
+            v-if="canCreate"
+            class="crm-icon-btn"
+            :title="`Создать папку: ${group.label}`"
+            @click="openFolderModal(group.category)"
+          >
+            <Icon name="mdi:plus" size="16" />
+          </button>
+        </header>
 
-        <p v-if="group.folders.length === 0" class="boards-empty">Нет папок</p>
+        <p v-if="group.folders.length === 0" class="boards-group__empty">Нет папок</p>
 
         <ul v-else class="folder-list">
-          <li
-            v-for="folder in group.folders"
-            :key="folder.id"
-            class="folder-item"
-            :class="{ 'folder-item--active': folder.id === activeFolderId }"
-            @click="goToFolder(folder)"
-          >
-            <Icon name="mdi:folder-outline" size="16" class="folder-item__icon" />
-            <span class="folder-item__name">{{ folder.name }}</span>
-            <span class="folder-item__count">{{ folder.boardsCount ?? 0 }}</span>
+          <li v-for="folder in group.folders" :key="folder.id" class="folder-node">
+            <div
+              class="folder-item"
+              :class="{ 'folder-item--active': folder.id === activeFolderId }"
+              @click="goToFolder(folder)"
+            >
+              <Icon
+                :name="folder.id === activeFolderId ? 'mdi:folder-open' : 'mdi:folder-outline'"
+                size="16"
+                class="folder-item__icon"
+              />
+              <span class="folder-item__name">{{ folder.name }}</span>
+              <span class="folder-item__count">{{ folder.boardsCount ?? 0 }}</span>
+              <span class="folder-item__actions">
+                <button
+                  v-if="canEdit"
+                  class="crm-icon-btn"
+                  title="Переименовать папку"
+                  @click.stop="openFolderModal(group.category, folder)"
+                >
+                  <Icon name="mdi:pencil-outline" size="13" />
+                </button>
+                <button
+                  v-if="canDelete"
+                  class="crm-icon-btn crm-icon-btn--danger"
+                  title="Удалить папку"
+                  @click.stop="removeFolder(folder)"
+                >
+                  <Icon name="mdi:trash-can-outline" size="13" />
+                </button>
+              </span>
+            </div>
+
+            <!-- Доски активной папки -->
+            <div v-if="folder.id === activeFolderId" class="board-list">
+              <p v-if="store.boardsOfFolder(folder.id).length === 0" class="board-list__empty">
+                Досок нет
+              </p>
+
+              <div
+                v-for="board in store.boardsOfFolder(folder.id)"
+                :key="board.id"
+                class="board-item"
+                :class="{ 'board-item--active': board.id === activeBoardId }"
+                @click="goToBoard(folder, board)"
+              >
+                <Icon name="mdi:view-column-outline" size="15" class="board-item__icon" />
+                <span class="board-item__name">{{ board.name }}</span>
+                <span class="board-item__actions">
+                  <button
+                    v-if="canEdit"
+                    class="crm-icon-btn"
+                    title="Настройки доски"
+                    @click.stop="openBoardModal(folder, board)"
+                  >
+                    <Icon name="mdi:pencil-outline" size="13" />
+                  </button>
+                  <button
+                    v-if="canDelete"
+                    class="crm-icon-btn crm-icon-btn--danger"
+                    title="Удалить доску"
+                    @click.stop="removeBoard(board)"
+                  >
+                    <Icon name="mdi:trash-can-outline" size="13" />
+                  </button>
+                </span>
+              </div>
+
+              <button v-if="canCreate" class="board-list__add" @click="openBoardModal(folder)">
+                <Icon name="mdi:plus" size="14" />
+                Доска
+              </button>
+            </div>
+
           </li>
         </ul>
-      </div>
+      </section>
 
       <div v-if="store.folders.length === 0" class="boards-zero">
         <Icon name="mdi:folder-open-outline" size="28" />
         <p>Нет папок с досками</p>
       </div>
+
     </template>
 
     <button class="boards-all" @click="goToBoards">
-      <Icon name="mdi:view-kanban-outline" size="14" />
+      <Icon name="mdi:view-column-outline" size="14" />
       Все доски
     </button>
+
+    <!-- Модалки форм: телепортируются в body (PagesCabinetUiModal) -->
+    <PagesCabinetBoardsFolderModal
+      v-model:visible="folderModalVisible"
+      :folder="editingFolder"
+      :category="folderCategory"
+    />
+
+    <PagesCabinetBoardsBoardModal
+      v-model:visible="boardModalVisible"
+      :board="editingBoard"
+      :folder="boardFolder"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useBoardsStore } from 'stores/boards'
-import type { BoardFolderCategory, BoardFolderDto } from 'shared/types/boards'
+import { usePermissions } from '~/composables/usePermissions'
+import { useNotifications } from '~/composables/useNotifications'
+import type { BoardDto, BoardFolderCategory, BoardFolderDto } from 'shared/types/boards'
 
 const emit = defineEmits<{ closeSidebar: [] }>()
 
 const route = useRoute()
 const router = useRouter()
 const store = useBoardsStore()
+const notifications = useNotifications()
+const { can } = usePermissions()
+
+const canCreate = computed(() => can('boards', 'create'))
+const canEdit = computed(() => can('boards', 'edit'))
+const canDelete = computed(() => can('boards', 'delete'))
 
 const groups = computed(() => [
   {
@@ -75,19 +173,99 @@ const groups = computed(() => [
   }
 ])
 
-const activeFolderId = computed(() => {
-  const id = Number(route.query.folder)
+/** Числовой ID из query-параметра (иначе null) */
+function toId(value: unknown): number | null {
+  const raw = Array.isArray(value) ? value[0] : value
+  const id = Number(raw)
   return Number.isInteger(id) && id > 0 ? id : null
-})
+}
 
-function goToFolder(folder: BoardFolderDto): void {
-  router.push({ path: '/cabinet/boards', query: { folder: String(folder.id) } })
+const activeFolderId = computed(() => toId(route.query.folder))
+const activeBoardId = computed(() => toId(route.query.board))
+
+/** Выбор папки: грузим её доски и открываем первую доску */
+async function goToFolder(folder: BoardFolderDto): Promise<void> {
+  try {
+    await store.fetchBoards(folder.id)
+  } catch (error: any) {
+    notifications.error(
+      error?.data?.statusMessage || error?.message || 'Не удалось загрузить доски папки'
+    )
+  }
+  const first = store.boardsOfFolder(folder.id)[0] ?? null
+  await router.push({
+    path: '/cabinet/boards',
+    query: { folder: String(folder.id), ...(first ? { board: String(first.id) } : {}) }
+  })
+  emit('closeSidebar')
+}
+
+/** Выбор доски активной папки */
+async function goToBoard(folder: BoardFolderDto, board: BoardDto): Promise<void> {
+  await router.push({
+    path: '/cabinet/boards',
+    query: { folder: String(folder.id), board: String(board.id) }
+  })
   emit('closeSidebar')
 }
 
 function goToBoards(): void {
   router.push('/cabinet/boards')
   emit('closeSidebar')
+}
+
+// ── Модалка папки ──────────────────────────────────────────────────
+const folderModalVisible = ref(false)
+const editingFolder = ref<BoardFolderDto | null>(null)
+const folderCategory = ref<BoardFolderCategory>('general')
+
+function openFolderModal(category: BoardFolderCategory, folder: BoardFolderDto | null = null): void {
+  folderCategory.value = folder?.category ?? category
+  editingFolder.value = folder
+  folderModalVisible.value = true
+}
+
+async function removeFolder(folder: BoardFolderDto): Promise<void> {
+  if (!window.confirm(`Удалить папку «${folder.name}» со всеми досками и задачами?`)) return
+  try {
+    await store.deleteFolder(folder.id)
+    notifications.success(`Папка «${folder.name}» удалена`)
+    // Удалили открытую папку — убираем её из URL (страница покажет пустое состояние)
+    if (activeFolderId.value === folder.id && route.path.startsWith('/cabinet/boards')) {
+      await router.replace({ path: '/cabinet/boards', query: {} })
+    }
+  } catch (error: any) {
+    notifications.error(error?.data?.statusMessage || 'Не удалось удалить папку')
+  }
+}
+
+// ── Модалка доски ──────────────────────────────────────────────────
+const boardModalVisible = ref(false)
+const editingBoard = ref<BoardDto | null>(null)
+const boardFolder = ref<BoardFolderDto | null>(null)
+
+function openBoardModal(folder: BoardFolderDto, board: BoardDto | null = null): void {
+  boardFolder.value = folder
+  editingBoard.value = board
+  boardModalVisible.value = true
+}
+
+async function removeBoard(board: BoardDto): Promise<void> {
+  if (!window.confirm(`Удалить доску «${board.name}» со всеми задачами?`)) return
+  try {
+    await store.deleteBoard(board.id)
+    notifications.success(`Доска «${board.name}» удалена`)
+    // Удалили открытую доску — переходим на первую оставшуюся в папке
+    if (activeBoardId.value === board.id && route.path.startsWith('/cabinet/boards')) {
+      const next = store.boardsOfFolder(board.folderId)[0] ?? null
+      await router.replace({
+        path: '/cabinet/boards',
+        query: { folder: String(board.folderId), ...(next ? { board: String(next.id) } : {}) }
+      })
+    }
+  } catch (error: any) {
+    notifications.error(error?.data?.statusMessage || 'Не удалось удалить доску')
+  }
 }
 
 onMounted(() => {
@@ -102,35 +280,46 @@ onMounted(() => {
   padding: 4px 0 10px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
-.boards-section {
-  padding: 0 8px;
+.boards-group {
+  margin-bottom: 10px;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 10px 6px;
+  }
 
   &__title {
     display: flex;
     align-items: center;
-    gap: 5px;
-    padding: 6px 6px 4px;
+    gap: 6px;
     font-size: var(--crm-text-xs);
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--crm-text-muted);
   }
+
+  &__empty {
+    margin: 0;
+    padding: 4px 12px 8px;
+    font-size: var(--crm-text-sm);
+    color: var(--crm-text-disabled);
+  }
 }
 
 .folder-list {
   list-style: none;
-  padding: 0;
   margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+  padding: 0 8px;
 }
 
-.folder-item {
+.folder-item,
+.board-item {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -166,12 +355,29 @@ onMounted(() => {
     flex-shrink: 0;
   }
 
+  &__actions {
+    display: none;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
   &:hover {
     background: var(--crm-bg-elevated);
     color: var(--crm-text-primary);
 
-    .folder-item__icon {
+    .folder-item__icon,
+    .board-item__icon {
       opacity: 1;
+    }
+
+    .folder-item__actions,
+    .board-item__actions {
+      display: flex;
+    }
+
+    .folder-item__count {
+      display: none;
     }
   }
 
@@ -179,7 +385,8 @@ onMounted(() => {
     background: var(--crm-accent-dim);
     color: var(--crm-accent);
 
-    .folder-item__icon {
+    .folder-item__icon,
+    .board-item__icon {
       opacity: 1;
       color: var(--crm-accent);
     }
@@ -191,13 +398,50 @@ onMounted(() => {
 
     &:hover {
       background: var(--crm-accent-dim);
+      color: var(--crm-accent);
+    }
+  }
+}
+
+.board-list {
+  margin: 2px 0 4px 14px;
+  padding-left: 10px;
+  border-left: 1px solid var(--crm-border);
+
+  &__empty {
+    margin: 0;
+    padding: 4px 8px;
+    font-size: var(--crm-text-sm);
+    color: var(--crm-text-disabled);
+  }
+
+  &__add {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    margin-top: 2px;
+    padding: 6px 8px;
+    background: transparent;
+    border: 1px dashed var(--crm-border-hover);
+    border-radius: var(--crm-radius-md);
+    color: var(--crm-text-muted);
+    font-size: var(--crm-text-sm);
+    font-family: inherit;
+    cursor: pointer;
+    transition: var(--crm-transition);
+
+    &:hover {
+      border-color: var(--crm-accent-border);
+      background: var(--crm-accent-dim);
+      color: var(--crm-accent);
     }
   }
 }
 
 .boards-loading,
 .boards-empty {
-  padding: 8px 10px;
+  padding: 8px 12px;
   font-size: var(--crm-text-sm);
   color: var(--crm-text-muted);
   display: flex;
@@ -254,3 +498,4 @@ onMounted(() => {
   }
 }
 </style>
+
