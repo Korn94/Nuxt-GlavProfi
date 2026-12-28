@@ -372,6 +372,13 @@
       "when": 1798458666014,
       "tag": "0052_lying_hydra",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "5",
+      "when": 1798462028363,
+      "tag": "0053_flippant_lord_tyger",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,10 @@
-DROP TABLE `boards_activity_log`;--> statement-breakpoint
-DROP TABLE `boards_attachments`;--> statement-breakpoint
-DROP TABLE `boards_tags`;--> statement-breakpoint
-DROP TABLE `boards_tasks_tags`;--> statement-breakpoint
+-- IF EXISTS: часть legacy-таблиц может быть уже удалена вручную — без этого миграция
+-- падает с ERROR 1051 и блокирует все последующие миграции (drizzle-kit завершается молча).
+DROP TABLE IF EXISTS `boards_activity_log`;--> statement-breakpoint
+DROP TABLE IF EXISTS `boards_attachments`;--> statement-breakpoint
+-- Сначала дочерняя таблица связей (FK на boards_tags), иначе MySQL не даст удалить boards_tags
+DROP TABLE IF EXISTS `boards_tasks_tags`;--> statement-breakpoint
+DROP TABLE IF EXISTS `boards_tags`;--> statement-breakpoint
 ALTER TABLE `boards_comments` DROP FOREIGN KEY `boards_comments_parent_id_boards_comments_id_fk`;
 --> statement-breakpoint
 ALTER TABLE `boards_subtasks` DROP FOREIGN KEY `boards_subtasks_parent_id_boards_subtasks_id_fk`;

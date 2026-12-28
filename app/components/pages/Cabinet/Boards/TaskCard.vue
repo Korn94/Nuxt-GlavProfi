@@ -1,6 +1,6 @@
 <!-- app/components/pages/Cabinet/Boards/TaskCard.vue -->
 <!--
-  🃏 Карточка задачи на канбане: заголовок, срок, прогресс подзадач и шкала приоритета
+  🃏 Карточка задачи на канбане: заголовок, даты (начало / срок), прогресс подзадач и шкала приоритета
   (тонкая линия из 10 прямоугольников внизу карточки — TaskPriorityScale).
   Клик — открыть модалку задачи (её показывает Board.vue).
   Быстрое действие в шапке (`quickAction`): завершить задачу / вернуть в работу —
@@ -34,13 +34,19 @@
 
     <p v-if="task.description" class="task-card__desc">{{ task.description }}</p>
 
-    <div v-if="task.dueDate || subtasksTotal > 0" class="task-card__meta">
+    <div v-if="task.startDate || task.dueDate || subtasksTotal > 0" class="task-card__meta">
+      <span v-if="task.startDate" class="task-card__start" title="Дата начала">
+        <Icon name="mdi:calendar-start" size="12" />
+        {{ formatDate(task.startDate) }}
+      </span>
+
       <span
         v-if="task.dueDate"
         class="task-card__due"
         :class="{ 'task-card__due--overdue': isOverdue }"
+        title="Срок"
       >
-        <Icon name="mdi:calendar-outline" size="12" />
+        <Icon name="mdi:calendar-end" size="12" />
         {{ formatDate(task.dueDate) }}
       </span>
 
@@ -215,6 +221,7 @@ const isOverdue = computed(() => {
     margin-top: 2px;
   }
 
+  &__start,
   &__due,
   &__subtasks {
     display: inline-flex;

@@ -90,6 +90,7 @@ export interface TaskRow {
   description: string | null
   priority: number | string | null
   assignedTo: number | null
+  startDate: string | null
   dueDate: string | null
   completedDate: string | null
   order: number
@@ -173,6 +174,7 @@ export function mapTask(row: TaskRow): BoardTaskDto {
     description: row.description ?? null,
     priority: toTaskPriority(row.priority),
     assignedTo: row.assignedTo ?? null,
+    startDate: row.startDate ?? null,
     dueDate: row.dueDate ?? null,
     completedDate: row.completedDate ?? null,
     order: row.order ?? 0,

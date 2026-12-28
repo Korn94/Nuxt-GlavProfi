@@ -5,7 +5,7 @@
  *
  * ⚠️ Доступ: право boards:create (см. server/middleware/auth.ts → '/api/boards')
  *
- * @body BoardTaskCreateSchema (title, columnId, description?, priority?, assignedTo?, dueDate?)
+ * @body BoardTaskCreateSchema (title, columnId, description?, priority?, assignedTo?, startDate?, dueDate?)
  * @returns { task: BoardTaskDto }
  */
 import { defineApi } from '../../../../utils/defineApi'

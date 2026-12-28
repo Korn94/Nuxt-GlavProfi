@@ -146,6 +146,8 @@ export interface BoardTaskDto {
   /** Приоритет по 10-балльной шкале: целое 1..10 */
   priority: BoardTaskPriority
   assignedTo: number | null
+  /** Дата начала задачи */
+  startDate: string | null
   dueDate: string | null
   completedDate: string | null
   order: number
@@ -244,6 +246,8 @@ export const BoardTaskCreateSchema = z.object({
   /** Необязательный при создании: по умолчанию — середина шкалы (5) */
   priority: BoardTaskPrioritySchema.default(BOARD_TASK_PRIORITY_DEFAULT),
   assignedTo: IdSchema.nullish(),
+  /** Дата начала задачи ('YYYY-MM-DD'; необязательна) */
+  startDate: z.string().trim().max(32).nullish(),
   dueDate: z.string().trim().max(32).nullish()
 })
 export const BoardTaskUpdateSchema = BoardTaskCreateSchema.partial()

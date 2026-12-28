@@ -1052,6 +1052,7 @@ export const boardsTasks = mysqlTable('boards_tasks', {
   priority: int('priority').default(5).notNull(),
   assignedTo: bigint('assigned_to', { mode: 'number', unsigned: true })
     .references(() => users.id, { onDelete: 'set null' }), // Назначенный исполнитель
+  startDate: datetime('start_date', { mode: 'string' }), // Дата начала
   dueDate: datetime('due_date', { mode: 'string' }), // Срок выполнения
   completedDate: datetime('completed_date', { mode: 'string' }), // Дата завершения
   order: int('order').default(0).notNull(), // Порядок сортировки (по важности)

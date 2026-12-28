@@ -334,6 +334,7 @@ export async function createTask(
     description: input.description ?? null,
     priority: input.priority,
     assignedTo: input.assignedTo ?? null,
+    startDate: input.startDate ?? null,
     dueDate: input.dueDate ?? null,
     order,
     createdBy: userId
@@ -356,6 +357,7 @@ export async function updateTask(taskId: number, input: BoardTaskUpdateInput): P
     description: input.description,
     priority: input.priority,
     assignedTo: input.assignedTo,
+    startDate: input.startDate,
     dueDate: input.dueDate
   }
 

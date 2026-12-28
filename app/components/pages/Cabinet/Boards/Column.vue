@@ -1,7 +1,7 @@
 <!-- app/components/pages/Cabinet/Boards/Column.vue -->
 <!--
   🧱 Колонка канбана: шапка (точка-индикатор типа колонки, счётчик), быстрое добавление задачи
-  (с необязательными приоритетом 1..10 и дедлайном, кнопка — над списком) и список задач
+  (с необязательными приоритетом 1..10, датой начала и сроком, кнопка — над списком) и список задач
   с drag & drop и кнопками быстрого завершения / возврата в работу.
 -->
 <template>
@@ -50,9 +50,34 @@
         <label class="crm-field__label">Приоритет</label>
         <PagesCabinetBoardsTaskPriorityScale v-model="newPriority" variant="slider" />
       </div>
-      <div class="crm-field">
-        <label class="crm-field__label">Срок</label>
-        <input v-model="newDueDate" class="crm-input" type="date" />
+      <!-- Даты компактно, одной строкой и без подписей: начало → срок -->
+      <div class="kb-col__dates">
+        <label
+          class="kb-col__date"
+          :class="{ 'kb-col__date--set': Boolean(newStartDate) }"
+          title="Дата начала"
+        >
+          <Icon name="mdi:calendar-start" size="13" />
+          <input
+            v-model="newStartDate"
+            class="kb-col__date-input"
+            type="date"
+            aria-label="Дата начала"
+          />
+        </label>
+        <label
+          class="kb-col__date"
+          :class="{ 'kb-col__date--set': Boolean(newDueDate) }"
+          title="Срок"
+        >
+          <Icon name="mdi:calendar-end" size="13" />
+          <input
+            v-model="newDueDate"
+            class="kb-col__date-input"
+            type="date"
+            aria-label="Срок"
+          />
+        </label>
       </div>
       <div class="kb-col__form-actions">
         <button type="button" class="crm-btn crm-btn--ghost crm-btn--sm" @click="cancelCreate">
@@ -160,6 +185,8 @@ const creating = ref(false)
 const newTitle = ref('')
 /** Приоритет новой задачи (1..10; необязателен — по умолчанию середина шкалы) */
 const newPriority = ref(BOARD_TASK_PRIORITY_DEFAULT)
+/** Дата начала новой задачи ('YYYY-MM-DD'; пусто — не задана) */
+const newStartDate = ref('')
 /** Дедлайн новой задачи ('YYYY-MM-DD'; пусто — без срока) */
 const newDueDate = ref('')
 const creatingTask = ref(false)
@@ -168,6 +195,7 @@ const canSubmit = computed(() => newTitle.value.trim().length > 0)
 function resetCreateForm(): void {
   newTitle.value = ''
   newPriority.value = BOARD_TASK_PRIORITY_DEFAULT
+  newStartDate.value = ''
   newDueDate.value = ''
 }
 
@@ -189,6 +217,7 @@ async function submitCreate(): Promise<void> {
       title: newTitle.value.trim(),
       columnId: props.column.id,
       priority: newPriority.value,
+      startDate: newStartDate.value || null,
       dueDate: newDueDate.value || null
     })
     resetCreateForm()
@@ -401,6 +430,58 @@ async function runQuickAction(taskId: number, action: QuickAction | null): Promi
     display: flex;
     justify-content: flex-end;
     gap: 6px;
+  }
+
+  // Компактная строка дат быстрого создания: два поля без строки-подписи
+  &__dates {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  // Поле даты: иконка-смысл (начало / срок) внутри рамки, без лейбла
+  &__date {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+    padding: 0 5px;
+    background: var(--crm-bg-elevated);
+    border: 1px solid var(--crm-border-hover);
+    border-radius: var(--crm-radius-md);
+    color: var(--crm-text-muted);
+    cursor: pointer;
+    transition: var(--crm-transition);
+
+    &:focus-within {
+      border-color: var(--crm-accent);
+      box-shadow: 0 0 0 3px var(--crm-accent-dim);
+    }
+
+    // Дата задана — иконка подсвечивается акцентом
+    &--set {
+      color: var(--crm-accent);
+    }
+  }
+
+  &__date-input {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--crm-text-primary);
+    font-size: var(--crm-text-sm);
+    font-family: var(--crm-font-sans);
+    cursor: pointer;
+
+    // Нативный значок календаря ужимаем — в узкой колонке важнее сама дата
+    &::-webkit-calendar-picker-indicator {
+      margin-left: 0;
+      padding: 0;
+      transform: scale(0.85);
+    }
   }
 }
 </style>

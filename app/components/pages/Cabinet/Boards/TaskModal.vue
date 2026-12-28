@@ -1,7 +1,7 @@
 <!-- app/components/pages/Cabinet/Boards/TaskModal.vue -->
 <!--
   🗒️ Модалка задачи: поля (название, описание, приоритет — шкала 1..10 с ползунком,
-  колонка, срок), подзадачи и комментарии. Задача берётся из снапшота стора по `taskId`,
+  колонка, дата начала, срок), подзадачи и комментарии. Задача берётся из снапшота стора по `taskId`,
   поэтому изменения из других вкладок подхватываются автоматически.
 -->
 <template>
@@ -38,7 +38,7 @@
           />
         </div>
 
-        <div class="task-modal__row">
+        <div class="task-modal__row task-modal__row--3">
           <div class="crm-field">
             <label class="crm-field__label">Колонка</label>
             <select v-model="form.columnId" class="crm-input" :disabled="!canEdit">
@@ -46,6 +46,11 @@
                 {{ column.name }}
               </option>
             </select>
+          </div>
+
+          <div class="crm-field">
+            <label class="crm-field__label">Начало</label>
+            <input v-model="form.startDate" class="crm-input" type="date" :disabled="!canEdit" />
           </div>
 
           <div class="crm-field">
@@ -117,6 +122,8 @@ const form = reactive({
   columnId: 0,
   /** Приоритет по 10-балльной шкале (1..10) */
   priority: BOARD_TASK_PRIORITY_DEFAULT as BoardTaskPriority,
+  /** Дата начала ('YYYY-MM-DD'; пусто — не задана) */
+  startDate: '',
   dueDate: ''
 })
 
@@ -129,6 +136,7 @@ watch(
     form.description = current.description ?? ''
     form.columnId = current.columnId ?? store.columns[0]?.id ?? 0
     form.priority = current.priority
+    form.startDate = current.startDate ? current.startDate.slice(0, 10) : ''
     form.dueDate = current.dueDate ? current.dueDate.slice(0, 10) : ''
   },
   { immediate: true }
@@ -155,6 +163,7 @@ async function save(): Promise<void> {
       title: form.title.trim(),
       description: form.description.trim() || null,
       priority: form.priority,
+      startDate: form.startDate || null,
       dueDate: form.dueDate || null,
       ...(movedToColumn ? { columnId: form.columnId } : {})
     })
@@ -201,6 +210,11 @@ async function remove(): Promise<void> {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
+
+    // Колонка + две даты (начало / срок) в одну строку — колонка чуть шире
+    &--3 {
+      grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr));
+    }
 
     @media (max-width: 640px) {
       grid-template-columns: 1fr;

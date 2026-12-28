@@ -1,0 +1,1 @@
+ALTER TABLE `boards_tasks` ADD `start_date` datetime;

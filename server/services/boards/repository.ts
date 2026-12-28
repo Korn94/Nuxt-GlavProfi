@@ -348,6 +348,7 @@ const taskColumns = {
   description: boardsTasks.description,
   priority: boardsTasks.priority,
   assignedTo: boardsTasks.assignedTo,
+  startDate: boardsTasks.startDate,
   dueDate: boardsTasks.dueDate,
   completedDate: boardsTasks.completedDate,
   order: boardsTasks.order,
@@ -399,6 +400,7 @@ export async function insertTask(values: {
   description: string | null
   priority: number
   assignedTo: number | null
+  startDate: string | null
   dueDate: string | null
   order: number
   createdBy: number
@@ -417,6 +419,7 @@ export async function updateTaskById(
     description?: string | null
     priority?: number
     assignedTo?: number | null
+    startDate?: string | null
     dueDate?: string | null
     order?: number
     completedDate?: string | null
@@ -428,6 +431,7 @@ export async function updateTaskById(
   if (values.description !== undefined) patch.description = values.description
   if (values.priority !== undefined) patch.priority = values.priority
   if (values.assignedTo !== undefined) patch.assignedTo = values.assignedTo
+  if (values.startDate !== undefined) patch.startDate = values.startDate
   if (values.dueDate !== undefined) patch.dueDate = values.dueDate
   if (values.order !== undefined) patch.order = values.order
   if (values.completedDate !== undefined) patch.completedDate = values.completedDate
