@@ -1,210 +1,564 @@
 // stores/boards/index.ts
+/**
+ * 🗂️ Стор модуля «Доски задач» (v2) — единственный источник состояния на клиенте.
+ *
+ * Модель: папки → доски → колонки → задачи (+ плоские подзадачи, комментарии).
+ * - положение задачи определяется ТОЛЬКО `columnId`;
+ * - завершённость — тип колонки (`kind === 'done'`), поля `status` нет;
+ * - вместо десятка сторов — один: `folders`, `boards`, `snapshot` (+ кэш комментариев).
+ *
+ * Все мутации возвращают DTO из ответа сервера и сразу применяют его к локальному
+ * состоянию (оптимистичных перестановок нет — порядок приходит из ответа
+ * `PUT .../order`), поэтому клиент и БД не расходятся.
+ *
+ * Realtime: сервер шлёт одно событие `board:changed` в комнату `board:{id}`;
+ * страница доски (app/composables/boards/useBoardRealtime.ts) вызывает
+ * `refreshSnapshot()` — стратегия «инвалидация → перезапрос».
+ *
+ * ⚠️ `useApi()` вызывается внутри действий (как в остальных сторах проекта):
+ * он использует Nuxt-контекст, которого нет на этапе создания стора в SSR.
+ */
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useApi } from '~/composables/useApi'
-import type { Board, CreateBoardData, UpdateBoardData } from '~/types/boards'
-export { useTasksStore } from './tasks'
-export { useSubtasksStore } from './subtasks'
-export { useTagsStore } from './tags'
-export { useTaskModalStore } from './taskModal'
+import type {
+  BoardColumnCreateInput,
+  BoardColumnDto,
+  BoardColumnUpdateInput,
+  BoardCommentCreateInput,
+  BoardCommentDto,
+  BoardCreateInput,
+  BoardDto,
+  BoardFolderCategory,
+  BoardFolderCreateInput,
+  BoardFolderDto,
+  BoardFolderUpdateInput,
+  BoardSnapshotDto,
+  BoardSubtaskCreateInput,
+  BoardSubtaskDto,
+  BoardSubtaskUpdateInput,
+  BoardTaskCreateInput,
+  BoardTaskDto,
+  BoardTaskReorderInput,
+  BoardTaskUpdateInput,
+  BoardTaskWithSubtasksDto
+} from 'shared/types/boards'
+
+/** Человекочитаемое сообщение об ошибке запроса ($fetch error / h3 createError) */
+function failMessage(err: any): string {
+  return (
+    err?.data?.statusMessage ||
+    err?.data?.message ||
+    err?.statusMessage ||
+    err?.message ||
+    'Не удалось выполнить запрос'
+  )
+}
 
 export const useBoardsStore = defineStore('boards', () => {
-  // ============ STATE ============
-  
-  const boards = ref<Board[]>([])
-  const loading = ref(false)
+  // ============================================
+  // STATE
+  // ============================================
+  const folders = ref<BoardFolderDto[]>([])
+  const boards = ref<BoardDto[]>([])
+  /** Агрегат открытой доски: доска + колонки + задачи с подзадачами */
+  const snapshot = ref<BoardSnapshotDto | null>(null)
+  /** Комментарии по задачам (грузятся лениво из модалки задачи) */
+  const comments = ref<Record<number, BoardCommentDto[]>>({})
+
+  const foldersLoading = ref(false)
+  const boardsLoading = ref(false)
+  const snapshotLoading = ref(false)
   const error = ref<string | null>(null)
-  const selectedBoardId = ref<number | null>(null)
 
-  // ============ GETTERS ============
-  
-  // Все доски
-  const allBoards = computed(() => boards.value)
+  // ============================================
+  // GETTERS
+  // ============================================
+  const currentBoard = computed<BoardDto | null>(() => snapshot.value?.board ?? null)
+  const columns = computed<BoardColumnDto[]>(() => snapshot.value?.columns ?? [])
+  const tasks = computed<BoardTaskWithSubtasksDto[]>(() => snapshot.value?.tasks ?? [])
 
-  // Выбранная доска
-  const selectedBoard = computed(() => {
-    if (!selectedBoardId.value) return null
-    return boards.value.find(board => board.id === selectedBoardId.value)
-  })
+  /** Папки одной категории (`objects` — доски объектов, `general` — общие) */
+  function foldersOfCategory(category: BoardFolderCategory): BoardFolderDto[] {
+    return folders.value.filter(folder => folder.category === category)
+  }
 
-  // Доски типа 'object' (привязанные к объектам)
-  const objectBoards = computed(() => {
-    return boards.value.filter(board => board.type === 'object')
-  })
+  /** Доски папки (в порядке `order`) */
+  function boardsOfFolder(folderId: number): BoardDto[] {
+    return boards.value
+      .filter(board => board.folderId === folderId)
+      .sort((a, b) => a.order - b.order || a.id - b.id)
+  }
 
-  // Доски типа 'general' (общие)
-  const generalBoards = computed(() => {
-    return boards.value.filter(board => board.type === 'general')
-  })
+  /** Задачи колонки в порядке отображения (порядок массива snapshot.tasks) */
+  function tasksOfColumn(columnId: number): BoardTaskWithSubtasksDto[] {
+    return tasks.value.filter(task => task.columnId === columnId)
+  }
 
-  // Статистика по доскам
-  const boardsStats = computed(() => {
-    return {
-      total: boards.value.length,
-      objectBoards: objectBoards.value.length,
-      generalBoards: generalBoards.value.length
-    }
-  })
+  /** Задача по ID из текущего снапшота */
+  function taskById(taskId: number): BoardTaskWithSubtasksDto | null {
+    return tasks.value.find(task => task.id === taskId) ?? null
+  }
 
-  // ============ ACTIONS ============
-  
-  // Получить все доски
-  async function fetchBoards() {
-    loading.value = true
+  function commentsOfTask(taskId: number): BoardCommentDto[] {
+    return comments.value[taskId] ?? []
+  }
+
+  // ============================================
+  // ВНУТРЕННИЕ ХЕЛПЕРЫ
+  // ============================================
+  async function call<T>(runner: () => Promise<T>): Promise<T> {
     error.value = null
-
     try {
-      const api = useApi()
-      const response = await api.get<{ boards: Board[], total: number }>('/api/boards')
-
-      boards.value = response.boards || []
-    } catch (err: any) {
-      error.value = err.data?.statusMessage || 'Ошибка при загрузке досок'
-      console.error('Failed to fetch boards:', err)
+      return await runner()
+    } catch (err) {
+      error.value = failMessage(err)
       throw err
-    } finally {
-      loading.value = false
     }
   }
 
-  // Получить доску по ID
-  async function fetchBoardById(id: number) {
-    loading.value = true
-    error.value = null
+  function patchTask(task: BoardTaskDto): void {
+    const snap = snapshot.value
+    if (!snap) return
+    snapshot.value = {
+      ...snap,
+      tasks: snap.tasks.map(item =>
+        item.id === task.id ? { ...item, ...task, subtasks: item.subtasks } : item
+      )
+    }
+  }
 
+  function patchSubtask(subtask: BoardSubtaskDto): void {
+    const snap = snapshot.value
+    if (!snap) return
+    snapshot.value = {
+      ...snap,
+      tasks: snap.tasks.map(task => {
+        if (task.id !== subtask.taskId) return task
+        const exists = task.subtasks.some(item => item.id === subtask.id)
+        return {
+          ...task,
+          subtasks: exists
+            ? task.subtasks.map(item => (item.id === subtask.id ? subtask : item))
+            : [...task.subtasks, subtask]
+        }
+      })
+    }
+  }
+
+  // ============================================
+  // 📁 ПАПКИ ДОСОК
+  // ============================================
+  async function fetchFolders(): Promise<void> {
+    foldersLoading.value = true
     try {
-      const api = useApi()
-      const response = await api.get<{ board: Board }>(`/api/boards/${id}`)
+      const res = await call(() => useApi().get<{ folders: BoardFolderDto[] }>('/api/boards/folders'))
+      folders.value = res.folders
+    } finally {
+      foldersLoading.value = false
+    }
+  }
 
-      // Обновляем доску в списке или добавляем новую
-      const index = boards.value.findIndex(board => board.id === id)
-      if (index !== -1) {
-        boards.value[index] = response.board
-      } else {
-        boards.value.push(response.board)
+  async function createFolder(input: BoardFolderCreateInput): Promise<BoardFolderDto> {
+    const res = await call(() => useApi().post<{ folder: BoardFolderDto }>('/api/boards/folders', input))
+    folders.value = [...folders.value, res.folder]
+    return res.folder
+  }
+
+  async function updateFolder(id: number, input: BoardFolderUpdateInput): Promise<BoardFolderDto> {
+    const res = await call(() =>
+      useApi().put<{ folder: BoardFolderDto }>(`/api/boards/folders/${id}`, input)
+    )
+    folders.value = folders.value.map(folder => (folder.id === id ? res.folder : folder))
+    return res.folder
+  }
+
+  async function deleteFolder(id: number): Promise<void> {
+    await call(() => useApi().delete(`/api/boards/folders/${id}`))
+    folders.value = folders.value.filter(folder => folder.id !== id)
+    boards.value = boards.value.filter(board => board.folderId !== id)
+    if (snapshot.value?.board.folderId === id) snapshot.value = null
+  }
+
+  async function reorderFolders(items: Array<{ id: number; order: number }>): Promise<void> {
+    await call(() => useApi().put('/api/boards/folders/order', { items }))
+  }
+
+  // ============================================
+  // 🗂️ ДОСКИ
+  // ============================================
+  async function fetchBoards(folderId?: number): Promise<void> {
+    boardsLoading.value = true
+    try {
+      const url = folderId === undefined ? '/api/boards' : `/api/boards?folderId=${folderId}`
+      const res = await call(() => useApi().get<{ boards: BoardDto[] }>(url))
+      boards.value =
+        folderId === undefined
+          ? res.boards
+          : [...boards.value.filter(board => board.folderId !== folderId), ...res.boards]
+    } finally {
+      boardsLoading.value = false
+    }
+  }
+
+  async function createBoard(input: BoardCreateInput): Promise<BoardDto> {
+    const res = await call(() => useApi().post<{ board: BoardDto }>('/api/boards', input))
+    boards.value = [...boards.value, res.board]
+    folders.value = folders.value.map(folder =>
+      folder.id === input.folderId
+        ? { ...folder, boardsCount: (folder.boardsCount ?? 0) + 1 }
+        : folder
+    )
+    return res.board
+  }
+
+  async function updateBoard(id: number, input: Partial<BoardCreateInput>): Promise<BoardDto> {
+    const res = await call(() => useApi().put<{ board: BoardDto }>(`/api/boards/${id}`, input))
+    boards.value = boards.value.map(board => (board.id === id ? res.board : board))
+    if (snapshot.value?.board.id === id) {
+      snapshot.value = { ...snapshot.value, board: res.board }
+    }
+    return res.board
+  }
+
+  async function deleteBoard(id: number): Promise<void> {
+    await call(() => useApi().delete(`/api/boards/${id}`))
+    const removed = boards.value.find(board => board.id === id)
+    boards.value = boards.value.filter(board => board.id !== id)
+    if (removed) {
+      folders.value = folders.value.map(folder =>
+        folder.id === removed.folderId
+          ? { ...folder, boardsCount: Math.max(0, (folder.boardsCount ?? 1) - 1) }
+          : folder
+      )
+    }
+    if (snapshot.value?.board.id === id) snapshot.value = null
+  }
+
+  // ============================================
+  // 🧩 СНАПШОТ ДОСКИ
+  // ============================================
+  let snapshotRequestId = 0
+
+  async function fetchSnapshot(boardId: number): Promise<void> {
+    const requestId = ++snapshotRequestId
+    snapshotLoading.value = true
+    try {
+      const res = await call(() =>
+        useApi().get<BoardSnapshotDto>(`/api/boards/${boardId}/snapshot`)
+      )
+      // Ответ устарел (пользователь уже переключил доску) — не затираем состояние
+      if (requestId !== snapshotRequestId) return
+      snapshot.value = {
+        board: res.board,
+        columns: [...res.columns].sort((a, b) => a.order - b.order || a.id - b.id),
+        tasks: res.tasks
       }
-
-      return response.board
-    } catch (err: any) {
-      error.value = err.data?.statusMessage || 'Ошибка при загрузке доски'
-      console.error('Failed to fetch board:', err)
+    } catch (err) {
+      if (requestId === snapshotRequestId) snapshot.value = null
       throw err
     } finally {
-      loading.value = false
+      if (requestId === snapshotRequestId) snapshotLoading.value = false
     }
   }
 
-  // Создать новую доску
-  async function createBoard(data: CreateBoardData) {
-    loading.value = true
-    error.value = null
-
+  /** Перечитать снапшот текущей доски (вызывается realtime-событием `board:changed`) */
+  async function refreshSnapshot(): Promise<void> {
+    const boardId = snapshot.value?.board.id
+    if (!boardId) return
     try {
-      const api = useApi()
-      const response = await api.post<{ success: boolean, board: Board }>('/api/boards', data)
-
-      // Добавляем новую доску в начало списка
-      if (response.board) {
-        boards.value.unshift(response.board)
-      }
-
-      return response.board
-    } catch (err: any) {
-      error.value = err.data?.statusMessage || 'Ошибка при создании доски'
-      console.error('Failed to create board:', err)
-      throw err
-    } finally {
-      loading.value = false
+      await fetchSnapshot(boardId)
+    } catch {
+      // Ошибка уже записана в `error` — realtime-обновление не должно ронять UI
     }
   }
 
-  // Обновить доску
-  async function updateBoard(id: number, data: UpdateBoardData) {
-    loading.value = true
-    error.value = null
+  // ============================================
+  // 🧱 КОЛОНКИ
+  // ============================================
+  async function createColumn(input: BoardColumnCreateInput): Promise<BoardColumnDto | null> {
+    const boardId = snapshot.value?.board.id
+    if (!boardId) return null
+    const res = await call(() =>
+      useApi().post<{ column: BoardColumnDto }>(`/api/boards/${boardId}/columns`, input)
+    )
+    if (snapshot.value) {
+      snapshot.value = { ...snapshot.value, columns: [...snapshot.value.columns, res.column] }
+    }
+    return res.column
+  }
 
-    try {
-      const api = useApi()
-      const response = await api.put<{ success: boolean, board: Board }>(`/api/boards/${id}`, data)
-
-      // Обновляем доску в списке
-      const index = boards.value.findIndex(board => board.id === id)
-      if (index !== -1 && response.board) {
-        boards.value[index] = response.board
+  async function updateColumn(
+    columnId: number,
+    input: BoardColumnUpdateInput
+  ): Promise<BoardColumnDto | null> {
+    const boardId = snapshot.value?.board.id
+    if (!boardId) return null
+    const res = await call(() =>
+      useApi().put<{ column: BoardColumnDto }>(`/api/boards/${boardId}/columns/${columnId}`, input)
+    )
+    if (snapshot.value) {
+      snapshot.value = {
+        ...snapshot.value,
+        columns: snapshot.value.columns.map(column => (column.id === columnId ? res.column : column))
       }
+    }
+    return res.column
+  }
 
-      return response.board
-    } catch (err: any) {
-      error.value = err.data?.statusMessage || 'Ошибка при обновлении доски'
-      console.error('Failed to update board:', err)
-      throw err
-    } finally {
-      loading.value = false
+  async function deleteColumn(columnId: number): Promise<void> {
+    const boardId = snapshot.value?.board.id
+    if (!boardId) return
+    await call(() => useApi().delete(`/api/boards/${boardId}/columns/${columnId}`))
+    if (snapshot.value) {
+      snapshot.value = {
+        ...snapshot.value,
+        columns: snapshot.value.columns.filter(column => column.id !== columnId)
+      }
     }
   }
 
-  // Удалить доску
-  async function deleteBoard(id: number) {
-    loading.value = true
-    error.value = null
-
-    try {
-      const api = useApi()
-      await api.delete<{ success: boolean, message: string }>(`/api/boards/${id}`)
-
-      // Удаляем доску из списка
-      boards.value = boards.value.filter(board => board.id !== id)
-
-      // Если удалённая доска была выбрана, сбрасываем выбор
-      if (selectedBoardId.value === id) {
-        selectedBoardId.value = null
+  async function reorderColumns(items: Array<{ id: number; order: number }>): Promise<void> {
+    const boardId = snapshot.value?.board.id
+    if (!boardId) return
+    const res = await call(() =>
+      useApi().put<{ columns: BoardColumnDto[] }>(`/api/boards/${boardId}/columns/order`, { items })
+    )
+    if (snapshot.value) {
+      snapshot.value = {
+        ...snapshot.value,
+        columns: [...res.columns].sort((a, b) => a.order - b.order || a.id - b.id)
       }
-
-      return true
-    } catch (err: any) {
-      error.value = err.data?.statusMessage || 'Ошибка при удалении доски'
-      console.error('Failed to delete board:', err)
-      throw err
-    } finally {
-      loading.value = false
     }
   }
 
-  // Выбрать доску
-  function selectBoard(id: number | null) {
-    selectedBoardId.value = id
+  // ============================================
+  // ✅ ЗАДАЧИ
+  // ============================================
+  async function createTask(input: BoardTaskCreateInput): Promise<BoardTaskWithSubtasksDto | null> {
+    const boardId = snapshot.value?.board.id
+    if (!boardId) return null
+    const res = await call(() =>
+      useApi().post<{ task: BoardTaskDto }>(`/api/boards/${boardId}/tasks`, input)
+    )
+    const created: BoardTaskWithSubtasksDto = { ...res.task, subtasks: [] }
+    if (snapshot.value) {
+      snapshot.value = { ...snapshot.value, tasks: [...snapshot.value.tasks, created] }
+    }
+    return created
   }
 
-  // Очистить состояние
-  function clearState() {
+  async function updateTask(taskId: number, input: BoardTaskUpdateInput): Promise<BoardTaskDto> {
+    const res = await call(() =>
+      useApi().put<{ task: BoardTaskDto }>(`/api/boards/tasks/${taskId}`, input)
+    )
+    patchTask(res.task)
+    return res.task
+  }
+
+  async function deleteTask(taskId: number): Promise<void> {
+    await call(() => useApi().delete(`/api/boards/tasks/${taskId}`))
+    if (snapshot.value) {
+      snapshot.value = {
+        ...snapshot.value,
+        tasks: snapshot.value.tasks.filter(task => task.id !== taskId)
+      }
+    }
+    delete comments.value[taskId]
+  }
+
+  /** Сохранить порядок задач доски (в т.ч. перенос между колонками) */
+  async function reorderTasks(items: BoardTaskReorderInput['items']): Promise<void> {
+    const boardId = snapshot.value?.board.id
+    if (!boardId) return
+    const res = await call(() =>
+      useApi().put<{ tasks: BoardTaskDto[] }>(`/api/boards/${boardId}/tasks/order`, { items })
+    )
+    const snap = snapshot.value
+    if (!snap) return
+    const subtasksByTask = new Map(snap.tasks.map(task => [task.id, task.subtasks]))
+    snapshot.value = {
+      ...snap,
+      tasks: res.tasks.map(task => ({ ...task, subtasks: subtasksByTask.get(task.id) ?? [] }))
+    }
+  }
+
+  // ============================================
+  // ☑️ ПОДЗАДАЧИ (плоские)
+  // ============================================
+  async function createSubtask(
+    taskId: number,
+    input: BoardSubtaskCreateInput
+  ): Promise<BoardSubtaskDto> {
+    const res = await call(() =>
+      useApi().post<{ subtask: BoardSubtaskDto }>(`/api/boards/tasks/${taskId}/subtasks`, input)
+    )
+    patchSubtask(res.subtask)
+    return res.subtask
+  }
+
+  async function updateSubtask(
+    subtaskId: number,
+    input: BoardSubtaskUpdateInput
+  ): Promise<BoardSubtaskDto> {
+    const res = await call(() =>
+      useApi().put<{ subtask: BoardSubtaskDto }>(`/api/boards/subtasks/${subtaskId}`, input)
+    )
+    patchSubtask(res.subtask)
+    return res.subtask
+  }
+
+  async function deleteSubtask(taskId: number, subtaskId: number): Promise<void> {
+    await call(() => useApi().delete(`/api/boards/subtasks/${subtaskId}`))
+    const snap = snapshot.value
+    if (!snap) return
+    snapshot.value = {
+      ...snap,
+      tasks: snap.tasks.map(task =>
+        task.id === taskId
+          ? { ...task, subtasks: task.subtasks.filter(subtask => subtask.id !== subtaskId) }
+          : task
+      )
+    }
+  }
+
+  async function reorderSubtasks(
+    taskId: number,
+    items: Array<{ id: number; order: number }>
+  ): Promise<void> {
+    const res = await call(() =>
+      useApi().put<{ subtasks: BoardSubtaskDto[] }>(`/api/boards/tasks/${taskId}/subtasks/order`, {
+        items
+      })
+    )
+    const snap = snapshot.value
+    if (!snap) return
+    snapshot.value = {
+      ...snap,
+      tasks: snap.tasks.map(task => (task.id === taskId ? { ...task, subtasks: res.subtasks } : task))
+    }
+  }
+
+  // ============================================
+  // 💬 КОММЕНТАРИИ
+  // ============================================
+  async function fetchComments(taskId: number): Promise<BoardCommentDto[]> {
+    const res = await call(() =>
+      useApi().get<{ comments: BoardCommentDto[] }>(`/api/boards/tasks/${taskId}/comments`)
+    )
+    comments.value = { ...comments.value, [taskId]: res.comments }
+    return res.comments
+  }
+
+  async function createComment(
+    taskId: number,
+    input: BoardCommentCreateInput
+  ): Promise<BoardCommentDto> {
+    const res = await call(() =>
+      useApi().post<{ comment: BoardCommentDto }>(`/api/boards/tasks/${taskId}/comments`, input)
+    )
+    comments.value = { ...comments.value, [taskId]: [...commentsOfTask(taskId), res.comment] }
+    return res.comment
+  }
+
+  async function updateComment(
+    taskId: number,
+    commentId: number,
+    input: BoardCommentCreateInput
+  ): Promise<BoardCommentDto> {
+    const res = await call(() =>
+      useApi().put<{ comment: BoardCommentDto }>(`/api/boards/comments/${commentId}`, input)
+    )
+    comments.value = {
+      ...comments.value,
+      [taskId]: commentsOfTask(taskId).map(item => (item.id === commentId ? res.comment : item))
+    }
+    return res.comment
+  }
+
+  async function deleteComment(taskId: number, commentId: number): Promise<void> {
+    await call(() => useApi().delete(`/api/boards/comments/${commentId}`))
+    comments.value = {
+      ...comments.value,
+      [taskId]: commentsOfTask(taskId).filter(item => item.id !== commentId)
+    }
+  }
+
+  // ============================================
+  // СБРОС (app/utils/resetStores.ts)
+  // ============================================
+  function clearState(): void {
+    folders.value = []
     boards.value = []
-    selectedBoardId.value = null
+    snapshot.value = null
+    comments.value = {}
     error.value = null
+    snapshotRequestId++
   }
 
-  // ============ ВОЗВРАТ ============
-  
   return {
     // State
+    folders,
     boards,
-    loading,
+    snapshot,
+    comments,
+    foldersLoading,
+    boardsLoading,
+    snapshotLoading,
     error,
-    selectedBoardId,
 
     // Getters
-    allBoards,
-    selectedBoard,
-    objectBoards,
-    generalBoards,
-    boardsStats,
+    currentBoard,
+    columns,
+    tasks,
+    foldersOfCategory,
+    boardsOfFolder,
+    tasksOfColumn,
+    taskById,
+    commentsOfTask,
 
-    // Actions
+    // Actions — папки
+    fetchFolders,
+    createFolder,
+    updateFolder,
+    deleteFolder,
+    reorderFolders,
+
+    // Actions — доски
     fetchBoards,
-    fetchBoardById,
     createBoard,
     updateBoard,
     deleteBoard,
-    selectBoard,
+
+    // Actions — снапшот
+    fetchSnapshot,
+    refreshSnapshot,
+
+    // Actions — колонки
+    createColumn,
+    updateColumn,
+    deleteColumn,
+    reorderColumns,
+
+    // Actions — задачи
+    createTask,
+    updateTask,
+    deleteTask,
+    reorderTasks,
+
+    // Actions — подзадачи
+    createSubtask,
+    updateSubtask,
+    deleteSubtask,
+    reorderSubtasks,
+
+    // Actions — комментарии
+    fetchComments,
+    createComment,
+    updateComment,
+    deleteComment,
+
+    // Сброс
     clearState
   }
 })

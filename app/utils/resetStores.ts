@@ -21,14 +21,8 @@ const STORE_RESETTERS: Record<string, StoreReset> = {
   visitors: store => store.clear?.(),
   users: store => store.clearCache?.(),
   foremanDaily: store => store.clear?.(),
-  // Доски будут переделываться — используем их существующие clearState()
+  // Доски задач (v2): один стор — папки, доски, снапшот и кэш комментариев
   boards: store => store.clearState?.(),
-  columns: store => store.clearState?.(),
-  tasks: store => store.clearState?.(),
-  subtasks: store => store.clearState?.(),
-  tags: store => store.clearState?.(),
-  boardFolders: store => store.clearState?.(),
-  taskModal: store => store.close?.(),
   'price-data': store => {
     store.setData(null)
     store.setError(null)

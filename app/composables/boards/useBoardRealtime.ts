@@ -75,6 +75,12 @@ export function useBoardRealtime(options: UseBoardRealtimeOptions): void {
     timer = setTimeout(flush, delayMs)
   }
 
+  /** Переподписка после (пере)подключения сокета: subscribeToBoard не ставит подписку в очередь */
+  const onConnected = () => {
+    if (disposed || currentBoardId === null) return
+    socketService?.subscribeToBoard(currentBoardId)
+  }
+
   const syncRoom = () => {
     if (disposed) return
 
@@ -98,6 +104,7 @@ export function useBoardRealtime(options: UseBoardRealtimeOptions): void {
       if (disposed) return
 
       socketService.on('board:changed', onBoardChanged)
+      socketService.on('connect', onConnected)
       syncRoom()
 
       if (currentBoardId !== null) {
@@ -120,6 +127,7 @@ export function useBoardRealtime(options: UseBoardRealtimeOptions): void {
 
     if (!socketService) return
     socketService.off('board:changed', onBoardChanged)
+    socketService.off('connect', onConnected)
     if (currentBoardId !== null) {
       socketService.unsubscribeFromBoard(currentBoardId)
     }

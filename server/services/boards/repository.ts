@@ -310,8 +310,16 @@ export async function updateColumnById(
 }
 
 export async function deleteColumnById(id: number): Promise<void> {
-  // boards_tasks.column_id → ON DELETE SET NULL (задачи остаются на доске без колонки)
+  // boards_tasks.column_id → ON DELETE SET NULL (страховка; сервис не даёт удалить колонку с задачами)
   await db.delete(boardColumns).where(eq(boardColumns.id, id))
+}
+
+export async function countTasksInColumn(columnId: number): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<string>`COUNT(*)` })
+    .from(boardsTasks)
+    .where(eq(boardsTasks.columnId, columnId))
+  return Number(row?.n ?? 0)
 }
 
 export async function updateColumnsOrder(

@@ -1,0 +1,255 @@
+<!-- app/components/pages/Cabinet/Boards/Board.vue -->
+<!--
+  🧩 Канбан выбранной доски: шапка, колонки (drag & drop порядка — право boards:special)
+  и модалки задачи/колонки. Данные берутся из снапшота стора (обновляет родитель).
+-->
+<template>
+  <div class="kb">
+    <header class="kb__head">
+      <div class="kb__head-text">
+        <h2 class="kb__title">{{ board?.name || 'Доска' }}</h2>
+        <p v-if="board?.description" class="kb__desc">{{ board.description }}</p>
+        <p v-else-if="board?.object" class="kb__desc">
+          <Icon name="mdi:office-building-outline" size="13" />
+          {{ board.object.name }}
+        </p>
+      </div>
+
+      <div class="kb__head-actions">
+        <span v-if="board" class="kb__stat">
+          {{ columns.length }} колонок · {{ tasks.length }} задач
+        </span>
+        <button
+          v-if="canCreate"
+          class="crm-btn crm-btn--ghost crm-btn--sm"
+          @click="openColumnModal()"
+        >
+          <Icon name="mdi:plus" size="14" />
+          Колонка
+        </button>
+      </div>
+    </header>
+
+    <div v-if="!board" class="kb__state">
+      <Icon name="mdi:loading" class="spin" size="16" />
+      <span>Загрузка доски...</span>
+    </div>
+
+    <div v-else-if="columns.length === 0" class="kb__state kb__state--empty">
+      <Icon name="mdi:view-column-outline" size="40" />
+      <p>{{ canCreate ? 'В доске пока нет колонок — добавьте первую' : 'В доске пока нет колонок' }}</p>
+      <button
+        v-if="canCreate"
+        class="crm-btn crm-btn--solid crm-btn--sm"
+        @click="openColumnModal()"
+      >
+        <Icon name="mdi:plus" size="14" />
+        Добавить колонку
+      </button>
+    </div>
+
+    <div v-else class="kb__cols">
+      <VueDraggable
+        v-model="columnsModel"
+        class="kb__track"
+        group="board-columns"
+        item-key="id"
+        handle=".kb-col__grip"
+        :disabled="!canDrag"
+        @end="onColumnsEnd"
+      >
+        <PagesCabinetBoardsColumn
+          v-for="column in columnsModel"
+          :key="column.id"
+          :column="column"
+          :can-drag="canDrag"
+          @open-task="openTask"
+          @edit-column="openColumnModal"
+          @order-changed="persistOrder"
+        />
+      </VueDraggable>
+    </div>
+
+    <PagesCabinetBoardsTaskModal :task-id="activeTaskId" @close="activeTaskId = null" />
+    <PagesCabinetBoardsColumnModal v-model:visible="columnModalVisible" :column="editingColumn" />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { VueDraggable } from 'vue-draggable-plus'
+import { useBoardsStore } from 'stores/boards'
+import { usePermissions } from '~/composables/usePermissions'
+import { useNotifications } from '~/composables/useNotifications'
+import type { BoardColumnDto, BoardTaskReorderInput } from 'shared/types/boards'
+
+const props = defineProps<{ boardId: number }>()
+
+const store = useBoardsStore()
+const notifications = useNotifications()
+const { can } = usePermissions()
+
+/** Снапшот текущей доски (защита от мигания данных предыдущей доски) */
+const board = computed(() => (store.currentBoard?.id === props.boardId ? store.currentBoard : null))
+const columns = computed(() => (board.value ? store.columns : []))
+const tasks = computed(() => (board.value ? store.tasks : []))
+
+const canCreate = computed(() => can('boards', 'create'))
+const canDrag = computed(() => can('boards', 'special'))
+
+/** Зеркальный порядок колонок для drag & drop (сеттер мутирует снапшот стора) */
+const columnsModel = computed<BoardColumnDto[]>({
+  get: () => columns.value,
+  set: list => {
+    if (!store.snapshot) return
+    store.snapshot = { ...store.snapshot, columns: list }
+  }
+})
+
+async function onColumnsEnd(): Promise<void> {
+  const items = columnsModel.value.map((column, index) => ({ id: column.id, order: index + 1 }))
+  if (items.length === 0) return
+  try {
+    await store.reorderColumns(items)
+  } catch (error: any) {
+    notifications.error(error?.data?.statusMessage || 'Не удалось сохранить порядок колонок')
+    await store.refreshSnapshot()
+  }
+}
+
+/** Сохранить порядок задач всей доски (после переноса между колонками) */
+async function persistOrder(): Promise<void> {
+  const items: BoardTaskReorderInput['items'] = []
+  for (const column of store.columns) {
+    store.tasksOfColumn(column.id).forEach((task, index) => {
+      items.push({ id: task.id, columnId: column.id, order: index + 1 })
+    })
+  }
+  if (items.length === 0) return
+  try {
+    await store.reorderTasks(items)
+  } catch (error: any) {
+    notifications.error(error?.data?.statusMessage || 'Не удалось сохранить порядок задач')
+    await store.refreshSnapshot()
+  }
+}
+
+// ── Модалка задачи ─────────────────────────────────────────────────
+const activeTaskId = ref<number | null>(null)
+
+function openTask(taskId: number): void {
+  activeTaskId.value = taskId
+}
+
+// ── Модалка колонки ────────────────────────────────────────────────
+const columnModalVisible = ref(false)
+const editingColumn = ref<BoardColumnDto | null>(null)
+
+function openColumnModal(column: BoardColumnDto | null = null): void {
+  editingColumn.value = column
+  columnModalVisible.value = true
+}
+</script>
+
+<style lang="scss" scoped>
+.kb {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+
+  &__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px 10px;
+    border-bottom: 1px solid var(--crm-border);
+  }
+
+  &__head-text {
+    min-width: 0;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: var(--crm-text-lg);
+    font-weight: 600;
+    color: var(--crm-text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__desc {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin: 3px 0 0;
+    font-size: var(--crm-text-sm);
+    color: var(--crm-text-muted);
+  }
+
+  &__head-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  &__stat {
+    font-size: var(--crm-text-xs);
+    color: var(--crm-text-muted);
+    white-space: nowrap;
+  }
+
+  &__state {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 40px 16px;
+    font-size: var(--crm-text-md);
+    color: var(--crm-text-muted);
+
+    p {
+      margin: 0;
+      color: var(--crm-text-muted);
+    }
+
+    &--empty {
+      text-align: center;
+    }
+  }
+
+  &__cols {
+    flex: 1;
+    min-height: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 12px 16px 16px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--crm-bg-overlay) transparent;
+  }
+
+  &__track {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    height: 100%;
+    min-width: min-content;
+  }
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+</style>

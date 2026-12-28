@@ -74,11 +74,7 @@ export const {
   boardColumns,
   boardsTasks,
   boardsSubtasks,
-  boardsTags,
-  boardsTasksTags,
-  boardsAttachments,
   boardsComments,
-  boardsActivityLog,
   // Партнёрская программа
   partners,
   partnerLeads,

@@ -1002,10 +1002,6 @@ export const boards = mysqlTable('boards', {
   id: serial('id').primaryKey(),
   name: varchar('name', { length: 255 }).notNull(),
   description: text('description'),
-  type: varchar('type', {
-    length: 20,
-    enum: ['object', 'general']
-  }).default('general').notNull(),
   objectId: bigint('object_id', { mode: 'number', unsigned: true })
     .references(() => objects.id, { onDelete: 'cascade' }),
   folderId: bigint('folder_id', { mode: 'number', unsigned: true })
@@ -1018,7 +1014,6 @@ export const boards = mysqlTable('boards', {
   createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`),
   updatedAt: datetime('updated_at').default(sql`CURRENT_TIMESTAMP`).notNull().$type<Date>()
 }, (table) => ({
-  typeIndex: index('type_idx').on(table.type),
   objectIndex: index('object_idx').on(table.objectId),
   folderIndex: index('folder_idx').on(table.folderId),
   orderIndex: index('board_order_idx').on(table.folderId, table.order)
@@ -1053,10 +1048,6 @@ export const boardsTasks = mysqlTable('boards_tasks', {
   description: text('description'), // Описание задачи
   columnId: bigint('column_id', { mode: 'number', unsigned: true })
   .references(() => boardColumns.id, { onDelete: 'set null' }),
-  status: varchar('status', {
-    length: 20,
-    enum: ['todo', 'in_progress', 'review', 'done', 'blocked', 'cancelled']
-  }).default('todo').notNull(), // Статус задачи
   priority: varchar('priority', {
     length: 20,
     enum: ['low', 'medium', 'high', 'urgent']
@@ -1073,21 +1064,18 @@ export const boardsTasks = mysqlTable('boards_tasks', {
   updatedAt: datetime('updated_at').default(sql`CURRENT_TIMESTAMP`).notNull().$type<Date>()
 }, (table) => ({
   boardIndex: index('board_idx').on(table.boardId),
-  statusIndex: index('status_idx').on(table.status),
   priorityIndex: index('priority_idx').on(table.priority),
   assignedIndex: index('assigned_idx').on(table.assignedTo),
   orderIndex: index('order_idx').on(table.boardId, table.order),
   columnIndex: index('column_idx').on(table.columnId)
 }))
 
-// 3. Подзадачи (древовидная структура)
+// 3. Подзадачи (плоские, одного уровня — без parentId)
 export const boardsSubtasks = mysqlTable('boards_subtasks', {
   id: serial('id').primaryKey(),
   taskId: bigint('task_id', { mode: 'number', unsigned: true })
     .notNull()
     .references(() => boardsTasks.id, { onDelete: 'cascade' }), // Ссылка на задачу
-  parentId: bigint('parent_id', { mode: 'number', unsigned: true })
-    .references((): any => boardsSubtasks.id, { onDelete: 'cascade' }), // Самоссылка (для вложенности)
   title: varchar('title', { length: 255 }).notNull(), // Название подзадачи
   description: text('description'), // Описание подзадачи
   isCompleted: boolean('is_completed').default(false).notNull(), // Завершена ли
@@ -1097,58 +1085,11 @@ export const boardsSubtasks = mysqlTable('boards_subtasks', {
   updatedAt: datetime('updated_at').default(sql`CURRENT_TIMESTAMP`).notNull().$type<Date>()
 }, (table) => ({
   taskIndex: index('task_idx').on(table.taskId),
-  parentIndex: index('parent_idx').on(table.parentId),
   completedIndex: index('completed_idx').on(table.isCompleted),
-  orderIndex: index('subtask_order_idx').on(table.taskId, table.parentId, table.order)
+  orderIndex: index('subtask_order_idx').on(table.taskId, table.order)
 }))
 
-// 4. Теги
-export const boardsTags = mysqlTable('boards_tags', {
-  id: serial('id').primaryKey(),
-  name: varchar('name', { length: 50 }).notNull(), // Название тега (например: "срочное")
-  color: varchar('color', { length: 7 }).default('#6c757d').notNull(), // HEX цвет (#RRGGBB)
-  createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`)
-}, (table) => ({
-  nameIndex: index('name_idx').on(table.name)
-}))
-
-// 5. Связь задач с тегами (многие-ко-многим)
-export const boardsTasksTags = mysqlTable('boards_tasks_tags', {
-  id: serial('id').primaryKey(),
-  taskId: bigint('task_id', { mode: 'number', unsigned: true })
-    .notNull()
-    .references(() => boardsTasks.id, { onDelete: 'cascade' }), // Ссылка на задачу
-  tagId: bigint('tag_id', { mode: 'number', unsigned: true })
-    .notNull()
-    .references(() => boardsTags.id, { onDelete: 'cascade' }) // Ссылка на тег
-}, (table) => ({
-  taskTagIndex: index('task_tag_idx').on(table.taskId, table.tagId),
-  tagIndex: index('tag_idx').on(table.tagId)
-}))
-
-// 6. Вложения (файлы/изображения)
-export const boardsAttachments = mysqlTable('boards_attachments', {
-  id: serial('id').primaryKey(),
-  taskId: bigint('task_id', { mode: 'number', unsigned: true })
-    .notNull()
-    .references(() => boardsTasks.id, { onDelete: 'cascade' }), // Ссылка на задачу
-  fileUrl: varchar('file_url', { length: 500 }).notNull(), // Путь к файлу
-  fileType: varchar('file_type', {
-    length: 20,
-    enum: ['image', 'document', 'video', 'other']
-  }).default('other').notNull(), // Тип файла
-  fileName: varchar('file_name', { length: 255 }).notNull(), // Имя файла
-  fileSize: bigint('file_size', { mode: 'number', unsigned: true }).default(0).notNull(), // Размер в байтах
-  uploadedBy: bigint('uploaded_by', { mode: 'number', unsigned: true })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }), // Кто загрузил
-  createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`)
-}, (table) => ({
-  taskIndex: index('attachment_task_idx').on(table.taskId),
-  typeIndex: index('attachment_type_idx').on(table.fileType)
-}))
-
-// 7. Комментарии
+// 4. Комментарии
 export const boardsComments = mysqlTable('boards_comments', {
   id: serial('id').primaryKey(),
   taskId: bigint('task_id', { mode: 'number', unsigned: true })
@@ -1158,36 +1099,11 @@ export const boardsComments = mysqlTable('boards_comments', {
     .notNull()
     .references(() => users.id, { onDelete: 'cascade' }), // Автор комментария
   comment: text('comment').notNull(), // Текст комментария
-  parentId: bigint('parent_id', { mode: 'number', unsigned: true })
-    .references((): any => boardsComments.id, { onDelete: 'cascade' }), // Самоссылка (для ответов)
   createdAt: datetime('created_at').default(sql`CURRENT_TIMESTAMP`),
   updatedAt: datetime('updated_at').default(sql`CURRENT_TIMESTAMP`).notNull().$type<Date>()
 }, (table) => ({
   taskIndex: index('comment_task_idx').on(table.taskId),
-  userIndex: index('comment_user_idx').on(table.userId),
-  parentIndex: index('comment_parent_idx').on(table.parentId)
-}))
-
-// 8. История изменений (лог активности)
-export const boardsActivityLog = mysqlTable('boards_activity_log', {
-  id: serial('id').primaryKey(),
-  taskId: bigint('task_id', { mode: 'number', unsigned: true })
-    .notNull()
-    .references(() => boardsTasks.id, { onDelete: 'cascade' }), // Ссылка на задачу
-  userId: bigint('user_id', { mode: 'number', unsigned: true })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }), // Кто совершил действие
-  action: varchar('action', {
-    length: 50,
-    enum: ['created', 'updated', 'deleted', 'status_changed', 'assigned', 'commented', 'completed', 'priority_changed']
-  }).notNull(), // Тип действия
-  changes: text('changes'), // JSON с изменениями
-  timestamp: datetime('timestamp').default(sql`CURRENT_TIMESTAMP`).notNull()
-}, (table) => ({
-  taskIndex: index('activity_task_idx').on(table.taskId),
-  userIndex: index('activity_user_idx').on(table.userId),
-  actionIndex: index('activity_action_idx').on(table.action),
-  timestampIndex: index('activity_timestamp_idx').on(table.timestamp)
+  userIndex: index('comment_user_idx').on(table.userId)
 }))
 
 // ============================================

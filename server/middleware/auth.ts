@@ -457,27 +457,69 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
   '/api/portfolio/[slug]/size': { type: 'page', value: 'portfolio', action: 'view' },
 
   // ═══════════════════════════════════════════════════════════════
-  // 📋 ДОСКИ ЗАДАЧ (boards)
+  // 📋 ДОСКИ ЗАДАЧ (boards) — v2
   // ═══════════════════════════════════════════════════════════════
-  '/api/boards': { type: 'page', value: 'dashboard', action: 'view' },
-  '/api/boards/folders': { type: 'page', value: 'dashboard', action: 'view' },
-  '/api/boards/folders/[id]': { type: 'page', value: 'dashboard', action: 'view' },
-  '/api/boards/folders/[id]/boards': { type: 'page', value: 'dashboard', action: 'view' },
-  '/api/boards/folders/order': { type: 'page', value: 'objects', action: 'edit' },
-  '/api/boards/tags': { type: 'page', value: 'dashboard', action: 'view' },
-  '/api/boards/[id]': { type: 'page', value: 'dashboard', action: 'view' },
-  '/api/boards/[id]/columns': { type: 'page', value: 'dashboard', action: 'view' },
-  '/api/boards/[id]/columns/order': { type: 'page', value: 'objects', action: 'edit' },
-  '/api/boards/[id]/tasks': { type: 'page', value: 'dashboard', action: 'view' },
-  '/api/boards/[id]/tasks/order': { type: 'page', value: 'objects', action: 'edit' },
-  '/api/boards/tasks/[id]': { type: 'page', value: 'dashboard', action: 'view' },
-  '/api/boards/tasks/[id]/subtasks': { type: 'page', value: 'dashboard', action: 'view' },
-  '/api/boards/tasks/[id]/attachments': { type: 'page', value: 'dashboard', action: 'view' },
-  '/api/boards/tasks/[id]/comments': { type: 'page', value: 'dashboard', action: 'view' },
-  '/api/boards/tasks/[id]/tags': { type: 'page', value: 'dashboard', action: 'view' },
-  '/api/boards/subtasks/[id]': { type: 'page', value: 'dashboard', action: 'view' },
-  '/api/boards/subtasks/[id]/complete': { type: 'page', value: 'dashboard', action: 'view' },
-  '/api/boards/subtasks/[id]/reorder': { type: 'page', value: 'objects', action: 'edit' },
+  // Всё под правами страницы `boards`: чтение — view, создание — create,
+  // изменение — edit, удаление — delete, drag & drop (порядок) — special.
+  // ⚠️ Шаблоны с [id]/[columnId] матчатся как регулярка (см. matchPath),
+  //    поэтому вложенные маршруты не перекрываются общим '/api/boards'.
+  '/api/boards/folders/order': { type: 'page', value: 'boards', action: 'special' },
+  '/api/boards/folders/[id]/boards': { type: 'page', value: 'boards', action: 'view' },
+  '/api/boards/folders/[id]': [
+    { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'boards', action: 'edit', methods: ['PUT'] },
+    { type: 'page', value: 'boards', action: 'delete', methods: ['DELETE'] }
+  ],
+  '/api/boards/folders': [
+    { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'boards', action: 'create', methods: ['POST'] }
+  ],
+  '/api/boards/[id]/columns/order': { type: 'page', value: 'boards', action: 'special' },
+  '/api/boards/[id]/columns/[columnId]': [
+    { type: 'page', value: 'boards', action: 'edit', methods: ['PUT'] },
+    { type: 'page', value: 'boards', action: 'delete', methods: ['DELETE'] }
+  ],
+  '/api/boards/[id]/columns': [
+    { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'boards', action: 'create', methods: ['POST'] }
+  ],
+  '/api/boards/[id]/tasks/order': { type: 'page', value: 'boards', action: 'special' },
+  '/api/boards/[id]/tasks': [
+    { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'boards', action: 'create', methods: ['POST'] }
+  ],
+  '/api/boards/[id]/snapshot': { type: 'page', value: 'boards', action: 'view' },
+  '/api/boards/[id]': [
+    { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'boards', action: 'edit', methods: ['PUT'] },
+    { type: 'page', value: 'boards', action: 'delete', methods: ['DELETE'] }
+  ],
+  '/api/boards/tasks/[id]/subtasks/order': { type: 'page', value: 'boards', action: 'special' },
+  '/api/boards/tasks/[id]/subtasks': [
+    { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'boards', action: 'create', methods: ['POST'] }
+  ],
+  '/api/boards/tasks/[id]/comments': [
+    { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'boards', action: 'create', methods: ['POST'] }
+  ],
+  '/api/boards/tasks/[id]': [
+    { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'boards', action: 'edit', methods: ['PUT'] },
+    { type: 'page', value: 'boards', action: 'delete', methods: ['DELETE'] }
+  ],
+  '/api/boards/subtasks/[id]': [
+    { type: 'page', value: 'boards', action: 'edit', methods: ['PUT'] },
+    { type: 'page', value: 'boards', action: 'delete', methods: ['DELETE'] }
+  ],
+  '/api/boards/comments/[id]': [
+    { type: 'page', value: 'boards', action: 'edit', methods: ['PUT'] },
+    { type: 'page', value: 'boards', action: 'delete', methods: ['DELETE'] }
+  ],
+  '/api/boards': [
+    { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'boards', action: 'create', methods: ['POST'] }
+  ],
 
   // ═══════════════════════════════════════════════════════════════
   // 👤 ПОЛЬЗОВАТЕЛИ (users)

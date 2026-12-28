@@ -237,3 +237,84 @@
     }
   }
 }
+
+// ═══════════════════════════════════════════════════════════════════
+// ПОЛЯ ФОРМ И ИКОНОЧНЫЕ КНОПКИ CRM (.crm-field / .crm-input / .crm-icon-btn)
+// Общие примитивы новых разделов кабинета (например «Доски задач»).
+// ═══════════════════════════════════════════════════════════════════
+.crm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+
+  &__label {
+    font-size: var(--crm-text-sm);
+    font-weight: 500;
+    color: var(--crm-text-secondary);
+  }
+
+  &__hint {
+    font-size: var(--crm-text-xs);
+    color: var(--crm-text-muted);
+  }
+}
+
+.crm-input {
+  width: 100%;
+  padding: 8px 12px;
+  background: var(--crm-bg-elevated);
+  border: 1px solid var(--crm-border-hover);
+  border-radius: var(--crm-radius-md);
+  color: var(--crm-text-primary);
+  font-size: var(--crm-text-md);
+  font-family: var(--crm-font-sans);
+  outline: none;
+  transition: var(--crm-transition);
+
+  &::placeholder {
+    color: var(--crm-text-disabled);
+  }
+
+  &:focus {
+    border-color: var(--crm-accent);
+    box-shadow: 0 0 0 3px var(--crm-accent-dim);
+  }
+
+  option {
+    background: var(--crm-bg-elevated);
+    color: var(--crm-text-primary);
+  }
+}
+
+textarea.crm-input {
+  resize: vertical;
+  min-height: 64px;
+}
+
+.crm-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--crm-radius-sm);
+  color: var(--crm-text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: var(--crm-transition);
+
+  &:hover {
+    background: var(--crm-bg-overlay);
+    border-color: var(--crm-border-hover);
+    color: var(--crm-text-primary);
+  }
+
+  &--danger:hover {
+    background: var(--crm-danger-dim);
+    border-color: rgba(242, 95, 92, 0.3);
+    color: var(--crm-danger);
+  }
+}

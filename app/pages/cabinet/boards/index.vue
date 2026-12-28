@@ -1,4 +1,9 @@
 <!-- app/pages/cabinet/boards/index.vue -->
+<!--
+  📋 Раздел «Доски задач» (v2). Вся разметка и логика — в
+  app/components/pages/Cabinet/Boards/ (корневой компонент PagesCabinetBoards).
+  Состояние навигации — в URL: ?folder=<id>&board=<id>.
+-->
 <template>
   <div class="boards-page-container">
     <BoardsIndex />
@@ -8,7 +13,6 @@
 <script setup lang="ts">
 import BoardsIndex from '~/components/pages/Cabinet/Boards/index.vue'
 
-// Мета-данные страницы
 definePageMeta({
   layout: 'cabinet',
   middleware: ['auth', 'role'],
@@ -17,7 +21,10 @@ definePageMeta({
   description: 'Управление досками задач и папками'
 })
 
-// Импортируем компонент
+useHead({
+  meta: [{ name: 'robots', content: 'noindex, nofollow' }],
+  title: 'CRM — Доски задач'
+})
 </script>
 
 <style scoped lang="scss">
@@ -26,6 +33,6 @@ definePageMeta({
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: $background-dark;
+  background: var(--crm-bg-base);
 }
 </style>

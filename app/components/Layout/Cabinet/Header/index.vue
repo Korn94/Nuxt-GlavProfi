@@ -186,7 +186,7 @@ const isBoardsAvailable = computed(() => {
   // На SSR/гидратации всегда true, чтобы структура DOM совпадала
   if (!isMounted.value) return true 
   if (!user.value) return true
-  return can('objects', 'view')
+  return can('boards', 'view')
 })
 
 // ============================================

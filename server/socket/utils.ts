@@ -222,13 +222,10 @@ export async function requireView(
 // ============================================
 
 /**
- * Проверить право пользователя на подписку к доске.
+ * Проверить право пользователя на подписку к доске (комната `board:{id}`).
  *
- * Логика:
- * - Если доска имеет тип 'object' — требуется право просмотра 'objects'
- * - Если доска имеет тип 'general' — требуется право просмотра 'dashboard'
- *
- * Это защищает от подписки на доски объектов, к которым у пользователя нет доступа.
+ * В v2 все доски (и в папках объектов, и общие) живут под правом страницы
+ * `boards` — см. shared/constants/permissions.ts и server/middleware/auth.ts.
  */
 export async function canUserJoinBoard(
   socket: Socket,
@@ -236,11 +233,7 @@ export async function canUserJoinBoard(
   boardId: number
 ): Promise<void> {
   const [board] = await db
-    .select({
-      id: boards.id,
-      type: boards.type,
-      objectId: boards.objectId
-    })
+    .select({ id: boards.id })
     .from(boards)
     .where(eq(boards.id, boardId))
     .limit(1)
@@ -255,8 +248,7 @@ export async function canUserJoinBoard(
     })
   }
 
-  const requiredPage: PageSlug = board.type === 'object' ? 'objects' : 'dashboard'
-  await requirePermission(socket, user, requiredPage, 'view')
+  await requirePermission(socket, user, 'boards', 'view')
 }
 
 // ============================================

@@ -214,6 +214,12 @@ export const BoardCommentCreateSchema = z.object({
 export const BoardCommentUpdateSchema = BoardCommentCreateSchema
 export type BoardCommentCreateInput = z.infer<typeof BoardCommentCreateSchema>
 
+/** Перестановка папок досок */
+export const BoardFolderReorderSchema = z.object({
+  items: z.array(z.object({ id: IdSchema, order: OrderSchema })).min(1).max(200)
+})
+export type BoardFolderReorderInput = z.infer<typeof BoardFolderReorderSchema>
+
 /** Перестановка колонок */
 export const BoardColumnReorderSchema = z.object({
   items: z.array(z.object({ id: IdSchema, order: OrderSchema })).min(1).max(200)

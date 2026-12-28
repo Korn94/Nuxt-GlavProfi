@@ -23,7 +23,7 @@
 | Модуль | Описание |
 |--------|----------|
 | 🏢 **Объекты** | Управление строительными объектами, статусы, сроки, финансы |
-| 📋 **Доски задач (Kanban)** | Гибкое управление задачами с подзадачами, тегами, комментариями |
+| 📋 **Доски задач (Kanban)** | Папки → доски → колонки, задачи с подзадачами и комментариями |
 | 👥 **Контрагенты** | База заказчиков, подрядчиков, исполнителей |
 | 💰 **Финансы** | Учёт доходов, расходов, балансов, зарплатных отчислений |
 | 📦 **Материалы** | Контроль закупок и использования материалов |
@@ -212,30 +212,35 @@ npm run start
 > новая настройка добавляется в реестр без миграции БД.
 
 ### Доски задач (Kanban)
-> Модуль переписывается (v2): папки → доски → колонки → задачи (+ плоские подзадачи, комментарии).
-> Положение задачи — только `columnId`; у колонки тип `kind` (`todo`/`doing`/`done`).
-> Контракт (DTO, zod-схемы, realtime) — `shared/types/boards.ts`.
+
+> Модуль v2: папки → доски → колонки → задачи (+ плоские подзадачи, комментарии).
+> Положение задачи — только `columnId`; у колонки тип `kind` (`todo`/`doing`/`done`) —
+> по нему считаются открытые/завершённые задачи (в т.ч. сводка дашборда).
+> Контракт (DTO, zod-схемы, realtime) — `shared/types/boards.ts`, логика — `server/services/boards/`,
+> тонкие ручки — `server/api/boards/**`. Доступ — право страницы `boards`
+> (view / create / edit / delete / special — для порядка drag & drop).
+> UI — `app/components/pages/Cabinet/Boards/`, состояние — стор `boards` (`stores/boards/index.ts`).
 
 | Метод | Endpoint | Описание |
 |-------|----------|----------|
-| GET/POST | `/api/boards/folders` | Папки досок / создать папку (+ первая доска) |
+| GET/POST | `/api/boards/folders` | Папки досок / создать папку |
 | GET/PUT/DELETE | `/api/boards/folders/:id` | Папка по ID |
-| PUT | `/api/boards/folders/order` | Порядок папок |
+| PUT | `/api/boards/folders/order` | Порядок папок (`special`) |
 | GET | `/api/boards/folders/:id/boards` | Доски папки |
-| GET/POST | `/api/boards` | Все доски / создать доску |
+| GET/POST | `/api/boards` | Все доски (`?folderId=`) / создать доску |
 | GET/PUT/DELETE | `/api/boards/:id` | Доска по ID |
+| GET | `/api/boards/:id/snapshot` | Агрегат канбана: доска + колонки + задачи с подзадачами |
 | GET/POST | `/api/boards/:id/columns` | Колонки доски / создать колонку |
-| PUT/DELETE | `/api/boards/:id/columns/:columnId` | Изменить / удалить колонку |
-| PUT | `/api/boards/:id/columns/order` | Порядок колонок |
+| PUT/DELETE | `/api/boards/:id/columns/:columnId` | Изменить / удалить колонку (с задачами — 409) |
+| PUT | `/api/boards/:id/columns/order` | Порядок колонок (`special`) |
 | GET/POST | `/api/boards/:id/tasks` | Задачи доски / создать задачу |
-| PUT | `/api/boards/:id/tasks/order` | Порядок задач |
-| GET/PUT/DELETE | `/api/boards/tasks/:id` | Задача по ID |
+| PUT | `/api/boards/:id/tasks/order` | Порядок задач и перенос между колонками (`special`) |
+| GET/PUT/DELETE | `/api/boards/tasks/:id` | Задача по ID (GET — с подзадачами) |
 | GET/POST | `/api/boards/tasks/:id/subtasks` | Подзадачи задачи / создать подзадачу |
-| PUT/DELETE | `/api/boards/subtasks/:id` | Изменить / удалить подзадачу |
-| PUT | `/api/boards/subtasks/:id/complete` | Отметить подзадачу выполненной |
-| PUT | `/api/boards/subtasks/:id/reorder` | Порядок подзадач |
+| PUT | `/api/boards/tasks/:id/subtasks/order` | Порядок подзадач (`special`) |
+| PUT/DELETE | `/api/boards/subtasks/:id` | Изменить (в т.ч. `isCompleted`) / удалить подзадачу |
 | GET/POST | `/api/boards/tasks/:id/comments` | Комментарии задачи / добавить комментарий |
-
+| PUT/DELETE | `/api/boards/comments/:id` | Изменить / удалить комментарий (свой или админ) |
 ### Объекты
 | Метод | Endpoint | Описание |
 |-------|----------|----------|
@@ -566,10 +571,12 @@ Markdown-версия недоступна: /partner.md
 - `board_folders` — папки досок (категории `objects` / `general`)
 - `boards` — доски (`folder_id`, `object_id` — привязка к объекту)
 - `board_columns` — колонки доски (`kind`: `todo` / `doing` / `done`)
-- `boards_tasks` — задачи (`column_id` — положение на доске, приоритет, исполнитель, срок)
-- `boards_subtasks` — подзадачи
+- `boards_tasks` — задачи (`column_id` — положение на доске, приоритет, исполнитель, срок, `completed_date`)
+- `boards_subtasks` — подзадачи (плоские, без `parent_id`)
 - `boards_comments` — комментарии
-- `boards_tags`, `boards_tasks_tags`, `boards_attachments`, `boards_activity_log` — legacy, в v2 не используются
+
+> v2 (миграция `0051`): удалены `boards.type`, `boards_tasks.status`, `parent_id` у подзадач/комментариев
+> и таблицы `boards_tags`, `boards_tasks_tags`, `boards_attachments`, `boards_activity_log`.
 
 #### Контрагенты
 - `contractors` — контрагенты (мастера, рабочие, прорабы)
@@ -692,7 +699,9 @@ Markdown-версия недоступна: /partner.md
 - `permissions:changed` — права пользователя изменились (комната `user:{id}`)
 - `force:disconnect` — принудительное отключение (блокировка/отзыв прав)
 - `board:changed` — изменились данные доски (комната `board:{id}`): payload `{ boardId, entity, action }`,
-  стратегия «инвалидация → перезапрос» (`shared/types/boards.ts`, `server/socket/handlers/boards.ts`)
+  стратегия «инвалидация → перезапрос» (`shared/types/boards.ts`, `server/socket/handlers/boards.ts`).
+  Клиент — `app/composables/boards/useBoardRealtime.ts` (дебаунс + `GET /api/boards/:id/snapshot`), подписка — `join`
+  с ACL `boards:view` (`canUserJoinBoard` в `server/socket/utils.ts`)
 - `object:changed` — изменились данные объекта/организации (комнаты `object:{id}`,
   `object-group:{id}`, `objects:list`). Рассылается из REST-эндпоинтов через
   `notifyObjectChanged()`; payload — только `{ objectId, objectIds, groupId, entity, action }`

@@ -31,7 +31,8 @@ import type {
   BoardTaskCreateInput,
   BoardTaskDto,
   BoardTaskReorderInput,
-  BoardTaskUpdateInput
+  BoardTaskUpdateInput,
+  BoardTaskWithSubtasksDto
 } from 'shared/types/boards'
 import { notifyBoardChanged } from '../../socket/handlers/boards'
 import { mapBoard, mapColumn, mapComment, mapFolder, mapSubtask, mapTask } from './mappers'
@@ -47,6 +48,11 @@ function notFound(message: string): never {
 
 function forbidden(message: string): never {
   throw createError({ statusCode: 403, statusMessage: message })
+}
+
+/** Текущий момент в формате MySQL DATETIME ('YYYY-MM-DD HH:MM:SS', UTC) */
+function nowMysql(): string {
+  return new Date().toISOString().slice(0, 19).replace('T', ' ')
 }
 
 function notify(payload: BoardChangedPayload): void {
@@ -103,6 +109,11 @@ async function isDoneColumn(columnId: number | null): Promise<boolean> {
 // ============================================
 // 📁 ПАПКИ ДОСОК
 // ============================================
+
+export async function getFolder(id: number): Promise<BoardFolderDto> {
+  const row = await requireFolder(id)
+  return mapFolder(row, row.boardsCount)
+}
 
 export async function listFolders(): Promise<BoardFolderDto[]> {
   const rows = await repo.selectFolders()
@@ -251,7 +262,7 @@ export async function updateColumn(
     for (const task of taskRows) {
       if (task.columnId !== columnId) continue
       if (nowDone && !task.completedDate) {
-        await repo.updateTaskById(task.id, { completedDate: new Date().toISOString() })
+        await repo.updateTaskById(task.id, { completedDate: nowMysql() })
       } else if (!nowDone && task.completedDate) {
         await repo.updateTaskById(task.id, { completedDate: null })
       }
@@ -265,6 +276,13 @@ export async function updateColumn(
 
 export async function deleteColumn(boardId: number, columnId: number): Promise<void> {
   await requireColumnInBoard(boardId, columnId)
+  // Задачи не осиротеют молча: колонку с задачами удалять нельзя (409)
+  if ((await repo.countTasksInColumn(columnId)) > 0) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'В колонке есть задачи — перенесите их перед удалением'
+    })
+  }
   await repo.deleteColumnById(columnId)
   notify({ boardId, entity: 'column', action: 'deleted' })
 }
@@ -287,6 +305,12 @@ export async function reorderColumns(
 // ============================================
 // ✅ ЗАДАЧИ
 // ============================================
+
+export async function getTask(taskId: number): Promise<BoardTaskWithSubtasksDto> {
+  const task = await requireTask(taskId)
+  const subtasks = await repo.selectSubtasksByTask(taskId)
+  return { ...mapTask(task), subtasks: subtasks.map(mapSubtask) }
+}
 
 export async function listTasks(boardId: number): Promise<BoardTaskDto[]> {
   await requireBoard(boardId)
@@ -317,7 +341,7 @@ export async function createTask(
 
   let row = created
   if (await isDoneColumn(input.columnId)) {
-    row = (await repo.updateTaskById(created.id, { completedDate: new Date().toISOString() })) ?? created
+    row = (await repo.updateTaskById(created.id, { completedDate: nowMysql() })) ?? created
   }
 
   notify({ boardId, entity: 'task', action: 'created' })
@@ -342,7 +366,7 @@ export async function updateTask(taskId: number, input: BoardTaskUpdateInput): P
     patch.order = (await repo.selectMaxTaskOrder(input.columnId)) + 1
     // completedDate — по типу колонки (kind === 'done')
     patch.completedDate = (await isDoneColumn(input.columnId))
-      ? current.completedDate ?? new Date().toISOString()
+      ? current.completedDate ?? nowMysql()
       : null
   }
 
@@ -387,7 +411,7 @@ export async function reorderTasks(
     const ref = refMap.get(item.id)
     if (!ref) continue
     if (done && !ref.completedDate) {
-      await repo.updateTaskById(item.id, { completedDate: new Date().toISOString() })
+      await repo.updateTaskById(item.id, { completedDate: nowMysql() })
     } else if (!done && ref.completedDate) {
       await repo.updateTaskById(item.id, { completedDate: null })
     }
@@ -439,7 +463,7 @@ export async function updateSubtask(
 
   if (input.isCompleted !== undefined && input.isCompleted !== Boolean(current.isCompleted)) {
     patch.isCompleted = input.isCompleted
-    patch.completedAt = input.isCompleted ? new Date().toISOString() : null
+    patch.completedAt = input.isCompleted ? nowMysql() : null
   }
 
   const row = await repo.updateSubtaskById(subtaskId, patch)
