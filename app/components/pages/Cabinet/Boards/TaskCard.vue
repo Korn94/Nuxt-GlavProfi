@@ -2,10 +2,34 @@
 <!--
   🃏 Карточка задачи на канбане: заголовок, приоритет, срок, прогресс подзадач.
   Клик — открыть модалку задачи (её показывает Board.vue).
+  Быстрое действие в шапке (`quickAction`): завершить задачу / вернуть в работу —
+  обрабатывает колонка (перенос между колонками, см. Column.vue).
 -->
 <template>
   <article class="task-card" :class="{ 'task-card--done': isCompleted }" @click="emit('open')">
-    <h4 class="task-card__title">{{ task.title }}</h4>
+    <div class="task-card__head">
+      <h4 class="task-card__title">{{ task.title }}</h4>
+
+      <button
+        v-if="quickAction"
+        class="crm-icon-btn task-card__quick"
+        :class="`task-card__quick--${quickAction}`"
+        :title="quickTooltip"
+        :disabled="pending"
+        @click.stop="emit('quick-action')"
+      >
+        <Icon v-if="pending" name="mdi:loading" class="spin" size="14" />
+        <template v-else-if="quickAction === 'restore'">
+          <span class="task-card__quick-ico task-card__quick-ico--idle">
+            <Icon name="mdi:check-circle-outline" size="15" />
+          </span>
+          <span class="task-card__quick-ico task-card__quick-ico--hover">
+            <Icon name="mdi:undo-variant" size="15" />
+          </span>
+        </template>
+        <Icon v-else name="mdi:check-circle-outline" size="15" />
+      </button>
+    </div>
 
     <p v-if="task.description" class="task-card__desc">{{ task.description }}</p>
 
@@ -35,9 +59,27 @@
 import { computed } from 'vue'
 import type { BoardTaskWithSubtasksDto } from 'shared/types/boards'
 
-const props = defineProps<{ task: BoardTaskWithSubtasksDto }>()
+const props = defineProps<{
+  task: BoardTaskWithSubtasksDto
+  /** Быстрое действие: 'complete' — в завершающую колонку, 'restore' — вернуть в работу */
+  quickAction?: 'complete' | 'restore' | null
+  /** Подсказка вместо стандартного title (например, «нет завершающей колонки») */
+  quickHint?: string | null
+  /** Запрос быстрого действия выполняется — кнопка блокируется */
+  pending?: boolean
+}>()
 
-const emit = defineEmits<{ open: [] }>()
+const emit = defineEmits<{
+  open: []
+  'quick-action': []
+}>()
+
+/** Подсказка кнопки быстрого действия (показывается только при заданном quickAction) */
+const quickTitle = computed(() =>
+  props.quickAction === 'restore' ? 'Вернуть в работу' : 'Завершить задачу'
+)
+
+const quickTooltip = computed(() => props.quickHint || quickTitle.value)
 
 const PRIORITY_LABELS: Record<string, string> = {
   low: 'Низкий',
@@ -94,12 +136,70 @@ const isOverdue = computed(() => {
     }
   }
 
+  &__head {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
   &__title {
+    flex: 1;
+    min-width: 0;
     margin: 0;
     font-size: var(--crm-text-md);
     font-weight: 500;
     color: var(--crm-text-primary);
     word-break: break-word;
+  }
+
+  &__quick {
+    margin: -2px -2px 0 0;
+
+    &--complete:hover {
+      background: var(--crm-success-dim);
+      border-color: rgba(61, 214, 140, 0.3);
+      color: var(--crm-success);
+    }
+
+    // Завершённая задача: в покое — зелёная галочка (иконка как у кнопки «Завершить»)
+    &--restore {
+      color: var(--crm-success);
+
+      .task-card__quick-ico--hover {
+        display: none;
+      }
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.6;
+    }
+  }
+
+  &__quick-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  // Завершённая задача: при наведении на карточку галочка меняется на иконку возврата
+  &:hover &__quick--restore,
+  &__quick--restore:focus-visible {
+    color: var(--crm-text-primary);
+
+    .task-card__quick-ico--idle {
+      display: none;
+    }
+
+    .task-card__quick-ico--hover {
+      display: inline-flex;
+    }
+  }
+
+  &__quick--restore:hover {
+    background: var(--crm-bg-overlay);
+    border-color: var(--crm-border-hover);
+    color: var(--crm-text-primary);
   }
 
   &__desc {
@@ -157,6 +257,16 @@ const isOverdue = computed(() => {
 
   &__due--overdue {
     color: var(--crm-danger);
+  }
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 </style>

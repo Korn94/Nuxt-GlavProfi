@@ -1,7 +1,8 @@
 <!-- app/components/pages/Cabinet/Boards/Column.vue -->
 <!--
-  🧱 Колонка канбана: шапка (тип колонки, счётчик), список задач с drag & drop
-  (в т.ч. перенос между колонками) и быстрое добавление задачи.
+  🧱 Колонка канбана: шапка (тип колонки, счётчик), быстрое добавление задачи
+  (с дедлайном, кнопка — над списком) и список задач с drag & drop и кнопками
+  быстрого завершения / возврата в работу.
 -->
 <template>
   <section class="kb-col" :class="`kb-col--${column.kind}`">
@@ -27,25 +28,7 @@
       </button>
     </header>
 
-    <VueDraggable
-      v-model="tasksModel"
-      class="kb-col__tasks"
-      group="board-tasks"
-      item-key="id"
-      :disabled="!canDrag"
-      @end="onTasksEnd"
-    >
-      <PagesCabinetBoardsTaskCard
-        v-for="task in tasksModel"
-        :key="task.id"
-        :task="task"
-        @open="emit('open-task', task.id)"
-      />
-    </VueDraggable>
-
-    <p v-if="tasksModel.length === 0" class="kb-col__empty">Задач нет</p>
-
-    <button v-if="canCreate" class="kb-col__add" @click="startCreate">
+    <button v-if="canCreate && !creating" class="kb-col__add" @click="startCreate">
       <Icon name="mdi:plus" size="14" />
       Задача
     </button>
@@ -58,6 +41,10 @@
         placeholder="Название задачи"
         maxlength="255"
       />
+      <div class="crm-field">
+        <label class="crm-field__label">Срок</label>
+        <input v-model="newDueDate" class="crm-input" type="date" />
+      </div>
       <div class="kb-col__form-actions">
         <button type="button" class="crm-btn crm-btn--ghost crm-btn--sm" @click="cancelCreate">
           Отмена
@@ -71,6 +58,28 @@
         </button>
       </div>
     </form>
+
+    <VueDraggable
+      v-model="tasksModel"
+      class="kb-col__tasks"
+      group="board-tasks"
+      item-key="id"
+      :disabled="!canDrag"
+      @end="onTasksEnd"
+    >
+      <PagesCabinetBoardsTaskCard
+        v-for="task in tasksModel"
+        :key="task.id"
+        :task="task"
+        :quick-action="quickActionOf(task)"
+        :quick-hint="quickHintOf(task)"
+        :pending="pendingTaskId === task.id"
+        @open="emit('open-task', task.id)"
+        @quick-action="runQuickAction(task.id, quickActionOf(task))"
+      />
+    </VueDraggable>
+
+    <p v-if="!creating && tasksModel.length === 0" class="kb-col__empty">Задач нет</p>
   </section>
 </template>
 
@@ -99,6 +108,12 @@ const { can } = usePermissions()
 
 const canCreate = computed(() => can('boards', 'create'))
 const canEdit = computed(() => can('boards', 'edit'))
+
+/** Завершающая колонка доски: перенос в неё = «задача завершена» (`completedDate` ставит сервер) */
+const doneColumn = computed(() => store.columns.find(column => column.kind === 'done') ?? null)
+
+/** Первая незавершающая колонка — куда «вернуть в работу» задачу из завершающей */
+const restoreColumn = computed(() => store.columns.find(column => column.kind !== 'done') ?? null)
 
 const kindLabel = computed(() => {
   if (props.column.kind === 'done') return 'Финал'
@@ -133,17 +148,21 @@ function onTasksEnd(): void {
 // ── Быстрое создание задачи ────────────────────────────────────────
 const creating = ref(false)
 const newTitle = ref('')
+/** Дедлайн новой задачи ('YYYY-MM-DD'; пусто — без срока) */
+const newDueDate = ref('')
 const creatingTask = ref(false)
 const canSubmit = computed(() => newTitle.value.trim().length > 0)
 
 function startCreate(): void {
   creating.value = true
   newTitle.value = ''
+  newDueDate.value = ''
 }
 
 function cancelCreate(): void {
   creating.value = false
   newTitle.value = ''
+  newDueDate.value = ''
 }
 
 async function submitCreate(): Promise<void> {
@@ -153,14 +172,89 @@ async function submitCreate(): Promise<void> {
     await store.createTask({
       title: newTitle.value.trim(),
       columnId: props.column.id,
-      priority: 'medium'
+      priority: 'medium',
+      dueDate: newDueDate.value || null
     })
     newTitle.value = ''
+    newDueDate.value = ''
     creating.value = false
   } catch (error: any) {
     notifications.error(error?.data?.statusMessage || 'Не удалось создать задачу')
   } finally {
     creatingTask.value = false
+  }
+}
+
+// ── Быстрое завершение / возврат задачи ────────────────────────────
+type QuickAction = 'complete' | 'restore'
+
+/** ID задачи, для которой сейчас выполняется быстрое действие (кнопка показывает спиннер) */
+const pendingTaskId = ref<number | null>(null)
+
+/**
+ * Завершённая задача (есть `completedDate` или лежит в завершающей колонке) — можно
+ * «вернуть» в работу; остальные — «завершить». Кнопка «Завершить» есть всегда
+ * (даже если завершающей колонки ещё нет) — тогда она показывает подсказку,
+ * как её назначить, чтобы фича была обнаружима.
+ */
+function quickActionOf(task: BoardTaskWithSubtasksDto): QuickAction | null {
+  if (!canEdit.value) return null
+  const completed =
+    Boolean(task.completedDate) ||
+    (doneColumn.value !== null && task.columnId === doneColumn.value.id)
+  if (completed) {
+    const target = restoreColumn.value
+    return target && target.id !== task.columnId ? 'restore' : null
+  }
+  return 'complete'
+}
+
+/** Колонка, похожая на завершающую по названию (когда тип «Завершающая» ещё не задан) */
+const DONE_COLUMN_NAME_RE = /^(готово|выполнено|завершено|сделано|done)$/i
+const doneColumnByName = computed(() => {
+  const columns = [...store.columns].reverse()
+  return columns.find(column => DONE_COLUMN_NAME_RE.test(column.name.trim())) ?? null
+})
+
+/** Подсказка кнопки «Завершить», когда на доске не назначена завершающая колонка */
+const quickHint = computed(() => {
+  if (doneColumn.value) return null
+  const guess = doneColumnByName.value
+  return guess
+    ? `Колонка «${guess.name}» не помечена завершающей — откройте её настройки и выберите тип «Завершающая»`
+    : 'На доске нет завершающей колонки — задайте тип «Завершающая» в настройках колонки'
+})
+
+/** Подсказка — только для «Завершить» (у «Вернуть» остаётся стандартный title) */
+function quickHintOf(task: BoardTaskWithSubtasksDto): string | null {
+  return quickActionOf(task) === 'complete' ? quickHint.value : null
+}
+
+async function runQuickAction(taskId: number, action: QuickAction | null): Promise<void> {
+  if (!action || pendingTaskId.value !== null) return
+  const target = action === 'complete' ? doneColumn.value : restoreColumn.value
+  if (!target) {
+    notifications.warning(
+      action === 'complete'
+        ? quickHint.value ?? 'На доске нет завершающей колонки'
+        : 'На доске нет незавершающей колонки — задачу некуда вернуть'
+    )
+    return
+  }
+  pendingTaskId.value = taskId
+  try {
+    // Завершённость определяется типом колонки: перенос в done ставит completedDate,
+    // перенос из done — сбрасывает (делает сервер, service.ts → updateTask)
+    await store.updateTask(taskId, { columnId: target.id })
+    // Перенос в другую колонку ставит задачу в конец — перечитываем порядок
+    await store.refreshSnapshot()
+    notifications.success(
+      action === 'complete' ? 'Задача завершена' : 'Задача возвращена в работу'
+    )
+  } catch (error: any) {
+    notifications.error(error?.data?.statusMessage || 'Не удалось переместить задачу')
+  } finally {
+    pendingTaskId.value = null
   }
 }
 </script>
@@ -268,7 +362,7 @@ async function submitCreate(): Promise<void> {
     display: flex;
     align-items: center;
     gap: 6px;
-    margin: 0 8px 8px;
+    margin: 8px 8px 0;
     padding: 6px 8px;
     background: transparent;
     border: 1px dashed var(--crm-border-hover);
@@ -290,7 +384,7 @@ async function submitCreate(): Promise<void> {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 0 8px 8px;
+    padding: 8px 8px 0;
   }
 
   &__form-actions {
