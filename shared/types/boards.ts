@@ -19,6 +19,11 @@
  *   import { BoardColumnKindSchema, getBoardRoomName, type BoardChangedPayload } from 'shared/types/boards'
  */
 import { z } from 'zod'
+import {
+  BOARD_TASK_DATE_RANGE_ERROR,
+  getBoardTaskDateError,
+  normalizeBoardDayKey
+} from '../utils/boardTaskDates'
 
 // ============================================
 // 🎯 ПЕРЕЧИСЛЕНИЯ
@@ -238,8 +243,24 @@ export const BoardColumnUpdateSchema = BoardColumnCreateSchema.partial()
 export type BoardColumnCreateInput = z.infer<typeof BoardColumnCreateSchema>
 export type BoardColumnUpdateInput = z.infer<typeof BoardColumnUpdateSchema>
 
-/** Создание/обновление задачи */
-export const BoardTaskCreateSchema = z.object({
+/**
+ * Дата задачи: календарный день 'YYYY-MM-DD' (по МСК).
+ * Принимаем и полный datetime ('2026-01-12 00:00:00') — приводим к дню;
+ * пустая строка → null (дата не задана), мусор → ошибка «Некорректная дата».
+ */
+const BoardTaskDateSchema = z
+  .string()
+  .trim()
+  .max(32)
+  .transform(value => (value === '' ? null : normalizeBoardDayKey(value)))
+  .refine(value => value === null || value.length > 0, { message: 'Некорректная дата' })
+
+/**
+ * Создание/обновление задачи.
+ * Базовая схема без сверки дат: из неё делается `.partial()` для обновления,
+ * где вторая дата может прийти из текущей строки БД (сверку делает сервис).
+ */
+const BoardTaskBaseSchema = z.object({
   title: z.string().trim().min(1).max(255),
   description: z.string().trim().max(5000).nullish(),
   columnId: IdSchema,
@@ -247,10 +268,18 @@ export const BoardTaskCreateSchema = z.object({
   priority: BoardTaskPrioritySchema.default(BOARD_TASK_PRIORITY_DEFAULT),
   assignedTo: IdSchema.nullish(),
   /** Дата начала задачи ('YYYY-MM-DD'; необязательна) */
-  startDate: z.string().trim().max(32).nullish(),
-  dueDate: z.string().trim().max(32).nullish()
+  startDate: BoardTaskDateSchema.nullish(),
+  /** Срок выполнения ('YYYY-MM-DD'; необязателен, не раньше даты начала) */
+  dueDate: BoardTaskDateSchema.nullish()
 })
-export const BoardTaskUpdateSchema = BoardTaskCreateSchema.partial()
+
+/** Создание задачи: срок не может быть раньше даты начала */
+export const BoardTaskCreateSchema = BoardTaskBaseSchema.refine(
+  value => !getBoardTaskDateError(value.startDate, value.dueDate),
+  { message: BOARD_TASK_DATE_RANGE_ERROR, path: ['dueDate'] }
+)
+/** Частичное обновление: сверку «начало ≤ срок» выполняет сервис (по итоговой паре дат) */
+export const BoardTaskUpdateSchema = BoardTaskBaseSchema.partial()
 export type BoardTaskCreateInput = z.infer<typeof BoardTaskCreateSchema>
 export type BoardTaskUpdateInput = z.infer<typeof BoardTaskUpdateSchema>
 

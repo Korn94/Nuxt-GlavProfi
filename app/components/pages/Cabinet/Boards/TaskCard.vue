@@ -1,6 +1,7 @@
 <!-- app/components/pages/Cabinet/Boards/TaskCard.vue -->
 <!--
-  🃏 Карточка задачи на канбане: заголовок, даты (начало / срок), прогресс подзадач и шкала приоритета
+  🃏 Карточка задачи на канбане: заголовок, период (начало → срок) с подсказкой состояния срока
+  («Осталось 3 дня» / «Просрочено 2 дня» / «Срок сегодня»), прогресс подзадач и шкала приоритета
   (тонкая линия из 10 прямоугольников внизу карточки — TaskPriorityScale).
   Клик — открыть модалку задачи (её показывает Board.vue).
   Быстрое действие в шапке (`quickAction`): завершить задачу / вернуть в работу —
@@ -34,20 +35,24 @@
 
     <p v-if="task.description" class="task-card__desc">{{ task.description }}</p>
 
-    <div v-if="task.startDate || task.dueDate || subtasksTotal > 0" class="task-card__meta">
-      <span v-if="task.startDate" class="task-card__start" title="Дата начала">
-        <Icon name="mdi:calendar-start" size="12" />
-        {{ formatDate(task.startDate) }}
+    <div v-if="datesText || deadline.label || subtasksTotal > 0" class="task-card__meta">
+      <span
+        v-if="datesText"
+        class="task-card__dates"
+        :class="`task-card__dates--${deadline.tone}`"
+        :title="deadline.tooltip"
+      >
+        <Icon :name="datesIcon" size="12" />
+        {{ datesText }}
       </span>
 
       <span
-        v-if="task.dueDate"
-        class="task-card__due"
-        :class="{ 'task-card__due--overdue': isOverdue }"
-        title="Срок"
+        v-if="deadline.label"
+        class="task-card__deadline"
+        :class="`task-card__deadline--${deadline.tone}`"
+        :title="deadline.tooltip"
       >
-        <Icon name="mdi:calendar-end" size="12" />
-        {{ formatDate(task.dueDate) }}
+        {{ deadline.label }}
       </span>
 
       <span v-if="subtasksTotal > 0" class="task-card__subtasks">
@@ -63,6 +68,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { BoardTaskWithSubtasksDto } from 'shared/types/boards'
+import {
+  getBoardTaskDatesIcon,
+  getBoardTaskDatesText,
+  getBoardTaskDeadlineState
+} from 'shared/utils/boardTaskDates'
 
 const props = defineProps<{
   task: BoardTaskWithSubtasksDto
@@ -91,20 +101,17 @@ const subtasksDone = computed(() => props.task.subtasks.filter(item => item.isCo
 
 const isCompleted = computed(() => Boolean(props.task.completedDate))
 
-/** 'YYYY-MM-DD HH:MM:SS' / ISO → 'DD.MM.YYYY' */
-function formatDate(value: string | null): string {
-  if (!value) return ''
-  const datePart = value.slice(0, 10)
-  const [year, month, day] = datePart.split('-')
-  if (!year || !month || !day) return datePart
-  return `${day}.${month}.${year}`
-}
+/**
+ * Состояние срока (тон + подпись + тултип). Пересчитывается при изменении задачи;
+ * «сегодня» берётся по МСК (см. shared/utils/boardTaskDates).
+ */
+const deadline = computed(() => getBoardTaskDeadlineState(props.task))
 
-const isOverdue = computed(() => {
-  const value = props.task.dueDate
-  if (!value || isCompleted.value) return false
-  return value.slice(0, 10) < new Date().toISOString().slice(0, 10)
-})
+/** Период одной строкой: «12.01 → 20.01» / «с 12.01» / «до 20.01» */
+const datesText = computed(() => getBoardTaskDatesText(props.task))
+
+/** Иконка периода: обе даты / только начало / только срок */
+const datesIcon = computed(() => getBoardTaskDatesIcon(props.task))
 </script>
 
 <style lang="scss" scoped>
@@ -221,8 +228,8 @@ const isOverdue = computed(() => {
     margin-top: 2px;
   }
 
-  &__start,
-  &__due,
+  &__dates,
+  &__deadline,
   &__subtasks {
     display: inline-flex;
     align-items: center;
@@ -231,8 +238,48 @@ const isOverdue = computed(() => {
     color: var(--crm-text-muted);
   }
 
-  &__due--overdue {
-    color: var(--crm-danger);
+  // Период «12.01 → 20.01»: краснеет при просрочке, зелёный у завершённой задачи
+  &__dates {
+    &--overdue {
+      color: var(--crm-danger);
+    }
+
+    &--today {
+      color: var(--crm-warning);
+    }
+  }
+
+  // Чип состояния срока: «Осталось 3 дня» / «Просрочено 2 дня» / «Срок сегодня»
+  &__deadline {
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-weight: 600;
+    white-space: nowrap;
+
+    &--overdue {
+      color: var(--crm-danger);
+      background: var(--crm-danger-dim);
+    }
+
+    &--today {
+      color: var(--crm-warning);
+      background: var(--crm-warning-dim);
+    }
+
+    &--soon {
+      color: var(--crm-accent);
+      background: var(--crm-accent-dim);
+    }
+
+    &--planned {
+      color: var(--crm-text-muted);
+      background: var(--crm-bg-overlay);
+    }
+
+    &--done {
+      color: var(--crm-success);
+      background: var(--crm-success-dim);
+    }
   }
 }
 

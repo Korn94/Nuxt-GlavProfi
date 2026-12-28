@@ -35,6 +35,8 @@ import type {
   BoardTaskWithSubtasksDto
 } from 'shared/types/boards'
 import { notifyBoardChanged } from '../../socket/handlers/boards'
+import { toDbDateTime } from 'shared/utils/objectDates'
+import { getBoardTaskDateError, normalizeBoardDayKey } from 'shared/utils/boardTaskDates'
 import { mapBoard, mapColumn, mapComment, mapFolder, mapSubtask, mapTask } from './mappers'
 import * as repo from './repository'
 
@@ -97,6 +99,29 @@ async function requireComment(commentId: number) {
   const comment = await repo.selectCommentById(commentId)
   if (!comment) notFound('Комментарий не найден')
   return comment
+}
+
+/** Строка БД/вход → значение для DATETIME ('YYYY-MM-DD 00:00:00') или null */
+function toTaskDateValue(value: string | null | undefined): string | null {
+  return toDbDateTime(normalizeBoardDayKey(value))
+}
+
+/**
+ * Проверить и нормализовать пару дат задачи (начало / срок).
+ * Срок раньше даты начала → 400 с понятным сообщением
+ * (для PATCH проверяется ИТОГОВАЯ пара: текущая строка + изменения).
+ */
+function resolveTaskDates(
+  startDate: string | null | undefined,
+  dueDate: string | null | undefined
+): { startDate: string | null; dueDate: string | null } {
+  const startDay = normalizeBoardDayKey(startDate)
+  const dueDay = normalizeBoardDayKey(dueDate)
+  const dateError = getBoardTaskDateError(startDay, dueDay)
+  if (dateError) {
+    throw createError({ statusCode: 400, statusMessage: dateError })
+  }
+  return { startDate: toTaskDateValue(startDay), dueDate: toTaskDateValue(dueDay) }
 }
 
 /** Финальная ли колонка (kind === 'done') */
@@ -326,6 +351,9 @@ export async function createTask(
   await requireBoard(boardId)
   await requireColumnInBoard(boardId, input.columnId)
 
+  // Срок не может быть раньше даты начала + даты нормализуем к «дню» для DATETIME
+  const dates = resolveTaskDates(input.startDate, input.dueDate)
+
   const order = (await repo.selectMaxTaskOrder(input.columnId)) + 1
   const created = await repo.insertTask({
     boardId,
@@ -334,8 +362,8 @@ export async function createTask(
     description: input.description ?? null,
     priority: input.priority,
     assignedTo: input.assignedTo ?? null,
-    startDate: input.startDate ?? null,
-    dueDate: input.dueDate ?? null,
+    startDate: dates.startDate,
+    dueDate: dates.dueDate,
     order,
     createdBy: userId
   })
@@ -352,14 +380,20 @@ export async function createTask(
 export async function updateTask(taskId: number, input: BoardTaskUpdateInput): Promise<BoardTaskDto> {
   const current = await requireTask(taskId)
 
+  // В PATCH может прийти только одна из дат — сверяем итоговую пару
+  const dates = resolveTaskDates(
+    input.startDate !== undefined ? input.startDate : current.startDate,
+    input.dueDate !== undefined ? input.dueDate : current.dueDate
+  )
+
   const patch: Parameters<typeof repo.updateTaskById>[1] = {
     title: input.title,
     description: input.description,
     priority: input.priority,
-    assignedTo: input.assignedTo,
-    startDate: input.startDate,
-    dueDate: input.dueDate
+    assignedTo: input.assignedTo
   }
+  if (input.startDate !== undefined) patch.startDate = dates.startDate
+  if (input.dueDate !== undefined) patch.dueDate = dates.dueDate
 
   if (input.columnId !== undefined && input.columnId !== current.columnId) {
     await requireColumnInBoard(current.boardId, input.columnId)

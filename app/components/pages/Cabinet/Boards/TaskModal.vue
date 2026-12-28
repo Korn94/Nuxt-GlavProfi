@@ -3,6 +3,9 @@
   🗒️ Модалка задачи: поля (название, описание, приоритет — шкала 1..10 с ползунком,
   колонка, дата начала, срок), подзадачи и комментарии. Задача берётся из снапшота стора по `taskId`,
   поэтому изменения из других вкладок подхватываются автоматически.
+  Даты: срок не может быть раньше даты начала (подсветка + блокировка «Сохранить»),
+  пресеты срока («Сегодня / Завтра / +7 дн. / +30 дн. / = начало») и сводка периода
+  («Длительность: 9 дней · Осталось 8 дней») — см. shared/utils/boardTaskDates.
 -->
 <template>
   <PagesCabinetUiModal
@@ -50,18 +53,72 @@
 
           <div class="crm-field">
             <label class="crm-field__label">Начало</label>
-            <input v-model="form.startDate" class="crm-input" type="date" :disabled="!canEdit" />
+            <input
+              v-model="form.startDate"
+              class="crm-input"
+              :class="{ 'task-modal__input--invalid': Boolean(dateError) }"
+              type="date"
+              :max="form.dueDate || undefined"
+              :disabled="!canEdit"
+              :title="startDateTitle"
+            />
           </div>
 
           <div class="crm-field">
             <label class="crm-field__label">Срок</label>
-            <input v-model="form.dueDate" class="crm-input" type="date" :disabled="!canEdit" />
+            <input
+              v-model="form.dueDate"
+              class="crm-input"
+              :class="{ 'task-modal__input--invalid': Boolean(dateError) }"
+              type="date"
+              :min="form.startDate || undefined"
+              :disabled="!canEdit"
+              :title="dueDateTitle"
+            />
           </div>
         </div>
 
+        <!-- Быстрые пресеты срока: от сегодняшнего дня, но не раньше даты начала -->
+        <div v-if="canEdit" class="task-modal__presets">
+          <span class="task-modal__presets-label">Срок:</span>
+          <button
+            v-for="preset in duePresets"
+            :key="preset.key"
+            type="button"
+            class="task-modal__preset"
+            :class="{ 'task-modal__preset--active': form.dueDate === presetDay(preset.days) }"
+            :title="`Срок: ${formatBoardDayLong(presetDay(preset.days))}`"
+            @click="applyDuePreset(preset.days)"
+          >
+            {{ preset.label }}
+          </button>
+          <button
+            type="button"
+            class="task-modal__preset"
+            :class="{
+              'task-modal__preset--active': Boolean(form.startDate) && form.dueDate === form.startDate
+            }"
+            :disabled="!form.startDate"
+            :title="
+              form.startDate
+                ? `Срок = начало: ${formatBoardDayLong(form.startDate)}`
+                : 'Сначала укажите дату начала'
+            "
+            @click="applyDuePresetEqualStart"
+          >
+            = начало
+          </button>
+        </div>
+
+        <p v-if="dateError" class="task-modal__error">
+          <Icon name="mdi:alert-circle-outline" size="14" />
+          {{ dateError }}
+        </p>
+        <p v-else-if="rangeSummary" class="task-modal__summary">{{ rangeSummary }}</p>
+
         <p v-if="task.completedDate" class="task-modal__done">
           <Icon name="mdi:check-circle-outline" size="14" />
-          Завершена: {{ formatDate(task.completedDate) }}
+          Завершена: {{ completedText }}
         </p>
       </form>
 
@@ -101,6 +158,17 @@ import { useBoardsStore } from 'stores/boards'
 import { usePermissions } from '~/composables/usePermissions'
 import { useNotifications } from '~/composables/useNotifications'
 import { BOARD_TASK_PRIORITY_DEFAULT, type BoardTaskPriority } from 'shared/types/boards'
+import {
+  BOARD_TASK_DUE_PRESETS,
+  formatBoardDayLong,
+  getBoardTaskDateError,
+  getBoardTaskDeadlineState,
+  getBoardTaskDuePresetDay,
+  getBoardTaskFinishText,
+  getBoardTaskRangeSummary,
+  normalizeBoardDayKey,
+  todayMskDayKey
+} from 'shared/utils/boardTaskDates'
 
 const props = defineProps<{ taskId: number | null }>()
 
@@ -127,30 +195,81 @@ const form = reactive({
   dueDate: ''
 })
 
+/** Сегодняшний день по МСК — обновляем при открытии задачи (пресеты и «осталось» не устареют) */
+const todayDay = ref(todayMskDayKey())
+
+/** Пресеты срока: «Сегодня» / «Завтра» / «+7 дн.» / «+30 дн.» */
+const duePresets = BOARD_TASK_DUE_PRESETS
+
 watch(
   () => props.taskId,
   () => {
     const current = task.value
     if (!current) return
+    todayDay.value = todayMskDayKey()
     form.title = current.title
     form.description = current.description ?? ''
     form.columnId = current.columnId ?? store.columns[0]?.id ?? 0
     form.priority = current.priority
-    form.startDate = current.startDate ? current.startDate.slice(0, 10) : ''
-    form.dueDate = current.dueDate ? current.dueDate.slice(0, 10) : ''
+    form.startDate = normalizeBoardDayKey(current.startDate)
+    form.dueDate = normalizeBoardDayKey(current.dueDate)
   },
   { immediate: true }
 )
 
-const canSubmit = computed(() => form.title.trim().length > 0)
+/** Срок не может быть раньше даты начала (та же проверка, что на сервере) */
+const dateError = computed(() => getBoardTaskDateError(form.startDate, form.dueDate))
 
-/** 'YYYY-MM-DD HH:MM:SS' / ISO → 'DD.MM.YYYY' */
-function formatDate(value: string | null): string {
+const canSubmit = computed(() => form.title.trim().length > 0 && !dateError.value)
+
+/** Состояние срока по текущим значениям формы (для подсказок у полей) */
+const formDateState = computed(() =>
+  getBoardTaskDeadlineState({ startDate: form.startDate, dueDate: form.dueDate }, todayDay.value)
+)
+
+const startDateTitle = computed(() =>
+  form.startDate ? `Начало: ${formatBoardDayLong(form.startDate)}` : 'Дата начала'
+)
+
+const dueDateTitle = computed(() => {
+  if (!form.dueDate) return 'Срок'
+  const base = `Срок: ${formatBoardDayLong(form.dueDate)}`
+  return formDateState.value.label ? `${base} · ${formDateState.value.label}` : base
+})
+
+/** Сводка периода под полями: «Длительность: 9 дней · Осталось 8 дней» */
+const rangeSummary = computed(() => {
+  // Для завершённых задач статус показывает отдельная строка «Завершена…»
+  if (task.value?.completedDate) return ''
+  return getBoardTaskRangeSummary({ startDate: form.startDate, dueDate: form.dueDate }, todayDay.value)
+})
+
+/** «в срок» / «с опозданием на 2 дня» — для строки «Завершена…» */
+const finishText = computed(() =>
+  task.value ? getBoardTaskFinishText({ dueDate: task.value.dueDate, completedDate: task.value.completedDate }) : ''
+)
+
+/** Строка «Пн, 12 января 2026 · в срок» для завершённой задачи */
+const completedText = computed(() => {
+  const value = task.value?.completedDate
   if (!value) return ''
-  const datePart = value.slice(0, 10)
-  const [year, month, day] = datePart.split('-')
-  if (!year || !month || !day) return datePart
-  return `${day}.${month}.${year}`
+  const base = formatBoardDayLong(value)
+  return finishText.value ? `${base} · ${finishText.value}` : base
+})
+
+/** День срока по пресету (не раньше даты начала) */
+function presetDay(days: number): string {
+  return getBoardTaskDuePresetDay(days, form.startDate, todayDay.value)
+}
+
+function applyDuePreset(days: number): void {
+  if (!canEdit.value) return
+  form.dueDate = presetDay(days)
+}
+
+function applyDuePresetEqualStart(): void {
+  if (!canEdit.value || !form.startDate) return
+  form.dueDate = form.startDate
 }
 
 async function save(): Promise<void> {
@@ -219,6 +338,72 @@ async function remove(): Promise<void> {
     @media (max-width: 640px) {
       grid-template-columns: 1fr;
     }
+  }
+
+  // Строка пресетов срока: подпись + чипы «Сегодня / Завтра / +7 дн. / +30 дн. / = начало»
+  &__presets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: -4px;
+  }
+
+  &__presets-label {
+    font-size: var(--crm-text-xs);
+    color: var(--crm-text-muted);
+  }
+
+  &__preset {
+    padding: 3px 9px;
+    background: var(--crm-bg-elevated);
+    border: 1px solid var(--crm-border);
+    border-radius: 999px;
+    color: var(--crm-text-muted);
+    font-size: var(--crm-text-xs);
+    font-family: inherit;
+    line-height: 1.3;
+    cursor: pointer;
+    transition: var(--crm-transition);
+
+    &:hover:not(:disabled) {
+      border-color: var(--crm-accent-border);
+      background: var(--crm-accent-dim);
+      color: var(--crm-accent);
+    }
+
+    &--active {
+      border-color: var(--crm-accent-border);
+      background: var(--crm-accent-dim);
+      color: var(--crm-accent);
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.5;
+    }
+  }
+
+  // Ошибка диапазона дат: «Срок не может быть раньше даты начала»
+  &__error {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: -4px 0 0;
+    font-size: var(--crm-text-sm);
+    color: var(--crm-danger);
+  }
+
+  // Сводка периода: «Длительность: 9 дней · Осталось 8 дней»
+  &__summary {
+    margin: -4px 0 0;
+    font-size: var(--crm-text-sm);
+    color: var(--crm-text-muted);
+  }
+
+  // Поле даты с ошибкой диапазона (перекрывает рамку .crm-input)
+  &__input--invalid {
+    border-color: var(--crm-danger);
   }
 
   &__done {

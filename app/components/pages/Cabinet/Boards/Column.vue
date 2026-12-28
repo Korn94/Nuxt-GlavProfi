@@ -3,6 +3,8 @@
   🧱 Колонка канбана: шапка (точка-индикатор типа колонки, счётчик), быстрое добавление задачи
   (с необязательными приоритетом 1..10, датой начала и сроком, кнопка — над списком) и список задач
   с drag & drop и кнопками быстрого завершения / возврата в работу.
+  Даты: срок не может быть раньше даты начала (подсветка + блокировка «Добавить»),
+  пресеты срока («Сегодня / Завтра / +7 дн. / = начало») — см. shared/utils/boardTaskDates.
 -->
 <template>
   <section class="kb-col" :class="`kb-col--${column.kind}`">
@@ -54,31 +56,69 @@
       <div class="kb-col__dates">
         <label
           class="kb-col__date"
-          :class="{ 'kb-col__date--set': Boolean(newStartDate) }"
-          title="Дата начала"
+          :class="{
+            'kb-col__date--set': Boolean(newStartDate),
+            'kb-col__date--invalid': Boolean(dateError)
+          }"
+          :title="startDateTitle"
         >
           <Icon name="mdi:calendar-start" size="13" />
           <input
             v-model="newStartDate"
             class="kb-col__date-input"
             type="date"
+            :max="newDueDate || undefined"
             aria-label="Дата начала"
           />
         </label>
         <label
           class="kb-col__date"
-          :class="{ 'kb-col__date--set': Boolean(newDueDate) }"
-          title="Срок"
+          :class="{
+            'kb-col__date--set': Boolean(newDueDate),
+            'kb-col__date--invalid': Boolean(dateError)
+          }"
+          :title="dueDateTitle"
         >
           <Icon name="mdi:calendar-end" size="13" />
           <input
             v-model="newDueDate"
             class="kb-col__date-input"
             type="date"
+            :min="newStartDate || undefined"
             aria-label="Срок"
           />
         </label>
       </div>
+
+      <!-- Пресеты срока: от сегодняшнего дня, но не раньше даты начала -->
+      <div class="kb-col__presets">
+        <button
+          v-for="preset in duePresets"
+          :key="preset.key"
+          type="button"
+          class="kb-col__preset"
+          :class="{ 'kb-col__preset--active': newDueDate === presetDay(preset.days) }"
+          :title="`Срок: ${formatBoardDayLong(presetDay(preset.days))}`"
+          @click="applyDuePreset(preset.days)"
+        >
+          {{ preset.label }}
+        </button>
+        <button
+          v-if="newStartDate"
+          type="button"
+          class="kb-col__preset"
+          :class="{ 'kb-col__preset--active': newDueDate === newStartDate }"
+          title="Поставить срок равным дате начала"
+          @click="applyDuePresetEqualStart"
+        >
+          = начало
+        </button>
+      </div>
+
+      <p v-if="dateError" class="kb-col__error">
+        <Icon name="mdi:alert-circle-outline" size="12" />
+        {{ dateError }}
+      </p>
       <div class="kb-col__form-actions">
         <button type="button" class="crm-btn crm-btn--ghost crm-btn--sm" @click="cancelCreate">
           Отмена
@@ -125,6 +165,14 @@ import { usePermissions } from '~/composables/usePermissions'
 import { useNotifications } from '~/composables/useNotifications'
 import { BOARD_TASK_PRIORITY_DEFAULT } from 'shared/types/boards'
 import type { BoardColumnDto, BoardTaskWithSubtasksDto } from 'shared/types/boards'
+import {
+  BOARD_TASK_DUE_PRESETS,
+  formatBoardDayLong,
+  getBoardTaskDateError,
+  getBoardTaskDeadlineState,
+  getBoardTaskDuePresetDay,
+  todayMskDayKey
+} from 'shared/utils/boardTaskDates'
 
 const props = defineProps<{
   column: BoardColumnDto
@@ -190,7 +238,49 @@ const newStartDate = ref('')
 /** Дедлайн новой задачи ('YYYY-MM-DD'; пусто — без срока) */
 const newDueDate = ref('')
 const creatingTask = ref(false)
-const canSubmit = computed(() => newTitle.value.trim().length > 0)
+
+/** Сегодняшний день по МСК — обновляем при открытии формы, чтобы пресеты не устарели */
+const todayDay = ref(todayMskDayKey())
+
+/** В колонке показываем только первые три пресета: «Сегодня», «Завтра», «+7 дн.» */
+const duePresets = BOARD_TASK_DUE_PRESETS.slice(0, 3)
+
+/** Срок не может быть раньше даты начала (та же проверка, что на сервере) */
+const dateError = computed(() => getBoardTaskDateError(newStartDate.value, newDueDate.value))
+
+const canSubmit = computed(() => newTitle.value.trim().length > 0 && !dateError.value)
+
+/** Состояние срока для подсказки у поля «Срок» («Осталось 3 дня» / «Просрочено 2 дня») */
+const dateState = computed(() =>
+  getBoardTaskDeadlineState(
+    { startDate: newStartDate.value, dueDate: newDueDate.value },
+    todayDay.value
+  )
+)
+
+const startDateTitle = computed(() =>
+  newStartDate.value ? `Начало: ${formatBoardDayLong(newStartDate.value)}` : 'Дата начала'
+)
+
+const dueDateTitle = computed(() => {
+  if (!newDueDate.value) return 'Срок'
+  const base = `Срок: ${formatBoardDayLong(newDueDate.value)}`
+  return dateState.value.label ? `${base} · ${dateState.value.label}` : base
+})
+
+/** День срока по пресету (не раньше даты начала) */
+function presetDay(days: number): string {
+  return getBoardTaskDuePresetDay(days, newStartDate.value, todayDay.value)
+}
+
+function applyDuePreset(days: number): void {
+  newDueDate.value = presetDay(days)
+}
+
+function applyDuePresetEqualStart(): void {
+  if (!newStartDate.value) return
+  newDueDate.value = newStartDate.value
+}
 
 function resetCreateForm(): void {
   newTitle.value = ''
@@ -201,6 +291,7 @@ function resetCreateForm(): void {
 
 function startCreate(): void {
   creating.value = true
+  todayDay.value = todayMskDayKey()
   resetCreateForm()
 }
 
@@ -439,6 +530,48 @@ async function runQuickAction(taskId: number, action: QuickAction | null): Promi
     gap: 6px;
   }
 
+  // Пресеты срока («Сегодня» / «Завтра» / «+7 дн.» / «= начало»)
+  &__presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  &__preset {
+    padding: 3px 7px;
+    background: var(--crm-bg-elevated);
+    border: 1px solid var(--crm-border);
+    border-radius: 999px;
+    color: var(--crm-text-muted);
+    font-size: var(--crm-text-xs);
+    font-family: inherit;
+    line-height: 1.3;
+    cursor: pointer;
+    transition: var(--crm-transition);
+
+    &:hover {
+      border-color: var(--crm-accent-border);
+      background: var(--crm-accent-dim);
+      color: var(--crm-accent);
+    }
+
+    &--active {
+      border-color: var(--crm-accent-border);
+      background: var(--crm-accent-dim);
+      color: var(--crm-accent);
+    }
+  }
+
+  // Ошибка диапазона дат: «Срок не может быть раньше даты начала»
+  &__error {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    font-size: var(--crm-text-xs);
+    color: var(--crm-danger);
+  }
+
   // Поле даты: иконка-смысл (начало / срок) внутри рамки, без лейбла
   &__date {
     display: flex;
@@ -461,6 +594,12 @@ async function runQuickAction(taskId: number, action: QuickAction | null): Promi
     // Дата задана — иконка подсвечивается акцентом
     &--set {
       color: var(--crm-accent);
+    }
+
+    // Срок раньше даты начала — поле и иконка красные
+    &--invalid {
+      border-color: var(--crm-danger);
+      color: var(--crm-danger);
     }
   }
 
