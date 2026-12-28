@@ -1,7 +1,7 @@
 <!-- app/components/pages/Cabinet/Boards/TaskModal.vue -->
 <!--
-  🗒️ Модалка задачи: поля (название, описание, колонка, приоритет, срок),
-  подзадачи и комментарии. Задача берётся из снапшота стора по `taskId`,
+  🗒️ Модалка задачи: поля (название, описание, приоритет — шкала 1..10 с ползунком,
+  колонка, срок), подзадачи и комментарии. Задача берётся из снапшота стора по `taskId`,
   поэтому изменения из других вкладок подхватываются автоматически.
 -->
 <template>
@@ -29,6 +29,15 @@
           <textarea v-model="form.description" class="crm-input" rows="3" :disabled="!canEdit" />
         </div>
 
+        <div class="crm-field">
+          <label class="crm-field__label">Приоритет</label>
+          <PagesCabinetBoardsTaskPriorityScale
+            v-model="form.priority"
+            variant="slider"
+            :disabled="!canEdit"
+          />
+        </div>
+
         <div class="task-modal__row">
           <div class="crm-field">
             <label class="crm-field__label">Колонка</label>
@@ -36,16 +45,6 @@
               <option v-for="column in store.columns" :key="column.id" :value="column.id">
                 {{ column.name }}
               </option>
-            </select>
-          </div>
-
-          <div class="crm-field">
-            <label class="crm-field__label">Приоритет</label>
-            <select v-model="form.priority" class="crm-input" :disabled="!canEdit">
-              <option value="low">Низкий</option>
-              <option value="medium">Средний</option>
-              <option value="high">Высокий</option>
-              <option value="urgent">Срочно</option>
             </select>
           </div>
 
@@ -96,7 +95,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useBoardsStore } from 'stores/boards'
 import { usePermissions } from '~/composables/usePermissions'
 import { useNotifications } from '~/composables/useNotifications'
-import type { BoardTaskPriority } from 'shared/types/boards'
+import { BOARD_TASK_PRIORITY_DEFAULT, type BoardTaskPriority } from 'shared/types/boards'
 
 const props = defineProps<{ taskId: number | null }>()
 
@@ -116,7 +115,8 @@ const form = reactive({
   title: '',
   description: '',
   columnId: 0,
-  priority: 'medium' as BoardTaskPriority,
+  /** Приоритет по 10-балльной шкале (1..10) */
+  priority: BOARD_TASK_PRIORITY_DEFAULT as BoardTaskPriority,
   dueDate: ''
 })
 
@@ -199,7 +199,7 @@ async function remove(): Promise<void> {
 
   &__row {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
 
     @media (max-width: 640px) {

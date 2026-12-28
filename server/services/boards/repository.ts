@@ -397,7 +397,7 @@ export async function insertTask(values: {
   columnId: number
   title: string
   description: string | null
-  priority: 'low' | 'medium' | 'high' | 'urgent'
+  priority: number
   assignedTo: number | null
   dueDate: string | null
   order: number
@@ -415,7 +415,7 @@ export async function updateTaskById(
     columnId?: number
     title?: string
     description?: string | null
-    priority?: 'low' | 'medium' | 'high' | 'urgent'
+    priority?: number
     assignedTo?: number | null
     dueDate?: string | null
     order?: number

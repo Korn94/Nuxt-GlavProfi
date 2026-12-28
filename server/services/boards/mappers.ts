@@ -18,7 +18,7 @@ import type {
 import {
   BOARD_COLUMN_KINDS,
   BOARD_FOLDER_CATEGORIES,
-  BOARD_TASK_PRIORITIES
+  normalizeBoardTaskPriority
 } from 'shared/types/boards'
 
 type DateLike = Date | string | null | undefined
@@ -35,11 +35,9 @@ export function toColumnKind(value: unknown): BoardColumnKind {
   return BOARD_COLUMN_KINDS.includes(value as BoardColumnKind) ? (value as BoardColumnKind) : 'todo'
 }
 
-/** Нормализация приоритета задачи (неизвестное значение → 'medium') */
+/** Нормализация приоритета задачи: целое 1..10 (мусор/строка-enum → 5) */
 export function toTaskPriority(value: unknown): BoardTaskPriority {
-  return BOARD_TASK_PRIORITIES.includes(value as BoardTaskPriority)
-    ? (value as BoardTaskPriority)
-    : 'medium'
+  return normalizeBoardTaskPriority(value)
 }
 
 /** Нормализация категории папки (неизвестное значение → 'general') */
@@ -90,7 +88,7 @@ export interface TaskRow {
   columnId: number | null
   title: string
   description: string | null
-  priority: string | null
+  priority: number | string | null
   assignedTo: number | null
   dueDate: string | null
   completedDate: string | null

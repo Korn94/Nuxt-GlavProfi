@@ -1,6 +1,7 @@
 <!-- app/components/pages/Cabinet/Boards/TaskCard.vue -->
 <!--
-  🃏 Карточка задачи на канбане: заголовок, приоритет, срок, прогресс подзадач.
+  🃏 Карточка задачи на канбане: заголовок, срок, прогресс подзадач и шкала приоритета
+  (тонкая линия из 10 прямоугольников внизу карточки — TaskPriorityScale).
   Клик — открыть модалку задачи (её показывает Board.vue).
   Быстрое действие в шапке (`quickAction`): завершить задачу / вернуть в работу —
   обрабатывает колонка (перенос между колонками, см. Column.vue).
@@ -33,11 +34,7 @@
 
     <p v-if="task.description" class="task-card__desc">{{ task.description }}</p>
 
-    <div class="task-card__meta">
-      <span class="task-card__priority" :class="`task-card__priority--${task.priority}`">
-        {{ priorityLabel }}
-      </span>
-
+    <div v-if="task.dueDate || subtasksTotal > 0" class="task-card__meta">
       <span
         v-if="task.dueDate"
         class="task-card__due"
@@ -52,6 +49,8 @@
         {{ subtasksDone }}/{{ subtasksTotal }}
       </span>
     </div>
+
+    <PagesCabinetBoardsTaskPriorityScale class="task-card__priority" variant="bar" :model-value="task.priority" />
   </article>
 </template>
 
@@ -80,15 +79,6 @@ const quickTitle = computed(() =>
 )
 
 const quickTooltip = computed(() => props.quickHint || quickTitle.value)
-
-const PRIORITY_LABELS: Record<string, string> = {
-  low: 'Низкий',
-  medium: 'Средний',
-  high: 'Высокий',
-  urgent: 'Срочно'
-}
-
-const priorityLabel = computed(() => PRIORITY_LABELS[props.task.priority] ?? props.task.priority)
 
 const subtasksTotal = computed(() => props.task.subtasks.length)
 const subtasksDone = computed(() => props.task.subtasks.filter(item => item.isCompleted).length)
@@ -220,30 +210,9 @@ const isOverdue = computed(() => {
     gap: 6px;
   }
 
+  // Шкала приоритета (10 прямоугольников) — тонкая линия внизу карточки
   &__priority {
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    padding: 1px 6px;
-    border-radius: 10px;
-    background: var(--crm-bg-overlay);
-    color: var(--crm-text-muted);
-
-    &--low {
-      background: var(--crm-info-dim);
-      color: var(--crm-info);
-    }
-
-    &--high {
-      background: var(--crm-warning-dim);
-      color: var(--crm-warning);
-    }
-
-    &--urgent {
-      background: var(--crm-danger-dim);
-      color: var(--crm-danger);
-    }
+    margin-top: 2px;
   }
 
   &__due,

@@ -1,8 +1,8 @@
 <!-- app/components/pages/Cabinet/Boards/Column.vue -->
 <!--
   🧱 Колонка канбана: шапка (точка-индикатор типа колонки, счётчик), быстрое добавление задачи
-  (с дедлайном, кнопка — над списком) и список задач с drag & drop и кнопками
-  быстрого завершения / возврата в работу.
+  (с необязательными приоритетом 1..10 и дедлайном, кнопка — над списком) и список задач
+  с drag & drop и кнопками быстрого завершения / возврата в работу.
 -->
 <template>
   <section class="kb-col" :class="`kb-col--${column.kind}`">
@@ -46,6 +46,10 @@
         placeholder="Название задачи"
         maxlength="255"
       />
+      <div class="crm-field">
+        <label class="crm-field__label">Приоритет</label>
+        <PagesCabinetBoardsTaskPriorityScale v-model="newPriority" variant="slider" />
+      </div>
       <div class="crm-field">
         <label class="crm-field__label">Срок</label>
         <input v-model="newDueDate" class="crm-input" type="date" />
@@ -94,6 +98,7 @@ import { VueDraggable } from 'vue-draggable-plus'
 import { useBoardsStore } from 'stores/boards'
 import { usePermissions } from '~/composables/usePermissions'
 import { useNotifications } from '~/composables/useNotifications'
+import { BOARD_TASK_PRIORITY_DEFAULT } from 'shared/types/boards'
 import type { BoardColumnDto, BoardTaskWithSubtasksDto } from 'shared/types/boards'
 
 const props = defineProps<{
@@ -153,21 +158,27 @@ function onTasksEnd(): void {
 // ── Быстрое создание задачи ────────────────────────────────────────
 const creating = ref(false)
 const newTitle = ref('')
+/** Приоритет новой задачи (1..10; необязателен — по умолчанию середина шкалы) */
+const newPriority = ref(BOARD_TASK_PRIORITY_DEFAULT)
 /** Дедлайн новой задачи ('YYYY-MM-DD'; пусто — без срока) */
 const newDueDate = ref('')
 const creatingTask = ref(false)
 const canSubmit = computed(() => newTitle.value.trim().length > 0)
 
+function resetCreateForm(): void {
+  newTitle.value = ''
+  newPriority.value = BOARD_TASK_PRIORITY_DEFAULT
+  newDueDate.value = ''
+}
+
 function startCreate(): void {
   creating.value = true
-  newTitle.value = ''
-  newDueDate.value = ''
+  resetCreateForm()
 }
 
 function cancelCreate(): void {
   creating.value = false
-  newTitle.value = ''
-  newDueDate.value = ''
+  resetCreateForm()
 }
 
 async function submitCreate(): Promise<void> {
@@ -177,11 +188,10 @@ async function submitCreate(): Promise<void> {
     await store.createTask({
       title: newTitle.value.trim(),
       columnId: props.column.id,
-      priority: 'medium',
+      priority: newPriority.value,
       dueDate: newDueDate.value || null
     })
-    newTitle.value = ''
-    newDueDate.value = ''
+    resetCreateForm()
     creating.value = false
   } catch (error: any) {
     notifications.error(error?.data?.statusMessage || 'Не удалось создать задачу')
