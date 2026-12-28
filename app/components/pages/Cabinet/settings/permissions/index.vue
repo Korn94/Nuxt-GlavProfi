@@ -21,48 +21,6 @@
           </div>
         </Transition>
 
-        <!-- Панель управления: переключатель режима + действия -->
-        <div class="permissions-toolbar">
-          <nav class="mode-tabs">
-            <button
-              type="button"
-              class="mode-tab"
-              :class="{ 'mode-tab--active': mode === 'roles' }"
-              @click="handleModeChange('roles')"
-            >
-              <Icon name="mdi:account-group" size="18" />
-              <span>Роли</span>
-              <span class="mode-tab__count">{{ roles.length }}</span>
-            </button>
-            <button
-              type="button"
-              class="mode-tab"
-              :class="{ 'mode-tab--active': mode === 'users' }"
-              @click="handleModeChange('users')"
-            >
-              <Icon name="mdi:account-cog" size="18" />
-              <span>Пользователи</span>
-              <span class="mode-tab__count">{{ users.length }}</span>
-            </button>
-          </nav>
-
-          <div class="permissions-toolbar__actions">
-            <span v-if="syncing" class="sync-indicator">
-              <Icon name="mdi:sync" size="14" class="spin" />
-              Синхронизация…
-            </span>
-            <button
-              type="button"
-              class="crm-btn crm-btn--ghost crm-btn--sm"
-              :disabled="loading || saving"
-              @click="reloadAll"
-            >
-              <Icon name="mdi:refresh" size="14" />
-              Обновить
-            </button>
-          </div>
-        </div>
-
         <!-- Данные изменились на сервере, а есть несохранённые правки -->
         <div v-if="remoteChanged" class="remote-banner">
           <Icon name="mdi:cloud-alert-outline" size="16" />
@@ -83,20 +41,32 @@
           <!-- Сайдбар: список ролей/пользователей + легенда отдельным блоком -->
           <div class="entity-column">
             <aside class="entity-sidebar">
-              <div class="entity-search">
-                <Icon name="mdi:magnify" size="16" />
-                <input
-                  v-model="entitySearch"
-                  type="text"
-                  class="entity-search__input"
-                  :placeholder="mode === 'roles' ? 'Поиск ролей...' : 'Поиск пользователей...'"
+              <!-- Переключатель режима: роли / пользователи -->
+              <nav class="mode-tabs">
+                <button
+                  type="button"
+                  class="mode-tab"
+                  :class="{ 'mode-tab--active': mode === 'roles' }"
+                  @click="handleModeChange('roles')"
                 >
-              </div>
+                  <span class="mode-tab__label">Роли</span>
+                  <span class="mode-tab__count">{{ roles.length }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="mode-tab"
+                  :class="{ 'mode-tab--active': mode === 'users' }"
+                  @click="handleModeChange('users')"
+                >
+                  <span class="mode-tab__label">Пользователи</span>
+                  <span class="mode-tab__count">{{ users.length }}</span>
+                </button>
+              </nav>
 
               <!-- Список ролей -->
               <div v-if="mode === 'roles'" class="entity-list">
                 <button
-                  v-for="role in filteredRoles"
+                  v-for="role in roles"
                   :key="role.role"
                   type="button"
                   class="entity-item"
@@ -115,13 +85,13 @@
                     class="entity-item__chevron"
                   />
                 </button>
-                <p v-if="filteredRoles.length === 0" class="entity-empty">Ничего не найдено</p>
+                <p v-if="roles.length === 0" class="entity-empty">Роли не найдены</p>
               </div>
 
               <!-- Список пользователей -->
               <div v-else class="entity-list">
                 <button
-                  v-for="user in filteredUsers"
+                  v-for="user in users"
                   :key="user.id"
                   type="button"
                   class="entity-item"
@@ -141,7 +111,7 @@
                     {{ user.overridesCount }}
                   </span>
                 </button>
-                <p v-if="filteredUsers.length === 0" class="entity-empty">Ничего не найдено</p>
+                <p v-if="users.length === 0" class="entity-empty">Пользователи не найдены</p>
               </div>
             </aside>
 
@@ -187,6 +157,19 @@
                       <Icon name="mdi:restore" size="14" />
                       Сбросить к дефолту
                     </button>
+                    <span v-if="syncing" class="sync-indicator">
+                      <Icon name="mdi:sync" size="14" class="spin" />
+                      Синхронизация…
+                    </span>
+                    <button
+                      type="button"
+                      class="crm-btn crm-btn--ghost crm-btn--sm"
+                      :disabled="loading || saving"
+                      @click="reloadAll"
+                    >
+                      <Icon name="mdi:refresh" size="14" />
+                      Обновить
+                    </button>
                   </div>
                 </div>
 
@@ -230,6 +213,19 @@
                     >
                       <Icon name="mdi:account-reactivate-outline" size="14" />
                       Сбросить индивидуальные права
+                    </button>
+                    <span v-if="syncing" class="sync-indicator">
+                      <Icon name="mdi:sync" size="14" class="spin" />
+                      Синхронизация…
+                    </span>
+                    <button
+                      type="button"
+                      class="crm-btn crm-btn--ghost crm-btn--sm"
+                      :disabled="loading || saving"
+                      @click="reloadAll"
+                    >
+                      <Icon name="mdi:refresh" size="14" />
+                      Обновить
                     </button>
                   </div>
                 </div>
@@ -415,28 +411,8 @@ const {
 } = usePermissionMatrix()
 
 // ============================================
-// ПОИСК ПО СПИСКУ СЛЕВА
+// ПРОИЗВОДНЫЕ ДАННЫЕ
 // ============================================
-const entitySearch = ref('')
-
-const filteredRoles = computed(() => {
-  const query = entitySearch.value.trim().toLowerCase()
-  if (!query) return roles.value
-  return roles.value.filter(role =>
-    role.label.toLowerCase().includes(query) || role.role.toLowerCase().includes(query)
-  )
-})
-
-const filteredUsers = computed(() => {
-  const query = entitySearch.value.trim().toLowerCase()
-  if (!query) return users.value
-  return users.value.filter(user =>
-    user.name.toLowerCase().includes(query) ||
-    user.login.toLowerCase().includes(query) ||
-    user.roleLabel.toLowerCase().includes(query)
-  )
-})
-
 const overridePagesCount = computed(() =>
   userDetail.value ? Object.keys(userDetail.value.overrides ?? {}).length : 0
 )
@@ -726,42 +702,32 @@ async function handleAcceptServerState(): Promise<void> {
   color: var(--crm-text-muted);
 }
 
-// ── ПАНЕЛЬ УПРАВЛЕНИЯ (РЕЖИМ + ДЕЙСТВИЯ) ───────────────
-.permissions-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-
-  &__actions {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-  }
-}
-
-// ── ПЕРЕКЛЮЧАТЕЛЬ РЕЖИМА ───────────────────────────────
+// ── ПЕРЕКЛЮЧАТЕЛЬ РЕЖИМА (в сайдбаре, на месте поиска) ──
+// Ширина сайдбара 280px, поэтому вкладки компактные: без иконок,
+// две равные кнопки с подписью и счётчиком.
 .mode-tabs {
-  display: inline-flex;
+  display: flex;
   gap: 0.25rem;
+  width: 100%;
   padding: 0.25rem;
-  background: var(--crm-bg-surface);
+  background: var(--crm-bg-elevated);
   border: 1px solid var(--crm-border);
-  border-radius: var(--crm-radius-lg);
+  border-radius: var(--crm-radius-md);
 }
 
 .mode-tab {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.875rem;
+  justify-content: center;
+  gap: 0.375rem;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0.4375rem 0.25rem;
   background: transparent;
   border: none;
-  border-radius: var(--crm-radius-md);
+  border-radius: var(--crm-radius-sm);
   color: var(--crm-text-secondary);
-  font-size: var(--crm-text-md);
+  font-size: var(--crm-text-sm);
   font-weight: 500;
   font-family: var(--crm-font-sans);
   cursor: pointer;
@@ -780,18 +746,26 @@ async function handleAcceptServerState(): Promise<void> {
   }
 }
 
+.mode-tab__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .mode-tab__count {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 20px;
-  height: 18px;
-  padding: 0 5px;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 4px;
   background: var(--crm-bg-overlay);
   color: var(--crm-text-muted);
   font-size: var(--crm-text-xs);
   font-weight: 600;
-  border-radius: 9px;
+  line-height: 1;
+  border-radius: 8px;
+  flex-shrink: 0;
 
   .mode-tab--active & {
     background: var(--crm-accent);
@@ -854,38 +828,6 @@ async function handleAcceptServerState(): Promise<void> {
   border: 1px solid var(--crm-border);
   border-radius: var(--crm-radius-lg);
   min-width: 0;
-}
-
-.entity-search {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0 0.625rem;
-  height: 34px;
-  background: var(--crm-bg-elevated);
-  border: 1px solid var(--crm-border);
-  border-radius: var(--crm-radius-md);
-  color: var(--crm-text-muted);
-  transition: border-color var(--crm-transition);
-
-  &:focus-within {
-    border-color: var(--crm-border-focus);
-  }
-
-  &__input {
-    flex: 1;
-    min-width: 0;
-    background: transparent;
-    border: none;
-    outline: none;
-    color: var(--crm-text-primary);
-    font-size: var(--crm-text-sm);
-    font-family: var(--crm-font-sans);
-
-    &::placeholder {
-      color: var(--crm-text-muted);
-    }
-  }
 }
 
 .entity-list {
@@ -1089,15 +1031,8 @@ async function handleAcceptServerState(): Promise<void> {
 }
 
 @media (max-width: 640px) {
-  .mode-tabs {
-    width: 100%;
-  }
-
   .mode-tab {
-    flex: 1;
-    justify-content: center;
     padding: 0.5rem;
-    font-size: var(--crm-text-sm);
   }
 
   .matrix-panel {
