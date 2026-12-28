@@ -450,7 +450,8 @@
       </div>
     </main>
 
-    <UiNotificationsContainer />
+    <!-- Уведомления рендерятся глобально в app.vue (<UiNotificationsContainer />):
+         дубль убран, чтобы в body не телепортировались 2 копии одного списка. -->
   </div>
 </template>
 

@@ -10,7 +10,7 @@
     <!-- ✅ Контент: проверка завершена ИЛИ cookie нет (гость) -->
     <template v-else>
       <NuxtPage />
-      <UiNotificationsContainer />
+      <!-- Уведомления рендерятся глобально в app.vue (<UiNotificationsContainer />) -->
     </template>
   </main>
 </template>

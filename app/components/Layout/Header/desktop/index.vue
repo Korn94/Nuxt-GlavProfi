@@ -162,7 +162,7 @@
 <script setup>
 import { useRoute, useRouter } from "vue-router";
 import { ref, computed, onMounted, onBeforeUnmount } from "vue";
-import { copyToClipboard } from "~/utils/clipboard";
+import { useCopyFeedback } from "~/composables/useCopyFeedback";
 import { trackVisitorEvent } from "~/composables/useVisitorTracker";
 
 // Авторизован ли посетитель — приходит из LayoutHeader (useIsAuthenticated()).
@@ -250,11 +250,15 @@ const navigateTo = (path) => {
   router.push(path);
 };
 
-// Копирование номера телефона
+// Копирование номера телефона.
+// ⚠️ Уведомление обязательно: без него клик по номеру в шапке ПК выглядел
+// «мёртвым» (номер копировался, но пользователь об этом не узнавал).
+const { copy: copyWithNotification } = useCopyFeedback();
+
 const copyPhoneNumber = () => {
   const phoneNumber = "+79109096947";
   trackVisitorEvent('copy_phone', { source: 'header' })
-  copyToClipboard(phoneNumber);
+  copyWithNotification(phoneNumber, 'Телефон скопирован');
 };
 
 // Добавление обработчика прокрутки

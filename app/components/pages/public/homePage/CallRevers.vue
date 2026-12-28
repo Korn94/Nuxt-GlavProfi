@@ -21,8 +21,8 @@
       </form>
     </div>
 
-    <!-- Компонент уведомления -->
-    <UiNotificationsContainer />
+    <!-- Уведомления рендерятся глобально в app.vue (<UiNotificationsContainer />):
+         дубль убран — на главной в body телепортировались 3 одинаковых контейнера. -->
 
     <!-- Модальное окно согласия -->
     <UiFormsConsentModal v-model="showConsentModal" @accept="acceptConsent" />

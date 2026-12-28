@@ -78,7 +78,10 @@ const getIcon = (type: string) => ({
   flex-direction: column;
   gap: 8px;
   width: 360px;
-  z-index: 9999;
+  // Выше модалок публичного сайта (LeadModal / ConsentModal — 9999)
+  // и кабинета (модалка удаления доски в Kanban — 10000), иначе тост
+  // «Заявка отправлена» / «Доска удалена» уходит под оверлей открытого окна.
+  z-index: 10050;
   pointer-events: none;
 }
 
@@ -150,7 +153,9 @@ const getIcon = (type: string) => ({
 .notif__title {
   font-size: var(--crm-text-md, 14px);
   font-weight: 600;
-  color: var(--crm-text-primary);
+  // ⚠️ С фолбэком: на публичном сайте CRM-переменные не определены (они только
+  // внутри .crm / body.pc--*), без фолбэка цвет становился невалидным.
+  color: var(--crm-text-primary, #1f2937);
   margin: 0 0 3px;
   line-height: 1.3;
 }
@@ -179,7 +184,9 @@ const getIcon = (type: string) => ({
   font-size: var(--crm-text-xs, 12px);
   font-weight: 500;
   cursor: pointer;
-  transition: var(--crm-transition);
+  // Без var(--crm-transition): на публичном сайте переменная не определена,
+  // и переход просто отбрасывался.
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 
   &:hover {
     background: var(--crm-accent-dim, rgba(0, 195, 245, 0.1));
@@ -197,7 +204,7 @@ const getIcon = (type: string) => ({
   height: 24px;
   background: transparent;
   border: none;
-  border-radius: var(--crm-radius-sm);
+  border-radius: var(--crm-radius-sm, 6px);
   color: var(--crm-text-muted, #9ca3af);
   cursor: pointer;
   flex-shrink: 0;
@@ -222,11 +229,21 @@ const getIcon = (type: string) => ({
 }
 
 // ── Адаптивность ────────────────────────────────────────────────────
+// На публичных страницах снизу закреплена мобильная панель навигации
+// (.mobile-bottom-nav, показывается до 840px, высота ≈ 74px + safe-area) —
+// поднимаем тост над ней, иначе он ложится прямо на кнопки меню.
+// :has() — только если панель реально есть на странице: в кабинете её нет,
+// и там тост остаётся на обычном bottom: 1rem.
+@media (max-width: 840px) {
+  body:has(.mobile-bottom-nav) .notif-container {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 @media (max-width: 768px) {
   .notif-container {
     left: 1rem;
     right: 1rem;
-    bottom: 1rem;
     width: auto;
   }
 

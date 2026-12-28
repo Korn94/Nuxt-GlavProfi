@@ -1,5 +1,13 @@
 // app/composables/notifications/useUserStatus.ts
 /**
+ * Звук уведомления о смене статуса пользователя.
+ * Файл лежит в public/sounds/notification.wav (см. playNotificationSound).
+ * Один Audio на модуль: не пересоздаём элемент на каждое событие.
+ */
+const NOTIFICATION_SOUND_URL = '/sounds/notification.wav'
+let notificationAudio: HTMLAudioElement | null = null
+
+/**
  * Композабл для отслеживания статусов других пользователей
  * 
  * Архитектура:
@@ -177,14 +185,28 @@ export function useUserStatusNotifications() {
   
   /**
    * Воспроизведение звука уведомления
+   *
+   * ⚠️ Файл: public/sounds/notification.wav (короткий двухтональный сигнал, 0.33 с).
+   * Раньше здесь был `/sounds/notification.mp3`, которого в public не было:
+   * запрос отдавал 404, play() отклонялся и звук настроек «Статус пользователя»
+   * не работал вообще (ошибка проглатывалась). WAV поддерживается всеми
+   * браузерами и не требует внешнего кодека.
    */
   const playNotificationSound = () => {
     if (!settings.value.soundEnabled) return
-    
+    // SSR/среда без Audio — молча выходим
+    if (typeof Audio === 'undefined') return
+
     try {
-      const audio = new Audio('/sounds/notification.mp3')
-      audio.volume = 0.3
-      audio.play().catch(() => {
+      if (!notificationAudio) {
+        notificationAudio = new Audio(NOTIFICATION_SOUND_URL)
+        notificationAudio.volume = 0.3
+        notificationAudio.preload = 'auto'
+      }
+
+      // Перематываем: несколько событий подряд не должны «съедать» звук
+      notificationAudio.currentTime = 0
+      notificationAudio.play().catch(() => {
         // Игнорируем ошибки воспроизведения (политика браузера)
       })
     } catch (e) {

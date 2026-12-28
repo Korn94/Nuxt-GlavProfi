@@ -20,7 +20,7 @@
         <div class="footer-title">Головной офис в Рязани</div>
         <ul class="footer-details">
           <li>
-            <button class="footer-detail-btn" @click="copyToClipboardLocal('622907683792', 'ИНН скопирован')" title="Нажмите, чтобы скопировать ИНН">
+            <button class="footer-detail-btn" @click="copyWithNotification('622907683792', 'ИНН скопирован')" title="Нажмите, чтобы скопировать ИНН">
               <strong>ИНН: </strong>
               <span>622907683792</span>
             </button>
@@ -134,15 +134,16 @@
 
     <UiFormsConsentModal v-model="showConsentModal" @accept="acceptConsent" />
 
-    <!-- Компонент уведомлений -->
-    <UiNotificationsContainer />
+    <!-- Уведомления рендерятся глобально в app.vue (<UiNotificationsContainer />):
+         здесь дубль убран, иначе на каждой публичной странице в body
+         телепортировались 2–3 одинаковых контейнера с одним и тем же списком. -->
   </footer>
 </template>
 
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useNotifications } from '~/composables/useNotifications'
-import { copyToClipboard } from '~/utils/clipboard'
+import { useCopyFeedback } from '~/composables/useCopyFeedback'
 import { trackVisitorEvent } from '~/composables/useVisitorTracker'
 import { onFormInteraction } from '~/composables/visitor/trackerForms'
 import { bindFormMicro, observeFormView } from '~/composables/visitor/trackerFormMicro'
@@ -179,18 +180,12 @@ onBeforeUnmount(() => {
   stopFormView = null
 })
 
-// Композабл для уведомлений
+// Композабл для уведомлений (формы обратного звонка)
 const notifications = useNotifications()
 
-function copyToClipboardLocal(text, message = 'Скопировано') {
-  copyToClipboard(text).then((ok) => {
-    if (ok) {
-      notifications.success(message, 'Готово')
-    } else {
-      notifications.error('Не удалось скопировать', 'Ошибка')
-    }
-  })
-}
+// Копирование в буфер с тостом — общий composable для публичных страниц
+// (тот же, что в шапке ПК: успех/ошибка показываются одинаково).
+const { copy: copyWithNotification } = useCopyFeedback()
 
 function openEmail() {
   window.location.href = 'mailto:glavprofi@yandex.ru'
@@ -201,7 +196,7 @@ function handlePhoneClick(phoneNumber) {
     window.location.href = `tel:${phoneNumber.replace(/\D/g, '')}`
   } else {
     trackVisitorEvent('copy_phone', { source: 'footer' })
-    copyToClipboardLocal(phoneNumber, 'Телефон скопирован')
+    copyWithNotification(phoneNumber, 'Телефон скопирован')
   }
 }
 

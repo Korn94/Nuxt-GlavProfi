@@ -547,6 +547,7 @@ import { echarts } from '~/lib/echarts'
 import { isConversionEvent, isFormMicroEvent, isImpressionEvent, isUxEvent } from 'shared/constants/visitorEvents'
 import type { VisitorEventRow, VisitorStatsResponse, VisitorVisit } from '~/types'
 import { useOnlineFormatters } from './composables/useOnlineFormatters'
+import { useCopyFeedback } from '~/composables/useCopyFeedback'
 import { buildDailySeries, chartThemeColors } from './composables/useEchartsTheme'
 import { groupPages } from './composables/usePageGroups'
 import {
@@ -804,17 +805,19 @@ function openVisitor(visitorId: string) {
 /** ID посетителя, который только что скопировали (галочка на кнопке) */
 const copiedVisitorId = ref<string | null>(null)
 
+// Копирование с тостом + фолбэком (<textarea>), если Clipboard API недоступен:
+// раньше на http/в старом браузере copy() молча падал в console.warn.
+const { copy: copyWithNotification } = useCopyFeedback()
+
 /** Скопировать полный visitor_id — чтобы найти посетителя в БД/логах */
 async function copyVisitorId(visitorId: string) {
-  try {
-    await navigator.clipboard.writeText(visitorId)
-    copiedVisitorId.value = visitorId
-    setTimeout(() => {
-      if (copiedVisitorId.value === visitorId) copiedVisitorId.value = null
-    }, 1500)
-  } catch (error) {
-    console.warn('[Аналитика] Не удалось скопировать ID посетителя:', error)
-  }
+  const ok = await copyWithNotification(visitorId, 'ID посетителя скопирован')
+  if (!ok) return
+
+  copiedVisitorId.value = visitorId
+  setTimeout(() => {
+    if (copiedVisitorId.value === visitorId) copiedVisitorId.value = null
+  }, 1500)
 }
 
 /** Максимум визитов, который готов отдать сервер (VISITS_LIMIT_MAX в stats.get.ts) */
