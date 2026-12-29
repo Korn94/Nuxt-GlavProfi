@@ -615,7 +615,12 @@ Markdown-версия недоступна: /partner.md
 - `portfolio_images` — изображения проектов
 
 #### Уведомления
-- `notifications` — уведомления пользователей
+- `user_notifications` — центр уведомлений кабинета (колокольчик в сайдбаре + `/cabinet/notifications`):
+  одна строка на получателя, категории `leads` / `boards` / `system`, состояние «прочитано» (`read_at`),
+  снимок события в `payload` и мягкая ссылка на визит (`source_type` + `source_id`).
+  Заявки с сайта создаются сервером в `/api/send-message` (получатели — пользователи с правом `users:view`);
+  сырые события аналитики остаются в `site_visitor_events` и с уведомлениями не смешиваются.
+  API: `/api/notifications` (лента, `unread-count`, `[id]/read`, `read-all`), socket-событие `notification:new`.
 
 #### Посетители сайта и поведение (собственный трекер, без Вебвизора)
 - `site_visitors`, `site_visitor_sessions`, `site_visitor_pageviews`, `site_visitor_events` — визиты, просмотры и события

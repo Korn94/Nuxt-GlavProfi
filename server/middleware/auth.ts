@@ -551,6 +551,19 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
   },
 
   // ═══════════════════════════════════════════════════════════════
+  // 🔔 ЦЕНТР УВЕДОМЛЕНИЙ (user_notifications)
+  // ═══════════════════════════════════════════════════════════════
+  // Любой авторизованный пользователь — и только СВОИ уведомления:
+  // userId берётся из event.context.user (JWT), а не из запроса.
+  // Шаблон матчится как ПРЕФИКС: покрывает /api/notifications,
+  // /api/notifications/unread-count, /api/notifications/read-all
+  // и /api/notifications/[id]/read. Fail-closed: другие методы → 403.
+  '/api/notifications': [
+    { type: 'custom', value: (user) => Number(user?.id) > 0, methods: ['GET'] },
+    { type: 'custom', value: (user) => Number(user?.id) > 0, methods: ['POST'] }
+  ],
+
+  // ═══════════════════════════════════════════════════════════════
   // ⚙️ НАСТРОЙКИ ПРАВ (settings)
   // ═══════════════════════════════════════════════════════════════
   // Пакетная матрица доступа: чтение — settings.view, сохранение — settings.edit

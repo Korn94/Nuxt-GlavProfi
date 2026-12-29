@@ -6,6 +6,7 @@ import { isBotUserAgent } from '../../utils/userAgent'
 import { isNonBrowserClient, resolveVisitorId } from '../../utils/visitorGuard'
 import { getVisitorContext, recordVisitorEvent } from '../../utils/visitorRegistry'
 import { scheduleVisitorsBroadcast } from '../../utils/visitor-broadcast'
+import { notifySiteLead } from '../../services/notifications/service'
 
 interface ParsedFields {
   message?: string
@@ -48,6 +49,17 @@ interface ParsedFile {
   filename: string
   data: Buffer
   type: string
+}
+
+/** Путь страницы из Referer — fallback, если визит посетителя не отслеживается */
+function refererPath(event: { headers: Headers }): string | null {
+  const ref = event.headers.get('referer')
+  if (!ref) return null
+  try {
+    return new URL(ref).pathname || null
+  } catch {
+    return null
+  }
 }
 
 export default defineEventHandler(async (event) => {
@@ -113,6 +125,33 @@ export default defineEventHandler(async (event) => {
       if (recorded) scheduleVisitorsBroadcast()
     }
     const message = `${rawMessage}${visitContext.text}`
+
+    // 🔔 Уведомление в центр уведомлений кабинета (колокольчик + /cabinet/notifications).
+    // Запускаем в фоне и не даём упасть основной отправке: если уведомление не
+    // создалось, заявка всё равно уходит в почту/Telegram. Создаём независимо
+    // от результата каналов — так заявка не теряется, даже если почта и Telegram
+    // недоступны (запись в БД останется в кабинете).
+    const notifyCabinet = async () => {
+      try {
+        const visit = getVisitorContext(visitorId)
+        await notifySiteLead({
+          name,
+          phone,
+          source: fields.source,
+          message: rawMessage,
+          comment,
+          path: visit?.activePath || refererPath(event),
+          visitorId,
+          sessionId: visit?.sessionId ?? null,
+          channelLabel: visit?.channelLabel ?? null,
+          landingPath: visit?.landingPath ?? null,
+          pagesCount: visit?.pagesCount ?? null
+        })
+      } catch (e: any) {
+        console.warn('⚠️ Не удалось создать уведомление о заявке:', e?.message || e)
+      }
+    }
+    notifyCabinet().catch(() => {})
 
     const config = useRuntimeConfig()
 

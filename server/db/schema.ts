@@ -2,6 +2,7 @@
 import { mysqlTable, serial, varchar, text, decimal, datetime, int, boolean, bigint, index, uniqueIndex, json, type AnyMySqlColumn } from 'drizzle-orm/mysql-core'
 import { sql } from 'drizzle-orm'
 import type { UserSettingsPatch } from 'shared/types/userSettings'
+import type { NotificationPayload } from 'shared/types/notifications'
 
 // Таблица пользователей
 export const users = mysqlTable('users', {
@@ -1599,5 +1600,64 @@ export const userSettings = mysqlTable('user_settings', {
 }, (table) => ({
   // Одна строка настроек на пользователя (NULL не бывает — userId NOT NULL)
   userUnique: uniqueIndex('user_settings_user_uq').on(table.userId)
+}))
+
+
+// ============================================
+// 🔔 ЦЕНТР УВЕДОМЛЕНИЙ КАБИНЕТА
+// ============================================
+// Собственная таблица уведомлений (колокольчик в сайдбаре + /cabinet/notifications).
+// ⚠️ Сырые события аналитики (site_visitor_events) сюда НЕ смешиваются: уведомление —
+// самостоятельная запись с копией нужных полей события (payload) и мягкой ссылкой
+// на источник (source_type + source_id, без FK). Так состояние «прочитано» (read_at)
+// работает одинаково для всех категорий, а сырые данные остаются нетронутыми.
+//
+// Модель: одна строка на получателя (fan-out при создании). Для небольшой команды CRM
+// это самый простой вариант: «прочитать всё» = один UPDATE, счётчик непрочитанных —
+// один SELECT ... GROUP BY category, а персональные уведомления (например, доски:
+// «вам назначили задачу») ложатся в ту же модель без изменений.
+//
+// Категории: см. shared/constants/notifications.ts (NOTIFICATION_CATEGORIES).
+// Дублирование enum здесь — как у users.role: значения обязаны совпадать
+// (проверяется unit-тестом tests/notifications.test.ts).
+export const userNotifications = mysqlTable('user_notifications', {
+  id: serial('id').primaryKey(),
+  userId: bigint('user_id', { mode: 'number', unsigned: true })
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  category: varchar('category', {
+    length: 32,
+    enum: ['leads', 'boards', 'system']
+  }).notNull(),
+  // Тип события (см. NOTIFICATION_TYPES), напр. 'lead.form_submit'
+  type: varchar('type', { length: 64 }).notNull(),
+  title: varchar('title', { length: 255 }).notNull(),
+  body: text('body'),
+  // Внутренний путь кабинета для кнопки «Перейти» (если есть)
+  link: varchar('link', { length: 512 }),
+  // Снимок данных события: имя, телефон, форма, страница, канал визита…
+  payload: json('payload').$type<NotificationPayload>(),
+  // Мягкая ссылка на источник (например 'site_visitor_event' + id события)
+  sourceType: varchar('source_type', { length: 40 }),
+  sourceId: varchar('source_id', { length: 64 }),
+  // Ключ идемпотентности (защита от дублей: двойной клик/ретрай).
+  // NULL допускается многократно — уникальный индекс (user_id, dedupe_key)
+  // в MySQL не конфликтует по NULL.
+  dedupeKey: varchar('dedupe_key', { length: 128 }),
+  createdAt: datetime('created_at', { mode: 'string' })
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull()
+    .$type<string>(),
+  // NULL — не прочитано
+  readAt: datetime('read_at', { mode: 'string' })
+}, (table) => ({
+  // Лента пользователя (сортировка по дате)
+  userCreatedIndex: index('un_user_created_idx').on(table.userId, table.createdAt),
+  // Счётчик непрочитанных и «прочитать всё»
+  userReadIndex: index('un_user_read_idx').on(table.userId, table.readAt),
+  // Непрочитанные по категории (вкладки и «прочитать всё в разделе»)
+  userCategoryReadIndex: index('un_user_cat_read_idx').on(table.userId, table.category, table.readAt),
+  // Идемпотентность создания: один и тот же ключ не создаст дубль у пользователя
+  dedupeUnique: uniqueIndex('un_user_dedupe_uq').on(table.userId, table.dedupeKey)
 }))
 

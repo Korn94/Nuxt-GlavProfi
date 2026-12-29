@@ -86,6 +86,22 @@
           </div>
         </div>
         <NuxtLink
+          to="/cabinet/notifications"
+          class="sidebar-footer__bell"
+          :class="{
+            'sidebar-footer__bell--active': isNotificationsActive,
+            'sidebar-footer__bell--unread': hasUnreadNotifications
+          }"
+          :title="notificationsTitle"
+          :aria-label="notificationsTitle"
+          @click="closeSidebarOnMobile"
+        >
+          <Icon :name="hasUnreadNotifications ? 'mdi:bell-ring' : 'mdi:bell-outline'" size="18" />
+          <span v-if="unreadNotificationsBadge" class="sidebar-footer__bell-badge">
+            {{ unreadNotificationsBadge }}
+          </span>
+        </NuxtLink>
+        <NuxtLink
           to="/cabinet/settings/personal"
           class="sidebar-footer__settings"
           :class="{ 'sidebar-footer__settings--active': isSettingsActive }"
@@ -108,6 +124,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from 'stores/auth'
 import { usePermissions } from '~/composables/usePermissions'
+import { useUnreadNotifications } from '~/composables/notifications/useUnreadNotifications'
 import CrmMenu from './ui/crm.vue'
 import BoardsMenu from './ui/boards.vue'
 
@@ -123,6 +140,11 @@ const { can } = usePermissions()
  * поэтому подсвечиваем её на любом пути внутри раздела.
  */
 const isSettingsActive = computed(() => route.path.startsWith('/cabinet/settings'))
+
+/**
+ * 🔔 Активен ли раздел уведомлений (колокольчик в футере сайдбара).
+ */
+const isNotificationsActive = computed(() => route.path.startsWith('/cabinet/notifications'))
 
 // ============================================
 // ЕДИНСТВЕННЫЙ ИСТОЧНИК USER — authStore
@@ -143,6 +165,24 @@ const user = computed(() => authStore.user)
 // иначе Vue выдаст Hydration Mismatch. Реальные данные подставляем
 // только после успешного монтирования (onMounted).
 const isMounted = ref(false)
+
+// ── 🔔 Уведомления (колокольчик в футере сайдбара) ──────────────────
+// Счётчик непрочитанных: поллинг + socket-событие notification:new
+const { unreadTotal } = useUnreadNotifications()
+
+// Бейдж рендерим только после монтирования — как displayName/role, чтобы
+// не получить hydration mismatch (на SSR счётчика ещё нет).
+const hasUnreadNotifications = computed(() => isMounted.value && unreadTotal.value > 0)
+
+const unreadNotificationsBadge = computed(() => {
+  if (!isMounted.value || unreadTotal.value <= 0) return ''
+  return unreadTotal.value > 99 ? '99+' : String(unreadTotal.value)
+})
+
+const notificationsTitle = computed(() => {
+  if (!isMounted.value || unreadTotal.value <= 0) return 'Уведомления'
+  return `Уведомления: непрочитанных ${unreadTotal.value}`
+})
 
 const displayName = computed(() => {
   if (!isMounted.value) return '...'
@@ -601,6 +641,60 @@ $sidebar-width: 256px;
       border-color: var(--crm-accent-border);
       color: var(--crm-accent);
     }
+  }
+
+  // 🔔 Колокольчик центра уведомлений (рядом с шестерёнкой настроек)
+  &__bell {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--crm-radius-md);
+    color: var(--crm-text-muted);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: var(--crm-transition);
+
+    &:hover {
+      background: var(--crm-bg-elevated);
+      border-color: var(--crm-border);
+      color: var(--crm-text-primary);
+    }
+
+    &--unread {
+      color: var(--crm-text-primary);
+    }
+
+    &--active {
+      background: var(--crm-accent-dim);
+      border-color: var(--crm-accent-border);
+      color: var(--crm-accent);
+    }
+  }
+
+  &__bell-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--crm-danger);
+    color: #fff;
+    border-radius: 8px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    // Кольцо цвета фона сайдбара — бейдж не сливается с иконкой
+    box-shadow: 0 0 0 2px var(--crm-bg-surface);
+    pointer-events: none;
   }
 
   &__logout {

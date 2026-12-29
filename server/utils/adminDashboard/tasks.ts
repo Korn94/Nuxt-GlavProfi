@@ -11,7 +11,7 @@
  */
 import { and, eq, sql } from 'drizzle-orm'
 import { db } from '../../db'
-import { boardColumns, boardsTasks } from '../../db/schema'
+import { boardColumns, boardTaskAssignees, boardsTasks } from '../../db/schema'
 import { num } from './shared'
 
 export async function getTasks(userId: number) {
@@ -23,6 +23,10 @@ export async function getTasks(userId: number) {
     sql`${boardsTasks.dueDate} < NOW()`
   )
 
+  // ⚠️ В сыром SQL подставляем таблицу из схемы (`boardTaskAssignees` →
+  // `boards_task_assignees`), а не строку: раньше здесь было написано
+  // `board_task_assignees` (без «s» после board) → MySQL падал с
+  // «Table doesn't exist» и весь GET /api/dashboard/admin отвечал 500.
   const [[openRow], [overdueRow], [mineRow], overdueList] = await Promise.all([
     db
       .select({ n: sql<string>`COUNT(*)` })
@@ -41,7 +45,7 @@ export async function getTasks(userId: number) {
       .where(
         and(
           open,
-          sql`EXISTS (SELECT 1 FROM board_task_assignees bta WHERE bta.task_id = ${boardsTasks.id} AND bta.user_id = ${userId})`
+          sql`EXISTS (SELECT 1 FROM ${boardTaskAssignees} bta WHERE bta.task_id = ${boardsTasks.id} AND bta.user_id = ${userId})`
         )
       ),
     db
@@ -53,7 +57,7 @@ export async function getTasks(userId: number) {
         // Все исполнители задачи одной строкой: «Иван, Пётр» (пусто → null)
         assigneeName: sql<string | null>`(
           SELECT GROUP_CONCAT(DISTINCT u.name ORDER BY u.name SEPARATOR ', ')
-          FROM board_task_assignees bta
+          FROM ${boardTaskAssignees} bta
           JOIN users u ON u.id = bta.user_id
           WHERE bta.task_id = ${boardsTasks.id}
         )`

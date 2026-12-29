@@ -542,6 +542,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute } from 'vue-router'
 import type { ECharts, EChartsOption } from 'echarts'
 import { echarts } from '~/lib/echarts'
 import { isConversionEvent, isFormMicroEvent, isImpressionEvent, isUxEvent } from 'shared/constants/visitorEvents'
@@ -802,6 +803,33 @@ function openVisitor(visitorId: string) {
   pushStep({ kind: 'visitor', id: visitorId, title: shortVisitorId(visitorId) })
 }
 
+// ── Deep-link из уведомления: /cabinet/online?session=<id>&visitor=<id> ──
+// Кнопка «Перейти» в уведомлении о заявке открывает карточку визита.
+// Query из URL НЕ чистим: ключ перехода в layout — route.fullPath, поэтому
+// router.replace перемонтировал бы страницу и закрыл детализацию.
+const route = useRoute()
+let deepLinkApplied = false
+
+function firstQueryValue(value: unknown): string {
+  const raw = Array.isArray(value) ? value[0] : value
+  return raw === null || raw === undefined ? '' : String(raw).trim()
+}
+
+function applyDeepLink() {
+  if (deepLinkApplied || !process.client) return
+
+  const sessionId = firstQueryValue(route.query.session)
+  const visitorId = firstQueryValue(route.query.visitor)
+  if (!sessionId && !visitorId) return
+
+  deepLinkApplied = true
+  if (sessionId) {
+    openSession(sessionId, visitorId || undefined)
+  } else if (visitorId) {
+    openVisitor(visitorId)
+  }
+}
+
 /** ID посетителя, который только что скопировали (галочка на кнопке) */
 const copiedVisitorId = ref<string | null>(null)
 
@@ -1049,6 +1077,8 @@ onMounted(() => {
   detailsMounted.value = true
   if (props.stats) renderCharts()
   window.addEventListener('resize', onResize)
+  // Deep-link из уведомления о заявке (визит/посетитель в query)
+  applyDeepLink()
 })
 
 onBeforeUnmount(() => {

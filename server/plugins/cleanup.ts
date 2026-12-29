@@ -1,6 +1,7 @@
 // server/plugins/cleanup.ts
 import { defineNitroPlugin } from 'nitropack/runtime/plugin'
 import { cleanupOldSessions } from '../utils/sessions'
+import { cleanupOldReadNotifications } from '../services/notifications/service'
 
 /**
  * Плагин для автоматической очистки старых сессий из базы данных
@@ -21,6 +22,18 @@ export default defineNitroPlugin(() => {
   async function dailyCleanup() {
     const deletedCount = await cleanupOldSessions(30)
     console.log(`[CleanupPlugin] ✅ Дневная очистка завершена: удалено ${deletedCount} старых сессий`)
+
+    // Гигиена центра уведомлений: прочитанные старше срока хранения
+    // (непрочитанные не трогаем — их нельзя «потерять»)
+    try {
+      const deletedNotifications = await cleanupOldReadNotifications()
+      console.log(
+        `[CleanupPlugin] 🔔 Очистка уведомлений: удалено ${deletedNotifications} прочитанных уведомлений`
+      )
+    } catch (err) {
+      console.error('[CleanupPlugin] ❌ Ошибка очистки уведомлений:', err)
+    }
+
     return deletedCount
   }
 

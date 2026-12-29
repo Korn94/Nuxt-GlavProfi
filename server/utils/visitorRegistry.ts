@@ -568,6 +568,8 @@ export function getVisitorContext(visitorId: string | null | undefined): {
   visitNumber: number
   pagesCount: number
   landingPath: string
+  /** Страница, на которой посетитель находится сейчас (например, откуда ушла форма) */
+  activePath: string
   activeSeconds: number
 } | null {
   if (!visitorId) return null
@@ -582,6 +584,7 @@ export function getVisitorContext(visitorId: string | null | undefined): {
     visitNumber: rec.visitNumber,
     pagesCount: rec.pagesCount,
     landingPath: rec.landingPath,
+    activePath: rec.activePath,
     activeSeconds: rec.activeSeconds
   }
 }
