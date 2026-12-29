@@ -506,6 +506,8 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
     { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },
     { type: 'page', value: 'boards', action: 'create', methods: ['POST'] }
   ],
+  // Возврат задачи на прежнее место (кнопка «Вернуть» и тост «Отменить» после завершения)
+  '/api/boards/tasks/[id]/restore': { type: 'page', value: 'boards', action: 'edit' },
   '/api/boards/tasks/[id]': [
     { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },
     { type: 'page', value: 'boards', action: 'edit', methods: ['PUT'] },

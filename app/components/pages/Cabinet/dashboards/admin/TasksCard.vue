@@ -20,8 +20,14 @@
 
       <div v-if="tasks.overdueList.length" class="tk__list">
         <NuxtLink v-for="t in tasks.overdueList" :key="t.id" to="/cabinet/boards" class="tk__row">
+          <!-- Место под шкалу резервируем всегда (строки списка выровнены),
+               саму шкалу показываем только у задач с заданным приоритетом -->
           <span class="tk__prio">
-            <PagesCabinetBoardsTaskPriorityScale variant="bar" :model-value="t.priority" />
+            <PagesCabinetBoardsTaskPriorityScale
+              v-if="hasBoardTaskPriority(t.priority)"
+              variant="bar"
+              :model-value="t.priority"
+            />
           </span>
           <span class="tk__main">
             <span class="tk__title">{{ t.title }}</span>
@@ -38,6 +44,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { AdminDashboardData } from '~/types/adminDashboard'
+import { hasBoardTaskPriority } from 'shared/types/boards'
 
 const props = defineProps<{ data: AdminDashboardData }>()
 const tasks = computed(() => props.data.tasks)

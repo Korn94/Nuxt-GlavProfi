@@ -1,8 +1,9 @@
 <!-- app/components/pages/Cabinet/Boards/Column.vue -->
 <!--
   🧱 Колонка канбана: шапка (точка-индикатор типа колонки, счётчик), быстрое добавление задачи
-  (с необязательными приоритетом 1..10, исполнителями, датой начала и сроком, кнопка — над списком)
-  и список задач с drag & drop и кнопками быстрого завершения / возврата в работу.
+  (с необязательными приоритетом 0..10 — 0 «не задан», исполнителями, датой начала и сроком, кнопка — над списком)
+  и список задач с drag & drop и кнопками быстрого завершения / возврата на прежнее место
+  (завершение можно отменить и из тоста — кнопка «Отменить»).
   Даты: срок не может быть раньше даты начала (подсветка + блокировка «Добавить»),
   пресеты срока («Сегодня / Завтра / +7 дн. / = начало») — см. shared/utils/boardTaskDates.
 -->
@@ -235,7 +236,7 @@ function onTasksEnd(): void {
 // ── Быстрое создание задачи ────────────────────────────────────────
 const creating = ref(false)
 const newTitle = ref('')
-/** Приоритет новой задачи (1..10; необязателен — по умолчанию середина шкалы) */
+/** Приоритет новой задачи (0..10; 0 — «не задан», его же ставит ползунок в позицию 0) */
 const newPriority = ref(BOARD_TASK_PRIORITY_DEFAULT)
 /** ID исполнителей новой задачи (необязательно) */
 const newAssigneeIds = ref<number[]>([])
@@ -334,18 +335,22 @@ type QuickAction = 'complete' | 'restore'
 /** ID задачи, для которой сейчас выполняется быстрое действие (кнопка показывает спиннер) */
 const pendingTaskId = ref<number | null>(null)
 
+/** Задача завершена: есть `completedDate` или она лежит в завершающей колонке */
+function isTaskCompleted(task: BoardTaskWithSubtasksDto): boolean {
+  return (
+    Boolean(task.completedDate) ||
+    (doneColumn.value !== null && task.columnId === doneColumn.value.id)
+  )
+}
+
 /**
- * Завершённая задача (есть `completedDate` или лежит в завершающей колонке) — можно
- * «вернуть» в работу; остальные — «завершить». Кнопка «Завершить» есть всегда
- * (даже если завершающей колонки ещё нет) — тогда она показывает подсказку,
- * как её назначить, чтобы фича была обнаружима.
+ * Завершённая задача — можно «вернуть» на прежнее место; остальные — «завершить».
+ * Кнопка «Завершить» есть всегда (даже если завершающей колонки ещё нет) — тогда она
+ * показывает подсказку, как её назначить, чтобы фича была обнаружима.
  */
 function quickActionOf(task: BoardTaskWithSubtasksDto): QuickAction | null {
   if (!canEdit.value) return null
-  const completed =
-    Boolean(task.completedDate) ||
-    (doneColumn.value !== null && task.columnId === doneColumn.value.id)
-  if (completed) {
+  if (isTaskCompleted(task)) {
     const target = restoreColumn.value
     return target && target.id !== task.columnId ? 'restore' : null
   }
@@ -373,27 +378,94 @@ function quickHintOf(task: BoardTaskWithSubtasksDto): string | null {
   return quickActionOf(task) === 'complete' ? quickHint.value : null
 }
 
-async function runQuickAction(taskId: number, action: QuickAction | null): Promise<void> {
-  if (!action || pendingTaskId.value !== null) return
-  const target = action === 'complete' ? doneColumn.value : restoreColumn.value
+/** Сколько показывать тост «Задача завершена» с кнопкой «Отменить», мс */
+const UNDO_TOAST_MS = 15_000
+
+/** Сервер ответил 409: прежнее место задачи неизвестно (истёк срок / рестарт / колонку удалили) */
+function isRestoreUnavailable(error: any): boolean {
+  const status = error?.statusCode ?? error?.status ?? error?.data?.statusCode
+  return Number(status) === 409
+}
+
+type RestoreResult = 'place' | 'column' | null
+
+/**
+ * Вернуть завершённую задачу: на прежнее место — в ту же колонку и на ту же позицию
+ * (пока сервер это помнит, см. service.ts → restoreTaskPlace), а если уже не помнит —
+ * в первую незавершающую колонку (прежнее поведение).
+ * null — возвращать нечего (задача уже не завершена / нет куда возвращать).
+ */
+async function restoreCompletedTask(taskId: number): Promise<RestoreResult> {
+  try {
+    await store.restoreTask(taskId)
+    return 'place'
+  } catch (error: any) {
+    if (!isRestoreUnavailable(error)) throw error
+    // Повторный клик «Отменить» (или задачу уже вернул другой пользователь) — не двигаем
+    const task = store.taskById(taskId)
+    if (!task || !isTaskCompleted(task)) return null
+    const target = restoreColumn.value
+    if (!target) return null
+    // Завершённость сбрасывает сервер (перенос из done), задача встаёт в начало колонки
+    await store.updateTask(taskId, { columnId: target.id })
+    return 'column'
+  }
+}
+
+/**
+ * Завершить задачу (перенос в завершающую колонку) и показать тост с «Отменить»:
+ * случайно нажатая галочка отменяется одним кликом — задача вернётся туда, где стояла.
+ */
+async function completeTask(taskId: number): Promise<void> {
+  const target = doneColumn.value
   if (!target) {
-    notifications.warning(
-      action === 'complete'
-        ? quickHint.value ?? 'На доске нет завершающей колонки'
-        : 'На доске нет незавершающей колонки — задачу некуда вернуть'
-    )
+    notifications.warning(quickHint.value ?? 'На доске нет завершающей колонки')
     return
   }
+  const title = store.taskById(taskId)?.title ?? ''
+  // Завершённость определяется типом колонки: перенос в done ставит completedDate
+  // (делает сервер, service.ts → updateTask)
+  await store.updateTask(taskId, { columnId: target.id })
+  // Перенос в другую колонку ставит задачу в начало — перечитываем порядок
+  await store.refreshSnapshot()
+  notifications.show({
+    type: 'success',
+    title: 'Задача завершена',
+    message: title,
+    duration: UNDO_TOAST_MS,
+    actions: [{ text: 'Отменить', onClick: () => void undoComplete(taskId) }]
+  })
+}
+
+/** «Отменить» из тоста после завершения — вернуть задачу на прежнее место */
+async function undoComplete(taskId: number): Promise<void> {
+  try {
+    const result = await restoreCompletedTask(taskId)
+    await store.refreshSnapshot()
+    if (result === 'place') notifications.success('Задача возвращена на прежнее место')
+    else if (result === 'column') notifications.success('Задача возвращена в работу')
+  } catch (error: any) {
+    notifications.error(error?.data?.statusMessage || 'Не удалось вернуть задачу')
+  }
+}
+
+async function runQuickAction(taskId: number, action: QuickAction | null): Promise<void> {
+  if (!action || pendingTaskId.value !== null) return
   pendingTaskId.value = taskId
   try {
-    // Завершённость определяется типом колонки: перенос в done ставит completedDate,
-    // перенос из done — сбрасывает (делает сервер, service.ts → updateTask)
-    await store.updateTask(taskId, { columnId: target.id })
-    // Перенос в другую колонку ставит задачу в конец — перечитываем порядок
+    if (action === 'complete') {
+      await completeTask(taskId)
+      return
+    }
+    // «Вернуть»: прежнее место (колонка + позиция), иначе — первая незавершающая колонка
+    const result = await restoreCompletedTask(taskId)
+    // Перенос в другую колонку меняет порядок — перечитываем снапшот
     await store.refreshSnapshot()
-    notifications.success(
-      action === 'complete' ? 'Задача завершена' : 'Задача возвращена в работу'
-    )
+    if (result === 'place') notifications.success('Задача возвращена на прежнее место')
+    else if (result === 'column') notifications.success('Задача возвращена в работу')
+    else if (!restoreColumn.value) {
+      notifications.warning('На доске нет незавершающей колонки — задачу некуда вернуть')
+    }
   } catch (error: any) {
     notifications.error(error?.data?.statusMessage || 'Не удалось переместить задачу')
   } finally {

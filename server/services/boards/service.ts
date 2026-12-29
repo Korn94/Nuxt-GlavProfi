@@ -7,6 +7,10 @@
  * - все проверки существования/принадлежности — здесь (404/403 через createError);
  * - после каждой мутации — `notifyBoardChanged()` (единое событие-инвалидация);
  * - положение задачи = `columnId`; `completedDate` выставляется по типу колонки (`kind === 'done'`);
+ * - новая задача и задача, перенесённая в колонку, встают в НАЧАЛО колонки
+ *   (`order` меньше минимального в колонке, см. `nextTaskOrderTop`);
+ * - прежнее место задачи (колонка + позиция) на время помнит сервер (placeHistory.ts) —
+ *   чтобы завершение можно было отменить возвратом ровно туда, где задача стояла;
  * - подзадачи плоские (без parentId), тегов/вложений/истории в v2 нет.
  */
 import { createError } from 'h3'
@@ -33,13 +37,23 @@ import type {
   BoardTaskDto,
   BoardTaskReorderInput,
   BoardTaskUpdateInput,
-  BoardTaskWithSubtasksDto
+  BoardTaskWithSubtasksDto,
+  BoardUpdateInput
 } from 'shared/types/boards'
 import { BOARD_TASK_ASSIGNEES_MAX } from 'shared/types/boards'
 import { notifyBoardChanged } from '../../socket/handlers/boards'
 import { toDbDateTime } from 'shared/utils/objectDates'
 import { getBoardTaskDateError, normalizeBoardDayKey } from 'shared/utils/boardTaskDates'
 import { mapAssignee, mapBoard, mapColumn, mapComment, mapFolder, mapSubtask, mapTask } from './mappers'
+import {
+  forgetBoardPlaces,
+  forgetColumnPlaces,
+  forgetTaskPlace,
+  insertTaskAtPlace,
+  placeIndexInColumn,
+  readTaskPlace,
+  rememberTaskPlace
+} from './placeHistory'
 import * as repo from './repository'
 
 // ============================================
@@ -101,6 +115,16 @@ async function requireComment(commentId: number) {
   const comment = await repo.selectCommentById(commentId)
   if (!comment) notFound('Комментарий не найден')
   return comment
+}
+
+/**
+ * Порядок для задачи, встающей в НАЧАЛО колонки.
+ * Задачи сортируются по `order` по возрастанию (repository.selectTasksByBoard),
+ * поэтому новой задаче даём значение меньше минимального в колонке (пустая колонка → 0).
+ */
+async function nextTaskOrderTop(columnId: number): Promise<number> {
+  const min = await repo.selectMinTaskOrder(columnId)
+  return min === null ? 0 : min - 1
 }
 
 /** Строка БД/вход → значение для DATETIME ('YYYY-MM-DD 00:00:00') или null */
@@ -265,6 +289,7 @@ export async function updateBoard(id: number, input: BoardUpdateInput): Promise<
 export async function deleteBoard(id: number): Promise<void> {
   await requireBoard(id)
   await repo.deleteBoardById(id)
+  forgetBoardPlaces(id)
 }
 
 /**
@@ -361,6 +386,7 @@ export async function deleteColumn(boardId: number, columnId: number): Promise<v
     })
   }
   await repo.deleteColumnById(columnId)
+  forgetColumnPlaces(columnId)
   notify({ boardId, entity: 'column', action: 'deleted' })
 }
 
@@ -413,7 +439,7 @@ export async function createTask(
   // Исполнители: проверяем существование пользователей (набор — из assigneeIds/assignedTo)
   const assigneeIds = await requireAssignees(resolveAssigneeIds(input) ?? [])
 
-  const order = (await repo.selectMaxTaskOrder(input.columnId)) + 1
+  const order = await nextTaskOrderTop(input.columnId)
   const created = await repo.insertTask({
     boardId,
     columnId: input.columnId,
@@ -467,9 +493,18 @@ export async function updateTask(taskId: number, input: BoardTaskUpdateInput): P
 
   if (input.columnId !== undefined && input.columnId !== current.columnId) {
     await requireColumnInBoard(current.boardId, input.columnId)
+    // Запоминаем прежнее место: «Вернуть» должен возвращать задачу туда, где она стояла
+    if (current.columnId !== null) {
+      const before = await repo.selectTasksByBoard(current.boardId)
+      rememberTaskPlace(taskId, {
+        boardId: current.boardId,
+        columnId: current.columnId,
+        index: placeIndexInColumn(before, taskId)
+      })
+    }
     patch.columnId = input.columnId
-    // Перенос в другую колонку — в конец списка
-    patch.order = (await repo.selectMaxTaskOrder(input.columnId)) + 1
+    // Перенос в другую колонку — в начало списка
+    patch.order = await nextTaskOrderTop(input.columnId)
     // completedDate — по типу колонки (kind === 'done')
     patch.completedDate = (await isDoneColumn(input.columnId))
       ? current.completedDate ?? nowMysql()
@@ -487,9 +522,76 @@ export async function updateTask(taskId: number, input: BoardTaskUpdateInput): P
   return mapTask(row, assignees)
 }
 
+/**
+ * ↩️ Вернуть задачу на прежнее место (память о нём — placeHistory.ts).
+ *
+ * Используется кнопкой «Вернуть» на завершённой карточке и тостом «Отменить»
+ * после завершения: возвращаем и прежнюю колонку, и прежнюю позицию в ней
+ * (колонка перенумеровывается целиком, относительный порядок остальных задач
+ * не меняется). `completedDate` синхронизируется с типом колонки — как в updateTask.
+ *
+ * Прежнее место неизвестно (истёк срок памяти / рестарт сервера / колонку удалили)
+ * или задача уже не завершена → 409: клиент откатывается к возврату в первую
+ * незавершающую колонку.
+ */
+export async function restoreTaskPlace(taskId: number): Promise<BoardTaskDto> {
+  const current = await requireTask(taskId)
+  const place = readTaskPlace(taskId)
+
+  if (!place || place.boardId !== current.boardId) {
+    forgetTaskPlace(taskId)
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'Прежнее место задачи неизвестно — вернуть некуда'
+    })
+  }
+
+  // Колонка могла быть удалена, пока задача стояла в завершающей
+  const column = await repo.selectColumnById(place.columnId)
+  if (!column || column.boardId !== current.boardId) {
+    forgetTaskPlace(taskId)
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'Прежняя колонка задачи удалена — вернуть некуда'
+    })
+  }
+
+  // Отменять имеет смысл только завершённую задачу (защита от гонок с другими пользователями)
+  const completed = Boolean(current.completedDate) || (await isDoneColumn(current.columnId))
+  if (!completed) {
+    forgetTaskPlace(taskId)
+    throw createError({ statusCode: 409, statusMessage: 'Задача уже не завершена — отменять нечего' })
+  }
+
+  // Прежняя колонка + позиция: вставляем задачу на сохранённый индекс и перенумеровываем колонку
+  const tasks = await repo.selectTasksByBoard(current.boardId)
+  const columnTasks = tasks.filter(task => task.columnId === place.columnId && task.id !== taskId)
+  const ordered = insertTaskAtPlace(columnTasks, current, place.index)
+  await repo.updateTasksOrder(
+    ordered.map((task, position) => ({
+      id: task.id,
+      columnId: place.columnId,
+      order: position + 1
+    }))
+  )
+
+  const row = await repo.updateTaskById(taskId, {
+    completedDate: column.kind === 'done' ? current.completedDate ?? nowMysql() : null
+  })
+  if (!row) notFound('Задача не найдена')
+
+  forgetTaskPlace(taskId)
+
+  const assignees = await repo.selectAssigneesByTask(taskId)
+
+  notify({ boardId: current.boardId, entity: 'task', action: 'updated' })
+  return mapTask(row, assignees)
+}
+
 export async function deleteTask(taskId: number): Promise<void> {
   const task = await requireTask(taskId)
   await repo.deleteTaskById(taskId)
+  forgetTaskPlace(taskId)
   notify({ boardId: task.boardId, entity: 'task', action: 'deleted' })
 }
 
@@ -506,6 +608,24 @@ export async function reorderTasks(
     const ref = refMap.get(item.id)
     if (!ref || ref.boardId !== boardId) notFound('Задача не найдена на этой доске')
     await requireColumnInBoard(boardId, item.columnId)
+  }
+
+  // Запоминаем прежние места задач, сменивших колонку (drag & drop в завершающую — тоже
+  // «завершение»: его тоже можно отменить возвратом на прежнее место)
+  const movedAcrossColumns = input.items.flatMap(item => {
+    const ref = refMap.get(item.id)
+    if (!ref || ref.columnId === null || ref.columnId === item.columnId) return []
+    return [{ id: item.id, columnId: ref.columnId }]
+  })
+  if (movedAcrossColumns.length > 0) {
+    const before = await repo.selectTasksByBoard(boardId)
+    for (const moved of movedAcrossColumns) {
+      rememberTaskPlace(moved.id, {
+        boardId,
+        columnId: moved.columnId,
+        index: placeIndexInColumn(before, moved.id)
+      })
+    }
   }
 
   await repo.updateTasksOrder(input.items)

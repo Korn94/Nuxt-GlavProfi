@@ -1048,8 +1048,8 @@ export const boardsTasks = mysqlTable('boards_tasks', {
   description: text('description'), // Описание задачи
   columnId: bigint('column_id', { mode: 'number', unsigned: true })
   .references(() => boardColumns.id, { onDelete: 'set null' }),
-  /** Приоритет по 10-балльной шкале: 1 (самый низкий) … 10 (критический) */
-  priority: int('priority').default(5).notNull(),
+  /** Приоритет по шкале 0..10: 0 — не задан (по умолчанию), 1 (самый низкий) … 10 (критический) */
+  priority: int('priority').default(0).notNull(),
   assignedTo: bigint('assigned_to', { mode: 'number', unsigned: true })
     .references(() => users.id, { onDelete: 'set null' }), // Назначенный исполнитель
   startDate: datetime('start_date', { mode: 'string' }), // Дата начала

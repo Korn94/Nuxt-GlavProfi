@@ -3,9 +3,10 @@
   🃏 Карточка задачи на канбане: заголовок, период (начало → срок) с подсказкой состояния срока
   («Осталось 3 дня» / «Просрочено 2 дня» / «Срок сегодня»), прогресс подзадач, исполнители
   (чипы: первые два имени + «+N», полный список — в подсказке) и шкала приоритета
-  (тонкая линия из 10 прямоугольников внизу карточки — TaskPriorityScale).
+  (тонкая линия из 10 прямоугольников внизу карточки — TaskPriorityScale; если приоритет
+  не задан (0), шкала не показывается совсем).
   Клик — открыть модалку задачи (её показывает Board.vue).
-  Быстрое действие в шапке (`quickAction`): завершить задачу / вернуть в работу —
+  Быстрое действие в шапке (`quickAction`): завершить задачу / вернуть на прежнее место —
   обрабатывает колонка (перенос между колонками, см. Column.vue).
 -->
 <template>
@@ -74,13 +75,18 @@
       </span>
     </div>
 
-    <PagesCabinetBoardsTaskPriorityScale class="task-card__priority" variant="bar" :model-value="task.priority" />
+    <PagesCabinetBoardsTaskPriorityScale
+      v-if="hasPriority"
+      class="task-card__priority"
+      variant="bar"
+      :model-value="task.priority"
+    />
   </article>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { BoardAssigneeDto, BoardTaskWithSubtasksDto } from 'shared/types/boards'
+import { hasBoardTaskPriority, type BoardAssigneeDto, type BoardTaskWithSubtasksDto } from 'shared/types/boards'
 import {
   getBoardTaskDatesIcon,
   getBoardTaskDatesText,
@@ -104,7 +110,7 @@ const emit = defineEmits<{
 
 /** Подсказка кнопки быстрого действия (показывается только при заданном quickAction) */
 const quickTitle = computed(() =>
-  props.quickAction === 'restore' ? 'Вернуть в работу' : 'Завершить задачу'
+  props.quickAction === 'restore' ? 'Вернуть на прежнее место' : 'Завершить задачу'
 )
 
 const quickTooltip = computed(() => props.quickHint || quickTitle.value)
@@ -113,6 +119,9 @@ const subtasksTotal = computed(() => props.task.subtasks.length)
 const subtasksDone = computed(() => props.task.subtasks.filter(item => item.isCompleted).length)
 
 const isCompleted = computed(() => Boolean(props.task.completedDate))
+
+/** Приоритет задан (1..10) — показываем шкалу; при 0 («не задан») шкалы на карточке нет */
+const hasPriority = computed(() => hasBoardTaskPriority(props.task.priority))
 
 /**
  * Состояние срока (тон + подпись + тултип). Пересчитывается при изменении задачи;

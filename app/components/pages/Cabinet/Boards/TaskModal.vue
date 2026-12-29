@@ -1,6 +1,6 @@
 <!-- app/components/pages/Cabinet/Boards/TaskModal.vue -->
 <!--
-  🗒️ Модалка задачи: поля (название, описание, приоритет — шкала 1..10 с ползунком,
+  🗒️ Модалка задачи: поля (название, описание, приоритет — шкала 0..10 с ползунком, 0 — «не задан»,
   исполнители — мультивыбор, колонка, дата начала, срок), подзадачи и комментарии.
   Задача берётся из снапшота стора по `taskId`,
   поэтому изменения из других вкладок подхватываются автоматически.
@@ -198,7 +198,7 @@ const form = reactive({
   title: '',
   description: '',
   columnId: 0,
-  /** Приоритет по 10-балльной шкале (1..10) */
+  /** Приоритет по шкале 0..10 (0 — «не задан») */
   priority: BOARD_TASK_PRIORITY_DEFAULT as BoardTaskPriority,
   /** ID исполнителей задачи (порядок назначения сохраняется) */
   assigneeIds: [] as number[],
@@ -301,7 +301,7 @@ async function save(): Promise<void> {
       dueDate: form.dueDate || null,
       ...(movedToColumn ? { columnId: form.columnId } : {})
     })
-    // При переносе в другую колонку задача встаёт в конец — перечитываем порядок
+    // При переносе в другую колонку задача встаёт в начало — перечитываем порядок
     if (movedToColumn) await store.refreshSnapshot()
     notifications.success('Задача сохранена')
   } catch (error: any) {

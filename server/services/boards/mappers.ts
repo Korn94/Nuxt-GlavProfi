@@ -36,7 +36,7 @@ export function toColumnKind(value: unknown): BoardColumnKind {
   return BOARD_COLUMN_KINDS.includes(value as BoardColumnKind) ? (value as BoardColumnKind) : 'todo'
 }
 
-/** Нормализация приоритета задачи: целое 1..10 (мусор/строка-enum → 5) */
+/** Нормализация приоритета задачи: целое 0..10 (0 — не задан; enum-строка → свой уровень, мусор → 0) */
 export function toTaskPriority(value: unknown): BoardTaskPriority {
   return normalizeBoardTaskPriority(value)
 }

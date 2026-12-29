@@ -110,7 +110,7 @@ export interface DashTask {
   id: number
   title: string
   dueDate: string | null
-  /** Приоритет по 10-балльной шкале (1..10) */
+  /** Приоритет по шкале 0..10 (0 — приоритет не задан) */
   priority: number
   assigneeName: string | null
 }

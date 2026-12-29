@@ -394,6 +394,15 @@ export async function selectMaxTaskOrder(columnId: number): Promise<number> {
   return Number(row?.maxOrder ?? -1)
 }
 
+/** Минимальный порядок среди задач колонки (null — задач нет) */
+export async function selectMinTaskOrder(columnId: number): Promise<number | null> {
+  const [row] = await db
+    .select({ minOrder: sql<number | null>`MIN(${boardsTasks.order})` })
+    .from(boardsTasks)
+    .where(eq(boardsTasks.columnId, columnId))
+  return row?.minOrder == null ? null : Number(row.minOrder)
+}
+
 export async function insertTask(values: {
   boardId: number
   columnId: number

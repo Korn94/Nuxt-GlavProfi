@@ -375,7 +375,12 @@ export const useBoardsStore = defineStore('boards', () => {
     )
     const created: BoardTaskWithSubtasksDto = { ...res.task, subtasks: [] }
     if (snapshot.value) {
-      snapshot.value = { ...snapshot.value, tasks: [...snapshot.value.tasks, created] }
+      // Новая задача встаёт в начало своей колонки (как и на сервере: `order` меньше остальных)
+      const list = snapshot.value.tasks
+      const firstInColumn = list.findIndex(task => task.columnId === created.columnId)
+      const tasks = [...list]
+      tasks.splice(firstInColumn === -1 ? 0 : firstInColumn, 0, created)
+      snapshot.value = { ...snapshot.value, tasks }
     }
     return created
   }
@@ -383,6 +388,20 @@ export const useBoardsStore = defineStore('boards', () => {
   async function updateTask(taskId: number, input: BoardTaskUpdateInput): Promise<BoardTaskDto> {
     const res = await call(() =>
       useApi().put<{ task: BoardTaskDto }>(`/api/boards/tasks/${taskId}`, input)
+    )
+    patchTask(res.task)
+    return res.task
+  }
+
+  /**
+   * Вернуть задачу на прежнее место (колонка + позиция в ней).
+   * Прежнее место помнит сервер (placeHistory.ts); если оно уже неизвестно
+   * (истёк срок / рестарт сервера / колонку удалили) — сервер отвечает 409,
+   * и вызывающий компонент откатывается к возврату в первую незавершающую колонку.
+   */
+  async function restoreTask(taskId: number): Promise<BoardTaskDto> {
+    const res = await call(() =>
+      useApi().post<{ task: BoardTaskDto }>(`/api/boards/tasks/${taskId}/restore`)
     )
     patchTask(res.task)
     return res.task
@@ -582,6 +601,7 @@ export const useBoardsStore = defineStore('boards', () => {
     // Actions — задачи
     createTask,
     updateTask,
+    restoreTask,
     deleteTask,
     reorderTasks,
 

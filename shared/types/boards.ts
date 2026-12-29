@@ -12,7 +12,8 @@
  * - у колонки есть тип `kind`: 'todo' | 'doing' | 'done' (по нему считаются
  *   «открытые»/«завершённые» задачи, в т.ч. в сводке дашборда);
  * - подзадачи — плоские (одного уровня, без `parentId`);
- * - приоритет задачи — целое число 1..10 (по умолчанию 5), см. `BoardTaskPrioritySchema`;
+ * - приоритет задачи — целое число 0..10, где 0 — «приоритет не задан» (значение по
+ *   умолчанию при создании), см. `BoardTaskPrioritySchema`;
  * - теги, вложения и история изменений в v2 не входят.
  *
  * Импорт:
@@ -35,43 +36,64 @@ export const BoardColumnKindSchema = z.enum(BOARD_COLUMN_KINDS)
 export type BoardColumnKind = z.infer<typeof BoardColumnKindSchema>
 
 // ============================================
-// 🎚️ ПРИОРИТЕТ ЗАДАЧИ (шкала 1–10)
+// 🎚️ ПРИОРИТЕТ ЗАДАЧИ (шкала 0–10, 0 — не задан)
 // ============================================
 
-/** Минимальный приоритет задачи (1 — самый низкий) */
+/** Приоритет не задан (позиция 0 шкалы — «нет приоритета») */
+export const BOARD_TASK_PRIORITY_NONE = 0
+/** Минимальный «зажжённый» приоритет задачи (1 — самый низкий) */
 export const BOARD_TASK_PRIORITY_MIN = 1
 /** Максимальный приоритет задачи (10 — самый высокий) */
 export const BOARD_TASK_PRIORITY_MAX = 10
-/** Приоритет по умолчанию (середина шкалы) */
-export const BOARD_TASK_PRIORITY_DEFAULT = 5
-/** Количество делений шкалы (10 прямоугольников на карточке / 10 точек у ползунка) */
+/** Приоритет по умолчанию при создании — «не задан» (0) */
+export const BOARD_TASK_PRIORITY_DEFAULT = BOARD_TASK_PRIORITY_NONE
+/** Количество делений шкалы (10 прямоугольников на карточке / 10 делений у ползунка) */
 export const BOARD_TASK_PRIORITY_STEPS = BOARD_TASK_PRIORITY_MAX - BOARD_TASK_PRIORITY_MIN + 1
 
-/** Приоритет задачи: целое число 1..10 */
+/** Приоритет задачи: целое число 0..10 (0 — приоритет не задан) */
 export const BoardTaskPrioritySchema = z
   .number()
   .int()
-  .min(BOARD_TASK_PRIORITY_MIN)
+  .min(BOARD_TASK_PRIORITY_NONE)
   .max(BOARD_TASK_PRIORITY_MAX)
 export type BoardTaskPriority = z.infer<typeof BoardTaskPrioritySchema>
 
 /** Цветовая зона приоритета (используется в UI для подсветки шкалы) */
-export const BOARD_TASK_PRIORITY_TONES = ['low', 'medium', 'high', 'urgent'] as const
+export const BOARD_TASK_PRIORITY_TONES = ['none', 'low', 'medium', 'high', 'urgent'] as const
 export type BoardTaskPriorityTone = (typeof BOARD_TASK_PRIORITY_TONES)[number]
 
-/** Нормализация приоритета: число приводится к целому 1..10, мусор → дефолт (5) */
+/**
+ * Старые enum-значения приоритета (до миграции 0052) → уровень шкалы.
+ * Та же раскладка, что и в миграции: low→2, medium→5, high→8, urgent→10.
+ */
+const LEGACY_PRIORITY_LEVELS: Record<string, BoardTaskPriority> = {
+  low: 2,
+  medium: 5,
+  high: 8,
+  urgent: 10
+}
+
+/**
+ * Нормализация приоритета: число приводится к целому 0..10,
+ * старое enum-значение — к своему уровню, мусор → «не задан» (0)
+ */
 export function normalizeBoardTaskPriority(value: unknown): BoardTaskPriority {
+  if (typeof value === 'string') {
+    const legacy = LEGACY_PRIORITY_LEVELS[value.trim().toLowerCase()]
+    if (legacy !== undefined) return legacy
+  }
   const raw = typeof value === 'string' && value.trim() !== '' ? Number(value) : value
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return BOARD_TASK_PRIORITY_DEFAULT
   const level = Math.round(raw)
-  if (level < BOARD_TASK_PRIORITY_MIN) return BOARD_TASK_PRIORITY_MIN
+  if (level < BOARD_TASK_PRIORITY_NONE) return BOARD_TASK_PRIORITY_NONE
   if (level > BOARD_TASK_PRIORITY_MAX) return BOARD_TASK_PRIORITY_MAX
   return level
 }
 
-/** Цветовая зона приоритета: 1–3 низкий, 4–6 средний, 7–8 высокий, 9–10 критический */
+/** Цветовая зона приоритета: 0 — не задан, 1–3 низкий, 4–6 средний, 7–8 высокий, 9–10 критический */
 export function getBoardTaskPriorityTone(value: number): BoardTaskPriorityTone {
   const level = normalizeBoardTaskPriority(value)
+  if (level === BOARD_TASK_PRIORITY_NONE) return 'none'
   if (level <= 3) return 'low'
   if (level <= 6) return 'medium'
   if (level <= 8) return 'high'
@@ -79,15 +101,21 @@ export function getBoardTaskPriorityTone(value: number): BoardTaskPriorityTone {
 }
 
 const BOARD_TASK_PRIORITY_LABELS: Record<BoardTaskPriorityTone, string> = {
+  none: 'Без приоритета',
   low: 'Низкий',
   medium: 'Средний',
   high: 'Высокий',
   urgent: 'Критический'
 }
 
-/** Подпись приоритета по уровню: «Низкий» / «Средний» / «Высокий» / «Критический» */
+/** Подпись приоритета по уровню: «Без приоритета» / «Низкий» / «Средний» / «Высокий» / «Критический» */
 export function getBoardTaskPriorityLabel(value: number): string {
   return BOARD_TASK_PRIORITY_LABELS[getBoardTaskPriorityTone(value)]
+}
+
+/** Задан ли приоритет задачи (0 — «не задан»: шкалу приоритета на карточке не показываем) */
+export function hasBoardTaskPriority(value: unknown): boolean {
+  return normalizeBoardTaskPriority(value) > BOARD_TASK_PRIORITY_NONE
 }
 
 /** Категория папки досок (папки объектов / общие) */
@@ -163,7 +191,7 @@ export interface BoardTaskDto {
   columnId: number | null
   title: string
   description: string | null
-  /** Приоритет по 10-балльной шкале: целое 1..10 */
+  /** Приоритет по шкале 0..10: целое 0..10, 0 — приоритет не задан */
   priority: BoardTaskPriority
   /** @deprecated Зеркало первого исполнителя (`assignees[0]?.id ?? null`) — для обратной совместимости */
   assignedTo: number | null
@@ -275,15 +303,18 @@ const BoardTaskDateSchema = z
 
 /**
  * Создание/обновление задачи.
- * Базовая схема без сверки дат: из неё делается `.partial()` для обновления,
- * где вторая дата может прийти из текущей строки БД (сверку делает сервис).
+ * Базовая схема без сверки дат и без значений по умолчанию: из неё делается `.partial()`
+ * для обновления, где вторая дата может прийти из текущей строки БД (сверку делает сервис).
+ * ⚠️ Значение по умолчанию для `priority` задаётся ТОЛЬКО в схеме создания: в zod 4
+ * `.partial()` не отменяет `.default()`, и частичное обновление без `priority`
+ * (например, перенос задачи в другую колонку) сбрасывало бы приоритет.
  */
 const BoardTaskBaseSchema = z.object({
   title: z.string().trim().min(1).max(255),
   description: z.string().trim().max(5000).nullish(),
   columnId: IdSchema,
-  /** Необязательный при создании: по умолчанию — середина шкалы (5) */
-  priority: BoardTaskPrioritySchema.default(BOARD_TASK_PRIORITY_DEFAULT),
+  /** Приоритет 0..10 (0 — не задан) */
+  priority: BoardTaskPrioritySchema,
   /**
    * Исполнители задачи: массив ID пользователей (заменяет набор целиком).
    * `null`/пустой массив — снять всех исполнителей; `undefined` — не менять набор.
@@ -300,8 +331,10 @@ const BoardTaskBaseSchema = z.object({
   dueDate: BoardTaskDateSchema.nullish()
 })
 
-/** Создание задачи: срок не может быть раньше даты начала */
-export const BoardTaskCreateSchema = BoardTaskBaseSchema.refine(
+/** Создание задачи: срок не может быть раньше даты начала; приоритет необязателен (0 — не задан) */
+export const BoardTaskCreateSchema = BoardTaskBaseSchema.extend({
+  priority: BoardTaskPrioritySchema.default(BOARD_TASK_PRIORITY_DEFAULT)
+}).refine(
   value => !getBoardTaskDateError(value.startDate, value.dueDate),
   { message: BOARD_TASK_DATE_RANGE_ERROR, path: ['dueDate'] }
 )
