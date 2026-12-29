@@ -182,6 +182,10 @@ export interface BoardDto {
   order: number
   /** Индивидуальные настройки доски (эффективные: дефолты + переопределения) */
   settings: BoardSettings
+  /** Подписан ли ТЕКУЩИЙ пользователь на события доски (колокольчик в шапке) */
+  isSubscribed: boolean
+  /** Сколько пользователей подписано на доску (для настроек доски) */
+  subscribersCount: number
   object?: BoardObjectRefDto | null
   createdAt: string | null
   updatedAt: string | null

@@ -28,6 +28,20 @@
           <Icon name="mdi:history" size="14" />
           Журнал
         </button>
+        <!-- 🔔 Подписка на доску (колокольчик, как на YouTube) -->
+        <button
+          v-if="board"
+          type="button"
+          class="crm-btn crm-btn--ghost crm-btn--sm kb__bell"
+          :class="{ 'kb__bell--active': board.isSubscribed }"
+          :disabled="store.subscriptionSaving"
+          :title="bellTitle"
+          :aria-pressed="board.isSubscribed"
+          @click="toggleSubscription()"
+        >
+          <Icon :name="board.isSubscribed ? 'mdi:bell-ring' : 'mdi:bell-outline'" size="14" />
+          {{ board.isSubscribed ? 'Вы подписаны' : 'Подписаться' }}
+        </button>
         <button
           type="button"
           class="crm-btn crm-btn--ghost crm-btn--sm"
@@ -238,6 +252,33 @@ function openSettings(): void {
   settingsVisible.value = true
 }
 
+// ── Подписка на доску (колокольчик) ────────────────────────────────
+/** Подсказка колокольчика: состояние подписки → что произойдёт по клику */
+const bellTitle = computed(() =>
+  board.value?.isSubscribed
+    ? 'Вы подписаны на события доски — нажмите, чтобы отписаться'
+    : 'Подписаться на события доски: комментарии, завершение, сроки'
+)
+
+/**
+ * Подписаться / отписаться (PUT /api/boards/:id/subscription).
+ * Подписанные получают события доски помимо персональных (назначение, авторство).
+ */
+async function toggleSubscription(): Promise<void> {
+  if (!board.value || store.subscriptionSaving) return
+  const next = !board.value.isSubscribed
+  try {
+    await store.setBoardSubscription(next)
+    if (next) {
+      notifications.success('Вы подписались на события доски', 'Подписка оформлена')
+    } else {
+      notifications.success('Вы больше не получаете события доски', 'Подписка отменена')
+    }
+  } catch (error: any) {
+    notifications.error(error?.data?.statusMessage || 'Не удалось изменить подписку')
+  }
+}
+
 // ── Модалка колонки ────────────────────────────────────────────────
 const columnModalVisible = ref(false)
 const editingColumn = ref<BoardColumnDto | null>(null)
@@ -298,6 +339,20 @@ function openColumnModal(column: BoardColumnDto | null = null): void {
     font-size: var(--crm-text-xs);
     color: var(--crm-text-muted);
     white-space: nowrap;
+  }
+
+  // 🔔 Колокольчик подписки: активное состояние — акцентная кнопка
+  &__bell {
+    &--active {
+      background: var(--crm-accent-dim);
+      border-color: var(--crm-accent-border);
+      color: var(--crm-accent);
+
+      &:hover:not(:disabled) {
+        background: var(--crm-accent-dim);
+        color: var(--crm-accent);
+      }
+    }
   }
 
   &__state {

@@ -13,6 +13,11 @@
  * для панели настроек (BoardSettingsDrawer): разметка строится по нему,
  * добавление новой настройки не требует правок шаблона.
  * `stub: true` — заглушка: тумблер показывается, но выключен («Скоро»).
+ *
+ * ✅ Активны (не заглушки): `subscriptions.autoSubscribeCreator` и
+ * `subscriptions.notifySubscribers` — подписки на доску реализованы
+ * (`server/services/boards/subscribers.ts`, провайдер аудитории
+ * `boardSubscribersProvider`). Остальные настройки — по-прежнему заглушки.
  */
 import type { BoardSettings, BoardSettingsSectionId } from '../types/boardSettings'
 
@@ -135,7 +140,8 @@ export const BOARD_SETTINGS_TOGGLES: BoardSettingsToggle[] = [
     stub: true,
   },
 
-  // ── Подписки на доску ───────────────────────────────────────────────
+  // ── Подписки на доску (работают: см. server/services/boards/subscribers.ts
+  //    и boardSubscribersProvider в notifications/board/audience.ts) ──────
   {
     id: 'subscriptions.autoSubscribeCreator',
     section: 'subscriptions',
@@ -143,7 +149,7 @@ export const BOARD_SETTINGS_TOGGLES: BoardSettingsToggle[] = [
     path: 'subscriptions.autoSubscribeCreator',
     label: 'Автор задачи — подписчик',
     hint: 'Создатель задачи автоматически подписывается на доску',
-    stub: true,
+    stub: false,
   },
   {
     id: 'subscriptions.notifySubscribers',
@@ -152,7 +158,7 @@ export const BOARD_SETTINGS_TOGGLES: BoardSettingsToggle[] = [
     path: 'subscriptions.notifySubscribers',
     label: 'События — подписчикам',
     hint: 'Слать события доски всем подписчикам, а не только исполнителям',
-    stub: true,
+    stub: false,
   },
 
   // ── Поведение доски ─────────────────────────────────────────────────

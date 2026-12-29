@@ -82,6 +82,11 @@ import {
   toBoardLogSnippet
 } from './logDiff'
 import { listBoardLog, recordBoardEvent, type BoardActor } from './log'
+import {
+  autoSubscribeBoardCreator,
+  autoSubscribeTaskCreator,
+  getSubscriberFlags
+} from './subscribers'
 import { notifyBoardEvent } from '../notifications/board/notify'
 import { collectBoardAudience, type BoardAudienceMember } from '../notifications/board/audience'
 import * as repo from './repository'
@@ -343,15 +348,28 @@ export async function reorderFolders(items: Array<{ id: number; order: number }>
 // 🗂️ ДОСКИ
 // ============================================
 
-export async function listBoards(folderId?: number): Promise<BoardDto[]> {
+export async function listBoards(folderId?: number, viewerId?: number | null): Promise<BoardDto[]> {
   if (folderId !== undefined) await requireFolder(folderId)
   const rows = await repo.selectBoards(folderId)
-  return rows.map(row => mapBoard(row.board, row.object))
+  const { counts, subscribedIds } = await getSubscriberFlags(
+    rows.map(row => row.board.id),
+    viewerId
+  )
+  return rows.map(row =>
+    mapBoard(row.board, row.object, {
+      isSubscribed: subscribedIds.has(row.board.id),
+      subscribersCount: counts.get(row.board.id) ?? 0
+    })
+  )
 }
 
-export async function getBoard(id: number): Promise<BoardDto> {
+export async function getBoard(id: number, viewerId?: number | null): Promise<BoardDto> {
   const found = await requireBoard(id)
-  return mapBoard(found.board, found.object)
+  const { counts, subscribedIds } = await getSubscriberFlags([id], viewerId)
+  return mapBoard(found.board, found.object, {
+    isSubscribed: subscribedIds.has(id),
+    subscribersCount: counts.get(id) ?? 0
+  })
 }
 
 export async function createBoard(input: BoardCreateInput, actor: BoardActor): Promise<BoardDto> {
@@ -368,6 +386,9 @@ export async function createBoard(input: BoardCreateInput, actor: BoardActor): P
     createdBy: actor.id
   })
 
+  // Создатель доски сразу становится её подписчиком (ошибка не ломает создание)
+  await autoSubscribeBoardCreator(created.board.id, actor.id)
+
   await recordBoardEvent(actor, {
     boardId: created.board.id,
     entity: 'board',
@@ -378,7 +399,7 @@ export async function createBoard(input: BoardCreateInput, actor: BoardActor): P
   })
   notify({ boardId: created.board.id, entity: 'board', action: 'created' })
 
-  return mapBoard(created.board, created.object)
+  return getBoard(created.board.id, actor.id)
 }
 
 export async function updateBoard(
@@ -406,7 +427,11 @@ export async function updateBoard(
   }
   notify({ boardId: id, entity: 'board', action: 'updated' })
 
-  return mapBoard(updated.board, updated.object)
+  const { counts, subscribedIds } = await getSubscriberFlags([id], actor.id)
+  return mapBoard(updated.board, updated.object, {
+    isSubscribed: subscribedIds.has(id),
+    subscribersCount: counts.get(id) ?? 0
+  })
 }
 
 /**
@@ -456,8 +481,12 @@ export async function patchBoardSettings(
 
 /**
  * Агрегат доски для страницы канбана: 5 запросов, без N+1.
+ * `viewerId` — для флагов подписки (`isSubscribed`/`subscribersCount` в `board`).
  */
-export async function getBoardSnapshot(boardId: number): Promise<BoardSnapshotDto> {
+export async function getBoardSnapshot(
+  boardId: number,
+  viewerId?: number | null
+): Promise<BoardSnapshotDto> {
   const found = await requireBoard(boardId)
 
   const [columns, tasks] = await Promise.all([
@@ -466,13 +495,17 @@ export async function getBoardSnapshot(boardId: number): Promise<BoardSnapshotDt
   ])
 
   const taskIds = tasks.map(task => task.id)
-  const [subtasksByTask, assigneesByTask] = await Promise.all([
+  const [subtasksByTask, assigneesByTask, subscriberFlags] = await Promise.all([
     repo.selectSubtasksByTasks(taskIds),
-    repo.selectAssigneesByTasks(taskIds)
+    repo.selectAssigneesByTasks(taskIds),
+    getSubscriberFlags([boardId], viewerId)
   ])
 
   return {
-    board: mapBoard(found.board, found.object),
+    board: mapBoard(found.board, found.object, {
+      isSubscribed: subscriberFlags.subscribedIds.has(boardId),
+      subscribersCount: subscriberFlags.counts.get(boardId) ?? 0
+    }),
     columns: columns.map(mapColumn),
     tasks: tasks.map(task => ({
       ...mapTask(task, assigneesByTask.get(task.id) ?? []),
@@ -644,7 +677,7 @@ export async function createTask(
   input: BoardTaskCreateInput,
   actor: BoardActor
 ): Promise<BoardTaskDto> {
-  await requireBoard(boardId)
+  const found = await requireBoard(boardId)
   await requireColumnInBoard(boardId, input.columnId)
 
   // Срок не может быть раньше даты начала + даты нормализуем к «дню» для DATETIME
@@ -669,6 +702,10 @@ export async function createTask(
   })
 
   if (assigneeIds.length > 0) await repo.replaceTaskAssignees(created.id, assigneeIds)
+
+  // 👥 Автор задачи автоматически подписывается на доску
+  // (настройка доски `subscriptions.autoSubscribeCreator`, ошибка не ломает создание)
+  await autoSubscribeTaskCreator(boardId, actor.id, normalizeBoardSettings(found.board.settings))
 
   let row = created
   if (await isDoneColumn(input.columnId)) {

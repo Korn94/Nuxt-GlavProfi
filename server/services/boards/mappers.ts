@@ -150,7 +150,11 @@ export function mapFolder(row: FolderRow, boardsCount?: number): BoardFolderDto 
   }
 }
 
-export function mapBoard(row: BoardRow, object?: BoardObjectRefDto | null): BoardDto {
+export function mapBoard(
+  row: BoardRow,
+  object?: BoardObjectRefDto | null,
+  subscriberFlags?: { isSubscribed?: boolean; subscribersCount?: number } | null
+): BoardDto {
   return {
     id: row.id,
     name: row.name,
@@ -159,6 +163,8 @@ export function mapBoard(row: BoardRow, object?: BoardObjectRefDto | null): Boar
     objectId: row.objectId ?? null,
     order: row.order ?? 0,
     settings: normalizeBoardSettings(row.settings),
+    isSubscribed: subscriberFlags?.isSubscribed === true,
+    subscribersCount: Number(subscriberFlags?.subscribersCount) || 0,
     object: object ?? null,
     createdAt: toIso(row.createdAt),
     updatedAt: toIso(row.updatedAt)

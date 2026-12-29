@@ -180,6 +180,99 @@
         </div>
       </section>
 
+      <!-- 🔔 Подписки на доски (колокольчик в шапке доски) -->
+      <section class="settings-card">
+        <header class="settings-card__head">
+          <span class="settings-card__icon">
+            <Icon name="mdi:bell-plus-outline" size="20" />
+          </span>
+          <div>
+            <h2 class="settings-card__title">Подписки на доски</h2>
+            <p class="settings-card__hint">
+              Доски, за событиями которых вы следите (колокольчик в шапке доски): комментарии,
+              завершение и возврат задач, смена сроков. Назначение задачи и авторство приходят
+              всегда — независимо от подписки.
+            </p>
+          </div>
+        </header>
+
+        <div class="settings-rows">
+          <div
+            v-if="!subsApi.loaded.value && subsApi.items.value.length === 0"
+            class="settings-row"
+          >
+            <span class="settings-row__label">Загрузка подписок…</span>
+          </div>
+
+          <div v-else-if="subsApi.items.value.length === 0" class="settings-row">
+            <span class="settings-row__label">
+              Вы пока не подписаны ни на одну доску — откройте доску и нажмите колокольчик в её
+              шапке.
+            </span>
+          </div>
+
+          <div v-for="board in subsApi.items.value" :key="board.boardId" class="subscription-item">
+            <div class="subscription-item__row">
+              <span class="settings-row__label settings-row__label--with-icon">
+                <Icon name="mdi:view-column-outline" size="14" class="settings-row__icon" />
+                <NuxtLink class="subscription-item__link" :to="subsApi.boardLink(board)">
+                  {{ board.boardName }}
+                </NuxtLink>
+                <span v-if="board.folderName" class="settings-row__group">
+                  {{ board.folderName }}
+                </span>
+              </span>
+              <div class="subscription-item__actions">
+                <button
+                  type="button"
+                  class="crm-btn crm-btn--ghost crm-btn--sm"
+                  :disabled="subsApi.savingBoardId.value === board.boardId"
+                  @click="toggleBoardTuning(board.boardId)"
+                >
+                  <Icon
+                    :name="
+                      expandedBoardId === board.boardId ? 'mdi:chevron-up' : 'mdi:settings-outline'
+                    "
+                    size="14"
+                  />
+                  Настроить
+                </button>
+                <button
+                  type="button"
+                  class="crm-btn crm-btn--ghost crm-btn--sm"
+                  :disabled="subsApi.savingBoardId.value === board.boardId"
+                  @click="onUnsubscribeBoard(board)"
+                >
+                  <Icon name="mdi:bell-off-outline" size="14" />
+                  Отписаться
+                </button>
+              </div>
+            </div>
+
+            <!-- Тонкая настройка типов по доске: scope board:<id> в user_notification_prefs -->
+            <div v-if="expandedBoardId === board.boardId" class="subscription-item__tuning">
+              <label v-for="item in boardTypes" :key="item.id" class="settings-row">
+                <span class="settings-row__label settings-row__label--with-icon">
+                  <Icon :name="item.icon" size="14" class="settings-row__icon" />
+                  {{ item.label }}
+                </span>
+                <span class="toggle">
+                  <input
+                    type="checkbox"
+                    :checked="prefsApi.isEnabled(item.category, item.id, boardScope(board.boardId))"
+                    :disabled="
+                      prefsApi.isSaving(item.category, item.id, boardScope(board.boardId))
+                    "
+                    @change="onBoardTypeToggle(board.boardId, item, $event)"
+                  >
+                  <span class="toggle__slider" />
+                </span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- ♻️ Сброс к значениям по умолчанию -->
       <section class="settings-card">
         <header class="settings-card__head">
@@ -210,12 +303,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useUserSettingsStore } from 'stores/settings/userSettings'
 import { useNotifications } from '~/composables/useNotifications'
 import { usePermissions } from '~/composables/usePermissions'
 import { useNotificationPrefs } from '~/composables/notifications/useNotificationPrefs'
-import type { NotificationCategory } from 'shared/constants/notifications'
+import { useBoardSubscriptions } from '~/composables/boards/useBoardSubscriptions'
+import {
+  getToggleableNotificationTypes,
+  type NotificationCategory
+} from 'shared/constants/notifications'
+import type { BoardSubscriptionDto } from 'shared/types/boardSubscriptions'
 import type { UserThemeMode, UserStatusNotificationsPatch } from 'shared/types/userSettings'
 
 const settingsStore = useUserSettingsStore()
@@ -224,6 +322,54 @@ const { can } = usePermissions()
 
 /** Настройки центра уведомлений (категории «Доски» и «Заявки») */
 const prefsApi = useNotificationPrefs()
+
+/** Подписки на доски (колокольчик в шапке доски) */
+const subsApi = useBoardSubscriptions()
+
+/** Развёрнутая доска: тонкая настройка типов уведомлений (scope board:<id>) */
+const expandedBoardId = ref<number | null>(null)
+
+/** Типы уведомлений категории «Доски» для тумблеров по конкретной доске */
+const boardTypes = getToggleableNotificationTypes('boards')
+
+/** Scope настройки уведомлений для конкретной доски */
+function boardScope(boardId: number): string {
+  return `board:${boardId}`
+}
+
+function toggleBoardTuning(boardId: number): void {
+  expandedBoardId.value = expandedBoardId.value === boardId ? null : boardId
+}
+
+function onUnsubscribeBoard(board: BoardSubscriptionDto): void {
+  subsApi
+    .unsubscribe(board.boardId)
+    .then(() => {
+      if (expandedBoardId.value === board.boardId) expandedBoardId.value = null
+      notifications.success(`Вы отписались от доски «${board.boardName}»`, 'Готово')
+    })
+    .catch((error: any) => {
+      notifications.error(error?.data?.statusMessage || 'Не удалось отписаться от доски')
+    })
+}
+
+function onBoardTypeToggle(
+  boardId: number,
+  item: { category: NotificationCategory; id: string },
+  event: Event
+): void {
+  const target = event.target as HTMLInputElement | null
+  if (!target) return
+  prefsApi
+    .setEnabled(item.category, item.id, target.checked, boardScope(boardId))
+    .catch((error: any) => {
+      notifications.error(
+        error?.data?.statusMessage || 'Не удалось сохранить настройку уведомлений'
+      )
+      // Перечитываем, чтобы тумблер вернулся в фактическое состояние
+      prefsApi.load(true).catch(() => undefined)
+    })
+}
 
 const userStatus = computed(() => settingsStore.userStatusNotifications)
 
@@ -256,6 +402,7 @@ function onCabinetNotificationToggle(
 
 onMounted(() => {
   prefsApi.load().catch(() => undefined)
+  subsApi.load().catch(() => undefined)
 })
 
 const themeOptions: Array<{ value: UserThemeMode; label: string; icon: string }> = [
@@ -510,6 +657,56 @@ async function handleReset() {
     border: 1px solid var(--crm-border);
     color: var(--crm-text-muted);
     font-size: var(--crm-text-xs);
+  }
+}
+
+// ── ПОДПИСКИ НА ДОСКИ ─────────────────────────────────
+.subscription-item {
+  padding: 10px 0;
+  border-top: 1px solid var(--crm-border);
+
+  &:first-child {
+    border-top: none;
+    padding-top: 0;
+  }
+
+  &:last-child {
+    padding-bottom: 0;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  &__link {
+    color: var(--crm-text-primary);
+    font-weight: 500;
+    text-decoration: none;
+
+    &:hover {
+      color: var(--crm-accent);
+    }
+  }
+
+  &__tuning {
+    display: flex;
+    flex-direction: column;
+    margin-top: 8px;
+    padding: 8px 12px;
+    border-radius: var(--crm-radius-md);
+    background: var(--crm-bg-elevated);
+    border: 1px solid var(--crm-border);
   }
 }
 

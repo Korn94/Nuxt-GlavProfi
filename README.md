@@ -232,6 +232,17 @@ npm run start
 > Справочник для выбора — `GET /api/boards/assignees` (право `boards:view`, активные пользователи
 > кроме партнёров); UI — `TaskAssignees.vue` (модалка задачи и быстрое создание в колонке),
 > на карточке — чипы исполнителей (`TaskCard.vue`).
+>
+> 🔔 Подписки на доски (таблица `board_subscribers`, миграция `0059`): пользователь «следит» за
+> доской и получает её события помимо персональных (исполнитель/автор задачи). UI — колокольчик
+> в шапке доски (`Board.vue`: `PUT /api/boards/:id/subscription`, право `boards:view`), список
+> подписчиков и добавление/удаление — в настройках доски (секция «Подписки на доску»,
+> `BoardSubscribers.vue`, мутации — `boards:edit`), «Мои подписки» + тонкая настройка типов по
+> доске — карточка в `/cabinet/settings/personal`. В `BoardDto` — `isSubscribed` (текущий
+> пользователь) и `subscribersCount`. Автоподписка: создатель доски — сразу, автор задачи — при
+> настройке доски `subscriptions.autoSubscribeCreator`. Ручки: `GET /api/boards/subscriptions`
+> («мои подписки»), `PUT /api/boards/:id/subscription`, `GET/POST /api/boards/:id/subscribers`,
+> `DELETE /api/boards/:id/subscribers/:userId`.
 
 | Метод | Endpoint | Описание |
 |-------|----------|----------|
@@ -603,6 +614,9 @@ Markdown-версия недоступна: /partner.md
 - `boards_log` — журнал изменений доски (миграция `0057`): сущность + действие + автор (снимки имён) +
   `changes` (JSON-массив `{ field, from, to }` с готовыми подписями). Журнал живёт с доской (CASCADE),
   переживает удаление задачи (`task_id` → SET NULL); хранение — 180 дней.
+- `board_subscribers` — подписчики доски (миграция `0059`): `(board_id, user_id)` уникальны,
+  `source` = `manual` (подписался сам / добавлен в настройках доски) | `auto` (создатель доски,
+  автор задачи при `subscriptions.autoSubscribeCreator`). Живёт с доской и пользователем (CASCADE).
 
 > v2 (миграция `0051`): удалены `boards.type`, `boards_tasks.status`, `parent_id` у подзадач/комментариев
 > и таблицы `boards_tags`, `boards_tasks_tags`, `boards_attachments`, `boards_activity_log`.
@@ -647,13 +661,18 @@ Markdown-версия недоступна: /partner.md
   Разрешение конфликтов: задача > доска > глобально, точный тип > `'*'` (`shared/utils/notificationPrefs.ts`).
   Выключенный тип не создаётся вовсе (ни в ленте, ни в счётчике). UI — карточка «Уведомления кабинета»
   в `/cabinet/settings/personal`; API — `GET/PUT /api/notifications/prefs` (только свои настройки).
-  Области `board:`/`task:` — задел под подписки и настройки уровня доски (в UI пока не переключаются).
+  `scope: 'board:<id>'` переключается в карточке «Подписки на доски» (тонкая настройка типов по
+  конкретной доске, `resolveNotificationPreference` на клиенте — та же логика, что на сервере);
+  `task:<id>` — задел.
 - Уведомления категории «Доски» (`server/services/notifications/board/`): 6 типов — `board.task_assigned`
   (назначение), `board.task_commented` (новый комментарий), `board.task_completed` / `board.task_returned`
   (завершение / возврат в работу), `board.task_due_changed` (смена срока), `board.task_deleted` (удаление).
   Переносы между обычными колонками уведомлениями НЕ шлём (только журнал). Аудитория — исполнители + автор
-  задачи (минус автор события), фильтр «активен + право `boards:view`», расширяется провайдерами
-  (`BOARD_AUDIENCE_PROVIDERS` в `board/audience.ts` — сюда же добавятся подписчики доски/задачи).
+  задачи + подписчики доски (`BOARD_AUDIENCE_PROVIDERS` в `board/audience.ts`: `taskAssigneesProvider`,
+  `taskCreatorProvider`, `boardSubscribersProvider`), минус автор события, фильтр «активен + право
+  `boards:view`». Подписчикам НЕ шлём адресное `board.task_assigned` и шумное `board.task_deleted`
+  (`shouldNotifyBoardSubscribers`), гейт — настройка доски `subscriptions.notifySubscribers`.
+  Подписка (членство) — таблица `board_subscribers`, тонкая настройка типов — `user_notification_prefs`.
   Ссылка ведёт на задачу: `/cabinet/boards?folder=<id>&board=<id>&task=<id>` (страница открывает модалку задачи
   по `?task=`). Доставка — через каналы (`server/services/notifications/channels/`: сейчас `socket`,
   задел на `email`/`push`).

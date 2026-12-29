@@ -2,21 +2,28 @@
 /**
  * ⚙️ Настройки уведомлений кабинета (таблица `user_notification_prefs`).
  *
- * API: GET /api/notifications/prefs → сохранённые переопределения;
- *      PUT /api/notifications/prefs → включить/выключить тип (scope: 'global').
+ * API: GET /api/notifications/prefs → сохранённые переопределения (все scope);
+ *      PUT /api/notifications/prefs → включить/выключить тип
+ *      (scope: 'global' | 'board:<id>' | 'task:<id>').
  *
- * Пока UI переключает только глобальные настройки; модель уже поддерживает
- * области board:<id> / task:<id> (задел под подписки/настройки доски).
+ * UI переключает:
+ * - глобальные настройки (`scope: 'global'`) — карточка «Уведомления кабинета»;
+ * - тонкие настройки по доске (`scope: 'board:<id>'`) — карточка «Подписки на доски».
  * Отсутствующая строка = значение по умолчанию категории
- * (`NOTIFICATION_CATEGORY_META[category].defaultEnabled`).
+ * (`NOTIFICATION_CATEGORY_META[category].defaultEnabled`); эффективное значение
+ * по доске считается общей логикой `resolveNotificationPreference`
+ * (board > global, точный тип > '*') — как на сервере.
  */
 import { ref } from 'vue'
 import { useApi } from '~/composables/useApi'
 import {
-  NOTIFICATION_CATEGORY_META,
   getToggleableNotificationTypes,
   type NotificationCategory
 } from 'shared/constants/notifications'
+import {
+  parseNotificationScope,
+  resolveNotificationPreference
+} from 'shared/utils/notificationPrefs'
 import type { NotificationPrefDto, NotificationPrefsResponse } from 'shared/types/notifications'
 
 export function useNotificationPrefs() {
@@ -25,11 +32,11 @@ export function useNotificationPrefs() {
   const prefs = ref<NotificationPrefDto[]>([])
   const loading = ref(false)
   const loaded = ref(false)
-  /** Ключ сохраняемой настройки `category:type` (блокирует тумблер) */
+  /** Ключ сохраняемой настройки `scope:category:type` (блокирует тумблер) */
   const savingKey = ref<string | null>(null)
 
-  function prefKey(category: string, type: string): string {
-    return `${category}:${type}`
+  function prefKey(scope: string, category: string, type: string): string {
+    return `${scope}:${category}:${type}`
   }
 
   /** Загрузить сохранённые переопределения (один раз, force — перечитать) */
@@ -46,27 +53,49 @@ export function useNotificationPrefs() {
     }
   }
 
-  /** Включён ли тип (строка 'global' → иначе дефолт категории) */
-  function isEnabled(category: NotificationCategory, type: string): boolean {
-    const row = prefs.value.find(
-      item => item.scope === 'global' && item.category === category && item.type === type
-    )
-    if (row) return row.enabled
-    return NOTIFICATION_CATEGORY_META[category]?.defaultEnabled ?? true
+  /** ID доски из scope `board:<id>` (иначе null) */
+  function boardIdOf(scope: string): number | null {
+    const parsed = parseNotificationScope(scope)
+    return parsed?.kind === 'board' ? parsed.boardId : null
+  }
+
+  /**
+   * Включён ли тип в области `scope` ('global' по умолчанию, либо 'board:<id>').
+   * Разрешение — общая чистая логика: для доски board > global, точный тип > '*'.
+   */
+  function isEnabled(category: NotificationCategory, type: string, scope = 'global'): boolean {
+    const rows = prefs.value
+      .filter(item => item.category === category)
+      .map(item => ({
+        scope: item.scope,
+        category: item.category,
+        type: item.type,
+        enabled: item.enabled
+      }))
+
+    const boardId = boardIdOf(scope)
+    if (boardId === null) {
+      return resolveNotificationPreference(
+        rows.filter(row => row.scope === 'global'),
+        { category, type }
+      )
+    }
+    return resolveNotificationPreference(rows, { category, type, boardId })
   }
 
   /** Сохранить тумблер (оптимистично: блокируем только его) */
   async function setEnabled(
     category: NotificationCategory,
     type: string,
-    enabled: boolean
+    enabled: boolean,
+    scope = 'global'
   ): Promise<void> {
-    const key = prefKey(category, type)
+    const key = prefKey(scope, category, type)
     if (savingKey.value) return
     savingKey.value = key
     try {
       const response = await api.put<{ item: NotificationPrefDto }>('/api/notifications/prefs', {
-        scope: 'global',
+        scope,
         category,
         type,
         enabled
@@ -88,8 +117,8 @@ export function useNotificationPrefs() {
     return getToggleableNotificationTypes(category)
   }
 
-  function isSaving(category: string, type: string): boolean {
-    return savingKey.value === prefKey(category, type)
+  function isSaving(category: string, type: string, scope = 'global'): boolean {
+    return savingKey.value === prefKey(scope, category, type)
   }
 
   return { prefs, loading, loaded, savingKey, load, isEnabled, setEnabled, typesOf, isSaving }

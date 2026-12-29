@@ -2,21 +2,26 @@
 /**
  * 👥 Аудитория уведомлений досок: КОМУ слать событие по задаче.
  *
- * Расширяемость (задел на подписки и настройки уровня доски/задачи):
- * состав получателей собирается из ПРОВАЙДЕРОВ — массив `BOARD_AUDIENCE_PROVIDERS`.
- * Сейчас их два: исполнители задачи и автор задачи. Позже сюда добавляются
- * `boardSubscribersProvider` / `taskSubscribersProvider` (подписка на доску/задачу)
- * и настройки уровня доски — БЕЗ изменений в местах вызова (`getBoardAudience`).
+ * Состав получателей собирается из ПРОВАЙДЕРОВ — массив `BOARD_AUDIENCE_PROVIDERS`:
+ * 1. `taskAssigneesProvider` — исполнители задачи;
+ * 2. `taskCreatorProvider` — автор (создатель) задачи;
+ * 3. `boardSubscribersProvider` — подписчики доски (колокольчик в шапке доски,
+ *    таблица `board_subscribers`); гейт — настройка доски
+ *    `subscriptions.notifySubscribers`, правила по типу — `shouldNotifyBoardSubscribers`
+ *    (`board.task_assigned` — адресное, `board.task_deleted` — шум).
  *
  * Дальше по конвейеру (`deliver`):
- * 1. дедупликация по пользователю (первое основание важнее);
+ * 1. дедупликация по пользователю (первое основание важнее: assignee > creator > subscriber);
  * 2. минус автор события (сам себе не уведомляем);
  * 3. `filterBoardNotificationRecipients` — активный + право `boards:view`;
- * 4. настройки `user_notification_prefs` (внутри `createForUsers`, учитывает scope).
+ * 4. настройки `user_notification_prefs` (внутри `createForUsers`, учитывает scope
+ *    `board:<id>` — тонкая настройка типов по конкретной доске).
  */
 import { eq } from 'drizzle-orm'
 import { db } from '../../../db'
-import { boardsTasks } from '../../../db/schema'
+import { boardSubscribers, boards, boardsTasks } from '../../../db/schema'
+import { NOTIFICATION_TYPES } from 'shared/constants/notifications'
+import { normalizeBoardSettings } from 'shared/utils/boardSettings'
 import * as repo from '../../boards/repository'
 
 /** Основание, по которому пользователь попал в аудиторию */
@@ -68,13 +73,53 @@ async function taskCreatorProvider(query: BoardAudienceQuery): Promise<BoardAudi
 }
 
 /**
+ * Типы событий, которые НЕ шлём подписчикам доски:
+ * - `board.task_assigned` — событие адресное (только назначенным, аудитория
+ *   передаётся явно) — подписчику чужая задача не интересна;
+ * - `board.task_deleted` — шум для подписчиков, ссылка ведёт в удалённую задачу.
+ * Остальные события доски (комментарий, завершение, возврат, смена срока) — шлём.
+ */
+export const BOARD_SUBSCRIBER_EXCLUDED_TYPES: readonly string[] = [
+  NOTIFICATION_TYPES.BOARD_TASK_ASSIGNED,
+  NOTIFICATION_TYPES.BOARD_TASK_DELETED
+]
+
+/** Интересно ли событие этого типа подписчикам доски (чистая логика, для тестов) */
+export function shouldNotifyBoardSubscribers(type: string): boolean {
+  return !BOARD_SUBSCRIBER_EXCLUDED_TYPES.includes(type)
+}
+
+/**
+ * Подписчики доски (`board_subscribers`).
+ * Уважает настройку доски `subscriptions.notifySubscribers` («События — подписчикам»).
+ */
+async function boardSubscribersProvider(query: BoardAudienceQuery): Promise<BoardAudienceMember[]> {
+  if (!shouldNotifyBoardSubscribers(query.type)) return []
+
+  const [board] = await db
+    .select({ settings: boards.settings })
+    .from(boards)
+    .where(eq(boards.id, query.boardId))
+    .limit(1)
+  if (!board) return []
+  if (!normalizeBoardSettings(board.settings).subscriptions.notifySubscribers) return []
+
+  const rows = await db
+    .select({ userId: boardSubscribers.userId })
+    .from(boardSubscribers)
+    .where(eq(boardSubscribers.boardId, query.boardId))
+
+  return rows.map(row => ({ userId: Number(row.userId), reason: 'subscriber' as const }))
+}
+
+/**
  * Зарегистрированные провайдеры аудитории.
- * ⚠️ Задел: подписчики доски/задачи (`board_subscribers`, `task_subscribers`)
- * добавляются сюда отдельными провайдерами.
+ * ⚠️ Задел: подписчики задачи (`task_subscribers`) добавляются сюда отдельным провайдером.
  */
 export const BOARD_AUDIENCE_PROVIDERS: BoardAudienceProvider[] = [
   taskAssigneesProvider,
-  taskCreatorProvider
+  taskCreatorProvider,
+  boardSubscribersProvider
 ]
 
 /**

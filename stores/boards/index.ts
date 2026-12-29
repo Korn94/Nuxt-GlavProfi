@@ -49,6 +49,7 @@ import type {
   BoardTaskWithSubtasksDto
 } from 'shared/types/boards'
 import type { BoardSettings, BoardSettingsPatch } from 'shared/types/boardSettings'
+import type { BoardSubscriptionUpdateResponse } from 'shared/types/boardSubscriptions'
 
 /** Человекочитаемое сообщение об ошибке запроса ($fetch error / h3 createError) */
 function failMessage(err: any): string {
@@ -80,6 +81,8 @@ export const useBoardsStore = defineStore('boards', () => {
   const assigneesLoading = ref(false)
   /** Идёт сохранение настроек доски (блокирует тумблеры в панели настроек) */
   const settingsSaving = ref(false)
+  /** Идёт сохранение своей подписки на доску (блокирует колокольчик) */
+  const subscriptionSaving = ref(false)
   const error = ref<string | null>(null)
 
   // ============================================
@@ -299,6 +302,50 @@ export const useBoardsStore = defineStore('boards', () => {
       return res.settings
     } finally {
       settingsSaving.value = false
+    }
+  }
+
+  // ============================================
+  // 🔔 ПОДПИСКА НА ДОСКУ (колокольчик в шапке)
+  // ============================================
+
+  /**
+   * Подписаться / отписаться от открытой доски (PUT /api/boards/:id/subscription).
+   * Ответ сервера ({ subscribed, subscribersCount }) сразу применяется к
+   * снапшоту и списку досок — колокольчик и счётчик не «мигают».
+   * Ошибку пробрасываем (компонент показывает тост).
+   */
+  async function setBoardSubscription(
+    subscribed: boolean
+  ): Promise<BoardSubscriptionUpdateResponse | null> {
+    const boardId = snapshot.value?.board.id
+    if (!boardId || subscriptionSaving.value) return null
+    subscriptionSaving.value = true
+    try {
+      const res = await call(() =>
+        useApi().put<BoardSubscriptionUpdateResponse>(`/api/boards/${boardId}/subscription`, {
+          subscribed
+        })
+      )
+      const snap = snapshot.value
+      if (snap && snap.board.id === boardId) {
+        snapshot.value = {
+          ...snap,
+          board: {
+            ...snap.board,
+            isSubscribed: res.subscribed,
+            subscribersCount: res.subscribersCount
+          }
+        }
+      }
+      boards.value = boards.value.map(board =>
+        board.id === boardId
+          ? { ...board, isSubscribed: res.subscribed, subscribersCount: res.subscribersCount }
+          : board
+      )
+      return res
+    } finally {
+      subscriptionSaving.value = false
     }
   }
 
@@ -596,6 +643,7 @@ export const useBoardsStore = defineStore('boards', () => {
     snapshotLoading,
     assigneesLoading,
     settingsSaving,
+    subscriptionSaving,
     error,
 
     // Getters
@@ -625,6 +673,9 @@ export const useBoardsStore = defineStore('boards', () => {
     updateBoard,
     deleteBoard,
     updateBoardSettings,
+
+    // Actions — подписка на доску
+    setBoardSubscription,
 
     // Actions — снапшот
     fetchSnapshot,

@@ -494,6 +494,25 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
   '/api/boards/[id]/snapshot': { type: 'page', value: 'boards', action: 'view' },
   // Журнал изменений доски (лента/фильтры) — только чтение, право boards:view
   '/api/boards/[id]/log': { type: 'page', value: 'boards', action: 'view' },
+  // 👥 Подписки на доски (таблица board_subscribers):
+  // - «мои подписки» (личные настройки) — чтение, boards:view;
+  // - своя подписка (колокольчик в шапке доски) — boards:view, userId из JWT;
+  // - список/добавление подписчиков (настройки доски) — view / edit;
+  // - удаление подписчика (настройки доски) — edit.
+  // ⚠️ Маска '/api/boards/subscriptions' точнее '/api/boards/[id]'
+  //    (9 против 8 по patternSpecificity) — правило прописано явно.
+  '/api/boards/subscriptions': { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },
+  '/api/boards/[id]/subscription': { type: 'page', value: 'boards', action: 'view', methods: ['PUT'] },
+  '/api/boards/[id]/subscribers': [
+    { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'boards', action: 'edit', methods: ['POST'] }
+  ],
+  '/api/boards/[id]/subscribers/[userId]': {
+    type: 'page',
+    value: 'boards',
+    action: 'edit',
+    methods: ['DELETE']
+  },
   // Настройки доски (индивидуальные): чтение — view, изменение — edit
   '/api/boards/[id]/settings': [
     { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },

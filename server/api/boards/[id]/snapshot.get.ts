@@ -10,10 +10,12 @@
  * @returns BoardSnapshotDto — { board, columns, tasks: BoardTaskWithSubtasksDto[] }
  */
 import { defineApi } from '../../../utils/defineApi'
-import { parseBoardParam } from '../../../utils/boardsHttp'
+import { parseBoardParam, requireBoardUser } from '../../../utils/boardsHttp'
 import { getBoardSnapshot } from '../../../services/boards/service'
 
 export default defineApi(async (event) => {
   const boardId = parseBoardParam(event, 'id', 'ID доски')
-  return getBoardSnapshot(boardId)
+  // viewerId — для флагов подписки текущего пользователя в BoardDto
+  const user = requireBoardUser(event)
+  return getBoardSnapshot(boardId, user.id)
 })
