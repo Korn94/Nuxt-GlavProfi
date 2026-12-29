@@ -72,7 +72,7 @@
               <div class="matrix__page">
                 <Icon :name="entry.icon" size="16" class="matrix__page-icon" />
                 <div class="matrix__page-text">
-                  <span class="matrix__page-label">
+                  <span class="matrix__page-label" :title="entry.description">
                     {{ entry.label }}
                     <Icon
                       v-if="entry.critical"

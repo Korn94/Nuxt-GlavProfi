@@ -65,6 +65,8 @@ export const ROLE_PERMISSIONS_SEED: RolePermissionsSeed = {
     price: { canView: true, canCreate: true, canEdit: true, canDelete: true, canSpecial: true },
     users: { canView: true, canCreate: true, canEdit: true, canDelete: true },
     online: { canView: true },
+    // Получатели заявок с сайта (уведомления категории «Заявки»): единственное право раздела — view
+    leads: { canView: true },
     settings: { canView: true, canEdit: true },
     test: { canView: true }
   },

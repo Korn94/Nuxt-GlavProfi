@@ -36,6 +36,7 @@ export const PageSlugSchema = z.enum([
   'price',         // 💲 Прайс-лист
   'users',         // 👤 Пользователи (админка)
   'online',        // 🟢 Онлайн-статус (мониторинг)
+  'leads',         // 📥 Заявки с сайта (право получать уведомления о заявках)
   'settings',      // ⚙️ Настройки
   'test'           // 🧪 Тест (только admin)
 ])
@@ -125,6 +126,7 @@ export const PAGE_LABELS: Record<PageSlug, string> = {
   price: 'Прайс-лист',
   users: 'Пользователи',
   online: 'Онлайн',
+  leads: 'Заявки с сайта',
   settings: 'Настройки',
   test: 'Тест'
 } as const
@@ -144,6 +146,7 @@ export const PAGE_ICONS: Record<PageSlug, string> = {
   price: 'mdi:format-list-numbered',
   users: 'mdi:account-group',
   online: 'mdi:circle-double',
+  leads: 'mdi:inbox-arrow-down-outline',
   settings: 'mdi:cog',
   test: 'mdi:flask-outline'
 } as const
@@ -163,6 +166,7 @@ export const PAGE_DESCRIPTIONS: Record<PageSlug, string> = {
   price: 'Цены на работы и услуги (публично + управление)',
   users: 'Управление пользователями системы (админка)',
   online: 'Онлайн-мониторинг статуса пользователей',
+  leads: 'Уведомления о новых заявках с сайта (кто получает заявки)',
   settings: 'Настройки системы и прав доступа',
   test: 'Тестовая страница для разработки'
 } as const
@@ -216,6 +220,7 @@ export const PAGE_SUPPORTED_ACTIONS: Record<PageSlug, PageAction[]> = {
   price: ['view', 'create', 'edit', 'delete', 'special'],     // special: изменение порядка (reorder)
   users: ['view', 'create', 'edit', 'delete'],
   online: ['view'],
+  leads: ['view'],                                            // view = получать уведомления о заявках с сайта
   settings: ['view', 'edit'],
   test: ['view']
 } as const
@@ -264,8 +269,9 @@ const PAGE_ORDER: Record<PageSlug, number> = {
   price: 11,
   users: 12,
   online: 13,
-  settings: 14,
-  test: 15
+  leads: 14,
+  settings: 15,
+  test: 16
 }
 
 /** Группа раздела */
@@ -283,6 +289,7 @@ const PAGE_GROUP_BY_SLUG: Record<PageSlug, PageGroupId> = {
   price: 'finance',
   users: 'system',
   online: 'system',
+  leads: 'system',
   settings: 'system',
   test: 'system'
 }

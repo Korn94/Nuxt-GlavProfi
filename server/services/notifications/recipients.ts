@@ -2,9 +2,14 @@
 /**
  * Кто получает уведомления категории «Заявки».
  *
- * Политика в одном месте: заявки с сайта видят те же сотрудники, у кого есть
- * право users:view — это аудитория раздела «Онлайн» (там же посетители и визиты;
- * /api/online и /api/visitors закрыты тем же правом, см. server/middleware/auth.ts).
+ * Политика в одном месте: право `leads:view` — строка «Заявки с сайта» в матрице
+ * доступа (/cabinet/settings/permissions → группа «Система»). Галочка «Просмотр»
+ * у роли или индивидуально у пользователя = получать уведомления о заявках.
+ * По умолчанию право включено только у роли admin (server/utils/permissions/seed.ts).
+ *
+ * ⚠️ Ссылка уведомления ведёт в раздел «Онлайн» (/cabinet/online?session=…),
+ * данные которого по-прежнему закрыты правом users:view (/api/online и
+ * /api/visitors, см. server/middleware/auth.ts) — доступ к Онлайну выдаётся отдельно.
  *
  * Отсекаем: заблокированных, удалённых (soft-delete) и партнёров — у партнёров
  * свой кабинет, права CRM-разделов к ним не применяются.
@@ -16,9 +21,9 @@ import { getAllUserPermissions, type DbUser } from '../../utils/permissions'
 import { PERMISSION_FLAG_BY_ACTION } from 'shared/constants/permissions'
 import type { PageAction, PageSlug } from 'shared/constants/permissions'
 
-/** Право, дающее доступ к заявкам с сайта (и к уведомлениям о них) */
+/** Право-получатель заявок с сайта (строка «Заявки с сайта» в матрице доступа) */
 export const LEAD_NOTIFICATION_PERMISSION: { page: PageSlug; action: PageAction } = {
-  page: 'users',
+  page: 'leads',
   action: 'view'
 }
 

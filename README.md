@@ -618,7 +618,8 @@ Markdown-версия недоступна: /partner.md
 - `user_notifications` — центр уведомлений кабинета (колокольчик в сайдбаре + `/cabinet/notifications`):
   одна строка на получателя, категории `leads` / `boards` / `system`, состояние «прочитано» (`read_at`),
   снимок события в `payload` и мягкая ссылка на визит (`source_type` + `source_id`).
-  Заявки с сайта создаются сервером в `/api/send-message` (получатели — пользователи с правом `users:view`);
+  Заявки с сайта создаются сервером в `/api/send-message` (получатели — пользователи с правом `leads:view`,
+  строка «Заявки с сайта» в матрице доступа `/cabinet/settings/permissions`; по умолчанию право у роли `admin`);
   сырые события аналитики остаются в `site_visitor_events` и с уведомлениями не смешиваются.
   API: `/api/notifications` (лента, `unread-count`, `[id]/read`, `read-all`), socket-событие `notification:new`.
 
