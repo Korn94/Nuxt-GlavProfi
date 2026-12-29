@@ -1,60 +1,77 @@
 <!-- app/components/pages/Cabinet/Boards/TaskModal.vue -->
 <!--
-  🗒️ Модалка задачи: поля (название, описание, приоритет — шкала 0..10 с ползунком, 0 — «не задан»,
-  исполнители — мультивыбор, колонка, дата начала, срок), подзадачи и комментарии.
+  🗒️ Модалка задачи — компактная карточка в две колонки:
+  • слева — заголовок (крупное поле без лейбла) + описание, ниже секции подзадач, комментариев и истории;
+  • справа — липкая панель метаданных: приоритет (шкала 0..10 с ползунком, 0 — «не задан»),
+    исполнители (мультивыбор), колонка, даты начала/срока, пресеты срока и сводка периода.
+  Секции подзадач/комментариев содержат собственные <form>, поэтому лежат ВНЕ формы полей
+  (у внешней формы `display: contents` — её блоки участвуют в сетке карточки).
   Задача берётся из снапшота стора по `taskId`,
   поэтому изменения из других вкладок подхватываются автоматически.
   Даты: срок не может быть раньше даты начала (подсветка + блокировка «Сохранить»),
   пресеты срока («Сегодня / Завтра / +7 дн. / +30 дн. / = начало») и сводка периода
   («Длительность: 9 дней · Осталось 8 дней») — см. shared/utils/boardTaskDates.
+  Кнопка «Сохранить» закрывает модалку (при ошибке сохранения — остаётся открытой).
 -->
 <template>
   <PagesCabinetUiModal
     :visible="Boolean(task)"
     :title="task ? 'Задача' : ''"
-    size="lg"
+    size="xl"
     @update:visible="value => !value && emit('close')"
   >
     <div v-if="task" class="task-modal">
+      <!-- Форма — «обёртка» полей (display: contents): её блоки участвуют в сетке карточки -->
       <form class="task-modal__form" @submit.prevent="save">
-        <div class="crm-field">
-          <label class="crm-field__label">Название *</label>
+        <!-- Левая колонка: заголовок и описание (без лейблов — как в карточке) -->
+        <div class="task-modal__head">
           <input
             v-model="form.title"
-            class="crm-input"
+            class="task-modal__title"
             type="text"
             maxlength="255"
+            placeholder="Название задачи"
+            aria-label="Название задачи"
+            :disabled="!canEdit"
+          />
+          <textarea
+            v-model="form.description"
+            class="task-modal__desc"
+            rows="3"
+            placeholder="Описание…"
+            aria-label="Описание задачи"
             :disabled="!canEdit"
           />
         </div>
 
-        <div class="crm-field">
-          <label class="crm-field__label">Описание</label>
-          <textarea v-model="form.description" class="crm-input" rows="3" :disabled="!canEdit" />
-        </div>
-
-        <div class="crm-field">
-          <label class="crm-field__label">Приоритет</label>
-          <PagesCabinetBoardsTaskPriorityScale
-            v-model="form.priority"
-            variant="slider"
-            :disabled="!canEdit"
-          />
-        </div>
-
-        <div class="crm-field">
-          <label class="crm-field__label">Исполнители</label>
-          <PagesCabinetBoardsTaskAssignees
-            v-model="form.assigneeIds"
-            :disabled="!canEdit"
-            :known="task.assignees"
-          />
-        </div>
-
-        <div class="task-modal__row task-modal__row--3">
+        <!-- Правая колонка: панель метаданных (липнет к верху при скролле секций) -->
+        <aside class="task-modal__side">
           <div class="crm-field">
-            <label class="crm-field__label">Колонка</label>
-            <select v-model="form.columnId" class="crm-input" :disabled="!canEdit">
+            <span class="crm-field__label">Приоритет</span>
+            <PagesCabinetBoardsTaskPriorityScale
+              v-model="form.priority"
+              variant="slider"
+              :disabled="!canEdit"
+            />
+          </div>
+
+          <!-- Исполнители — выше остальных полей: панель поиска не упирается в низ модалки -->
+          <div class="crm-field">
+            <span class="crm-field__label">Исполнители</span>
+            <PagesCabinetBoardsTaskAssignees
+              v-model="form.assigneeIds"
+              :disabled="!canEdit"
+              :known="task.assignees"
+            />
+          </div>
+
+          <div class="crm-field">
+            <span class="crm-field__label">Колонка</span>
+            <select
+              v-model="form.columnId"
+              class="crm-input task-modal__control"
+              :disabled="!canEdit"
+            >
               <option v-for="column in store.columns" :key="column.id" :value="column.id">
                 {{ column.name }}
               </option>
@@ -62,79 +79,87 @@
           </div>
 
           <div class="crm-field">
-            <label class="crm-field__label">Начало</label>
-            <input
-              v-model="form.startDate"
-              class="crm-input"
-              :class="{ 'task-modal__input--invalid': Boolean(dateError) }"
-              type="date"
-              :max="form.dueDate || undefined"
-              :disabled="!canEdit"
-              :title="startDateTitle"
-            />
+            <!-- Начало и срок — в одну строку панели -->
+            <div class="task-modal__dates">
+              <label class="crm-field">
+                <span class="crm-field__label">Начало</span>
+                <input
+                  v-model="form.startDate"
+                  class="crm-input task-modal__control"
+                  :class="{ 'task-modal__input--invalid': Boolean(dateError) }"
+                  type="date"
+                  :max="form.dueDate || undefined"
+                  :disabled="!canEdit"
+                  :title="startDateTitle"
+                />
+              </label>
+
+              <label class="crm-field">
+                <span class="crm-field__label">Срок</span>
+                <input
+                  v-model="form.dueDate"
+                  class="crm-input task-modal__control"
+                  :class="{ 'task-modal__input--invalid': Boolean(dateError) }"
+                  type="date"
+                  :min="form.startDate || undefined"
+                  :disabled="!canEdit"
+                  :title="dueDateTitle"
+                />
+              </label>
+            </div>
+
+            <!-- Быстрые пресеты срока: от сегодняшнего дня, но не раньше даты начала -->
+            <div v-if="canEdit" class="task-modal__presets">
+              <button
+                v-for="preset in duePresets"
+                :key="preset.key"
+                type="button"
+                class="task-modal__preset"
+                :class="{ 'task-modal__preset--active': form.dueDate === presetDay(preset.days) }"
+                :title="`Срок: ${formatBoardDayLong(presetDay(preset.days))}`"
+                @click="applyDuePreset(preset.days)"
+              >
+                {{ preset.label }}
+              </button>
+              <button
+                type="button"
+                class="task-modal__preset"
+                :class="{
+                  'task-modal__preset--active':
+                    Boolean(form.startDate) && form.dueDate === form.startDate
+                }"
+                :disabled="!form.startDate"
+                :title="
+                  form.startDate
+                    ? `Срок = начало: ${formatBoardDayLong(form.startDate)}`
+                    : 'Сначала укажите дату начала'
+                "
+                @click="applyDuePresetEqualStart"
+              >
+                = начало
+              </button>
+            </div>
+
+            <p v-if="dateError" class="task-modal__error">
+              <Icon name="mdi:alert-circle-outline" size="14" />
+              {{ dateError }}
+            </p>
+            <p v-else-if="rangeSummary" class="task-modal__summary">{{ rangeSummary }}</p>
+
+            <p v-if="task.completedDate" class="task-modal__done">
+              <Icon name="mdi:check-circle-outline" size="14" />
+              Завершена: {{ completedText }}
+            </p>
           </div>
-
-          <div class="crm-field">
-            <label class="crm-field__label">Срок</label>
-            <input
-              v-model="form.dueDate"
-              class="crm-input"
-              :class="{ 'task-modal__input--invalid': Boolean(dateError) }"
-              type="date"
-              :min="form.startDate || undefined"
-              :disabled="!canEdit"
-              :title="dueDateTitle"
-            />
-          </div>
-        </div>
-
-        <!-- Быстрые пресеты срока: от сегодняшнего дня, но не раньше даты начала -->
-        <div v-if="canEdit" class="task-modal__presets">
-          <span class="task-modal__presets-label">Срок:</span>
-          <button
-            v-for="preset in duePresets"
-            :key="preset.key"
-            type="button"
-            class="task-modal__preset"
-            :class="{ 'task-modal__preset--active': form.dueDate === presetDay(preset.days) }"
-            :title="`Срок: ${formatBoardDayLong(presetDay(preset.days))}`"
-            @click="applyDuePreset(preset.days)"
-          >
-            {{ preset.label }}
-          </button>
-          <button
-            type="button"
-            class="task-modal__preset"
-            :class="{
-              'task-modal__preset--active': Boolean(form.startDate) && form.dueDate === form.startDate
-            }"
-            :disabled="!form.startDate"
-            :title="
-              form.startDate
-                ? `Срок = начало: ${formatBoardDayLong(form.startDate)}`
-                : 'Сначала укажите дату начала'
-            "
-            @click="applyDuePresetEqualStart"
-          >
-            = начало
-          </button>
-        </div>
-
-        <p v-if="dateError" class="task-modal__error">
-          <Icon name="mdi:alert-circle-outline" size="14" />
-          {{ dateError }}
-        </p>
-        <p v-else-if="rangeSummary" class="task-modal__summary">{{ rangeSummary }}</p>
-
-        <p v-if="task.completedDate" class="task-modal__done">
-          <Icon name="mdi:check-circle-outline" size="14" />
-          Завершена: {{ completedText }}
-        </p>
+        </aside>
       </form>
 
-      <PagesCabinetBoardsTaskSubtasks :task="task" />
-      <PagesCabinetBoardsTaskComments :task-id="task.id" />
-      <PagesCabinetBoardsTaskLog :task-id="task.id" @view-all="onViewLog" />
+      <!-- Левая колонка: секции задачи (вне формы — у них свои формы добавления) -->
+      <div class="task-modal__main">
+        <PagesCabinetBoardsTaskSubtasks :task="task" />
+        <PagesCabinetBoardsTaskComments :task-id="task.id" />
+        <PagesCabinetBoardsTaskLog :task-id="task.id" @view-all="onViewLog" />
+      </div>
     </div>
 
     <template v-if="task" #footer>
@@ -309,6 +334,8 @@ async function save(): Promise<void> {
     // При переносе в другую колонку задача встаёт в начало — перечитываем порядок
     if (movedToColumn) await store.refreshSnapshot()
     notifications.success('Задача сохранена')
+    // Сохранено — модалка закрывается (при ошибке остаётся открытой, введённые данные не теряются)
+    emit('close')
   } catch (error: any) {
     notifications.error(error?.data?.statusMessage || 'Не удалось сохранить задачу')
   } finally {
@@ -342,43 +369,157 @@ function onViewLog(): void {
 
 <style lang="scss" scoped>
 .task-modal {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  // Компактная карточка в две колонки: слева — контент задачи, справа — панель метаданных
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 304px;
+  grid-template-areas:
+    'head side'
+    'main side';
+  gap: 16px 20px;
 
+  // Форма — только «обёртка» полей: её блоки (head / side) сами размещаются в сетке карточки
   &__form {
+    display: contents;
+  }
+
+  // ── Левая колонка: заголовок и описание ────────────────────────────
+  &__head {
+    grid-area: head;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  // Заголовок карточки: крупное поле без рамки, подсветка — только на наведении/фокусе
+  &__title {
+    width: 100%;
+    padding: 2px 8px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--crm-radius-md);
+    color: var(--crm-text-primary);
+    font-family: inherit;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.35;
+    outline: none;
+    transition: var(--crm-transition);
+
+    &::placeholder {
+      color: var(--crm-text-disabled);
+      font-weight: 500;
+    }
+
+    &:hover:not(:disabled) {
+      border-color: var(--crm-border);
+    }
+
+    &:focus {
+      border-color: var(--crm-accent-border);
+      background: var(--crm-bg-elevated);
+    }
+
+    &:disabled {
+      opacity: 0.75;
+      cursor: default;
+    }
+  }
+
+  &__desc {
+    width: 100%;
+    min-height: 56px;
+    // Тот же левый отступ 8px, что и у заголовка — тексты полей выровнены
+    padding: 8px;
+    background: var(--crm-bg-elevated);
+    border: 1px solid var(--crm-border);
+    border-radius: var(--crm-radius-md);
+    color: var(--crm-text-primary);
+    font-family: inherit;
+    font-size: var(--crm-text-base);
+    line-height: 1.5;
+    outline: none;
+    resize: vertical;
+    transition: var(--crm-transition);
+
+    &::placeholder {
+      color: var(--crm-text-disabled);
+    }
+
+    &:hover:not(:disabled) {
+      border-color: var(--crm-border-hover);
+    }
+
+    &:focus {
+      border-color: var(--crm-accent);
+      box-shadow: 0 0 0 3px var(--crm-accent-dim);
+    }
+
+    &:disabled {
+      opacity: 0.75;
+      resize: none;
+    }
+  }
+
+  // ── Правая колонка: панель метаданных ──────────────────────────────
+  // Липнет к верху при скролле секций (сетка отдаёт ей высоту обеих строк)
+  &__side {
+    grid-area: side;
+    align-self: start;
+    position: sticky;
+    top: 0;
     display: flex;
     flex-direction: column;
     gap: 12px;
+    min-width: 0;
+    padding-left: 20px;
+    border-left: 1px solid var(--crm-border);
   }
 
-  &__row {
+  // Компактные контролы панели (колонка / даты) — меньше вертикальный паддинг
+  &__control {
+    padding: 7px 8px;
+    font-size: var(--crm-text-base);
+  }
+
+  // Начало и срок — в одну строку панели
+  &__dates {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    gap: 8px;
 
-    // Колонка + две даты (начало / срок) в одну строку — колонка чуть шире
-    &--3 {
-      grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr));
+    // Вложенные label-поля не должны раздувать колонки
+    .crm-field {
+      min-width: 0;
     }
 
-    @media (max-width: 640px) {
-      grid-template-columns: 1fr;
+    input {
+      min-width: 0;
     }
   }
 
-  // Строка пресетов срока: подпись + чипы «Сегодня / Завтра / +7 дн. / +30 дн. / = начало»
+  // ── Левая колонка: секции задачи (подзадачи / комментарии / история) ──
+  &__main {
+    grid-area: main;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  // Секции в карточке — чуть плотнее, чем в остальных местах
+  &__main :deep(.tsub),
+  &__main :deep(.tcom),
+  &__main :deep(.tlog) {
+    padding-top: 10px;
+  }
+
+  // Чипы пресетов срока: «Сегодня / Завтра / +7 дн. / +30 дн. / = начало»
   &__presets {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    margin-top: -4px;
-  }
-
-  &__presets-label {
-    font-size: var(--crm-text-xs);
-    color: var(--crm-text-muted);
   }
 
   &__preset {
@@ -416,14 +557,14 @@ function onViewLog(): void {
     display: flex;
     align-items: center;
     gap: 6px;
-    margin: -4px 0 0;
+    margin: 0;
     font-size: var(--crm-text-sm);
     color: var(--crm-danger);
   }
 
   // Сводка периода: «Длительность: 9 дней · Осталось 8 дней»
   &__summary {
-    margin: -4px 0 0;
+    margin: 0;
     font-size: var(--crm-text-sm);
     color: var(--crm-text-muted);
   }
@@ -444,6 +585,25 @@ function onViewLog(): void {
 
   &__spacer {
     flex: 1;
+  }
+}
+
+// Узкие экраны: одна колонка — заголовок/описание, панель метаданных, затем секции
+@media (max-width: 900px) {
+  .task-modal {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'head'
+      'side'
+      'main';
+
+    &__side {
+      position: static;
+      padding-left: 0;
+      padding-top: 12px;
+      border-left: none;
+      border-top: 1px solid var(--crm-border);
+    }
   }
 }
 

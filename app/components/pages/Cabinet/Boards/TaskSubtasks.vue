@@ -1,7 +1,7 @@
 <!-- app/components/pages/Cabinet/Boards/TaskSubtasks.vue -->
 <!--
-  ☑️ Подзадачи задачи (плоские, одного уровня): отметка выполнения,
-  переименование, удаление и добавление. Данные — из снапшота стора.
+  ☑️ Подзадачи задачи (плоские, одного уровня): отметка выполнения (клик по чекбоксу
+  или по всей строке), переименование, удаление и добавление. Данные — из снапшота стора.
 -->
 <template>
   <section class="tsub">
@@ -17,17 +17,22 @@
     <p v-if="task.subtasks.length === 0" class="tsub__empty">Подзадач пока нет</p>
 
     <ul v-else class="tsub__list">
+      <!-- Клик по строке — как по чекбоксу (кнопки действий и режим переименования исключены) -->
       <li
         v-for="item in task.subtasks"
         :key="item.id"
         class="tsub__item"
-        :class="{ 'tsub__item--done': item.isCompleted }"
+        :class="{
+          'tsub__item--done': item.isCompleted,
+          'tsub__item--toggleable': canEdit && editingId !== item.id
+        }"
+        @click="onRowClick(item)"
       >
         <button
           class="tsub__check"
           :disabled="!canEdit"
           :title="item.isCompleted ? 'Снять отметку' : 'Отметить выполненной'"
-          @click="toggle(item)"
+          @click.stop="toggle(item)"
         >
           <Icon
             :name="item.isCompleted ? 'mdi:checkbox-marked' : 'mdi:checkbox-blank-outline'"
@@ -44,24 +49,29 @@
             @keydown.enter.prevent="saveEdit(item)"
             @keydown.esc.prevent="cancelEdit"
           />
-          <button class="crm-icon-btn" title="Сохранить" @click="saveEdit(item)">
+          <button class="crm-icon-btn" title="Сохранить" @click.stop="saveEdit(item)">
             <Icon name="mdi:check" size="14" />
           </button>
-          <button class="crm-icon-btn" title="Отмена" @click="cancelEdit">
+          <button class="crm-icon-btn" title="Отмена" @click.stop="cancelEdit">
             <Icon name="mdi:close" size="14" />
           </button>
         </template>
 
         <template v-else>
           <span class="tsub__text">{{ item.title }}</span>
-          <button v-if="canEdit" class="crm-icon-btn" title="Редактировать" @click="startEdit(item)">
+          <button
+            v-if="canEdit"
+            class="crm-icon-btn"
+            title="Редактировать"
+            @click.stop="startEdit(item)"
+          >
             <Icon name="mdi:pencil-outline" size="13" />
           </button>
           <button
             v-if="canDelete"
             class="crm-icon-btn crm-icon-btn--danger"
             title="Удалить"
-            @click="remove(item)"
+            @click.stop="remove(item)"
           >
             <Icon name="mdi:trash-can-outline" size="13" />
           </button>
@@ -131,6 +141,15 @@ async function toggle(item: BoardSubtaskDto): Promise<void> {
   } catch (error: any) {
     notifications.error(error?.data?.statusMessage || 'Не удалось изменить подзадачу')
   }
+}
+
+/**
+ * Клик по строке подзадачи — то же, что клик по чекбоксу.
+ * Не срабатывает без права boards:edit и в режиме переименования строки.
+ */
+function onRowClick(item: BoardSubtaskDto): void {
+  if (!canEdit.value || editingId.value === item.id) return
+  void toggle(item)
 }
 
 // ── Переименование ─────────────────────────────────────────────────
@@ -217,6 +236,15 @@ async function remove(item: BoardSubtaskDto): Promise<void> {
 
     &:hover {
       background: var(--crm-bg-elevated);
+    }
+
+    // Строка кликабельна: клик по ней отмечает подзадачу (как по чекбоксу)
+    &--toggleable {
+      cursor: pointer;
+
+      &:hover .tsub__check {
+        color: var(--crm-accent-hover);
+      }
     }
 
     &--done .tsub__text {
