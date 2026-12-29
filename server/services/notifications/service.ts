@@ -12,19 +12,30 @@
  * на визит (source_type + source_id).
  *
  * Как добавить новую категорию/тип (например доски):
- * 1. Категория уже есть в NOTIFICATION_CATEGORIES ('boards'), тип — в NOTIFICATION_TYPES.
- * 2. В месте события (сервер) вызвать createForUsers({ userIds, category: 'boards',
- *    type: NOTIFICATION_TYPES.BOARD_TASK_ASSIGNED, title, body?, link?, payload? }).
- *    link — внутренний путь кабинета, например `/cabinet/boards?task=<id>`.
+ * 1. Категория уже есть в NOTIFICATION_CATEGORIES, тип — в NOTIFICATION_TYPES;
+ *    мета типа (иконка/подпись/выключаемость) — в NOTIFICATION_TYPE_META.
+ * 2. В месте события (сервер) вызвать createForUsers({ userIds, category, type,
+ *    title, body?, link?, payload?, dedupeKey?, coalesce?, context? }).
+ *    link — внутренний путь кабинета, например `/cabinet/boards?board=..&task=<id>`.
+ *    Готовый пример продюсера — `server/services/notifications/board/notify.ts`.
  * Клиент (вкладки, счётчики, «прочитать всё в разделе») подхватит новое автоматически.
+ *
+ * Возможности createForUsers (кроме самой вставки):
+ * - `dedupeKey` — идемпотентность (ретрай/двойной клик не создаст дубль);
+ * - `context` + `user_notification_prefs` — уважает настройки пользователя
+ *   (scope: global / board:<id> / task:<id>), выключенное не создаётся;
+ * - `coalesce` — анти-спам склейка: повтор события того же типа по той же задаче
+ *   в окне 2 минуты обновляет существующее непрочитанное (payload.count += 1);
+ * - доставка — `dispatchNotification` (каналы: socket, задел на email/push).
  */
 import { createError } from 'h3'
-import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm'
 import { db } from '../../db'
 import { userNotifications } from '../../db/schema'
 import { formatMySQLDate } from '../../utils/sessions'
 import {
   NOTIFICATION_CATEGORIES,
+  NOTIFICATION_COALESCE_WINDOW_MS,
   NOTIFICATION_TYPES,
   type NotificationCategory
 } from 'shared/constants/notifications'
@@ -38,7 +49,8 @@ import type {
 } from 'shared/types/notifications'
 import { buildSiteLeadNotification, type SiteLeadInput } from './siteLead'
 import { getLeadNotificationRecipientIds } from './recipients'
-import { emitNotificationCreated } from './emit'
+import { dispatchNotification } from './channels'
+import { filterUsersByNotificationPrefs } from '../../utils/notificationPrefs'
 
 type NotificationRow = typeof userNotifications.$inferSelect
 
@@ -160,12 +172,28 @@ export interface CreateNotificationInput {
   sourceId?: string | null
   /** Ключ идемпотентности: повтор с тем же ключом не создаст дубль получателю */
   dedupeKey?: string | null
+  /**
+   * Анти-спам склейка: повтор события с тем же ключом в пределах окна
+   * (`windowMs`, по умолчанию NOTIFICATION_COALESCE_WINDOW_MS) не создаёт
+   * новое уведомление, а обновляет существующее непрочитанное
+   * (payload.count += 1, время — на текущее).
+   */
+  coalesce?: { key: string; windowMs?: number } | null
+  /** Контекст события — для настроек области board:<id> / task:<id> */
+  context?: { boardId?: number | null; taskId?: number | null } | null
 }
 
 /**
  * Создать уведомление для списка пользователей.
- * Возвращает фактически созданные уведомления (дубли по dedupeKey отбрасываются
- * уникальным индексом) и пушит их в socket-комнаты получателей.
+ *
+ * Порядок:
+ * 1. идемпотентность по `dedupeKey` (уже есть у получателя — пропускаем);
+ * 2. настройки пользователей (`user_notification_prefs`) — выключенный тип не создаём;
+ * 3. анти-спам склейка (`coalesce`) — обновляем непрочитанное уведомление в окне;
+ * 4. вставка новых строк;
+ * 5. доставка по каналам (`dispatchNotification` → socket, позже email/push).
+ *
+ * Возвращает фактически СОЗДАННЫЕ уведомления (обновлённые склейкой не входят).
  */
 export async function createForUsers(input: CreateNotificationInput): Promise<NotificationDto[]> {
   const allUserIds = [
@@ -177,7 +205,7 @@ export async function createForUsers(input: CreateNotificationInput): Promise<No
   ]
   if (allUserIds.length === 0) return []
 
-  // Идемпотентность: получателей, у которых уведомление с таким dedupeKey уже есть,
+  // 1. Идемпотентность: получателей, у которых уведомление с таким dedupeKey уже есть,
   // не вставляем и не пушим повторно (двойной клик/ретрай не должен дублировать
   // ни строку в БД, ни socket-событие, ни счётчик непрочитанных на клиенте).
   let userIds = allUserIds
@@ -191,53 +219,147 @@ export async function createForUsers(input: CreateNotificationInput): Promise<No
           eq(userNotifications.dedupeKey, input.dedupeKey)
         )
       )
-    const alreadyNotified = new Set(existing.map(row => row.userId))
+    const alreadyNotified = new Set(existing.map(row => Number(row.userId)))
     userIds = allUserIds.filter(id => !alreadyNotified.has(id))
     if (userIds.length === 0) return []
   }
 
-  const createdAt = formatMySQLDate(new Date())
-  const values = userIds.map(userId => ({
-    userId,
+  // 2. Настройки пользователей: выключенное уведомление не создаём вовсе
+  userIds = await filterUsersByNotificationPrefs(userIds, {
     category: input.category,
     type: input.type,
-    title: input.title,
-    body: input.body ?? null,
-    link: input.link ?? null,
-    payload: input.payload ?? null,
-    sourceType: input.sourceType ?? null,
-    sourceId: input.sourceId ?? null,
-    dedupeKey: input.dedupeKey ?? null,
-    createdAt,
-    readAt: null
-  }))
-
-  // ON DUPLICATE KEY UPDATE с no-op — страховка от гонки (параллельный запрос
-  // с тем же dedupe_key): уникальный индекс user_id + dedupe_key не даст дубль
-  // и не уронит пакетную вставку.
-  await db
-    .insert(userNotifications)
-    .values(values)
-    .onDuplicateKeyUpdate({ set: { dedupeKey: sql`${userNotifications.dedupeKey}` } })
-
-  // Забираем фактически созданные строки — их отдаём в socket-пуш
-  const createdWhere = input.dedupeKey
-    ? and(inArray(userNotifications.userId, userIds), eq(userNotifications.dedupeKey, input.dedupeKey))
-    : and(
-        inArray(userNotifications.userId, userIds),
-        eq(userNotifications.createdAt, createdAt),
-        eq(userNotifications.type, input.type)
-      )
-
-  const created = await db.select().from(userNotifications).where(createdWhere)
-  const dtos = created.map(toNotificationDto)
-
-  created.forEach((row, index) => {
-    const dto = dtos[index]
-    if (dto) emitNotificationCreated(row.userId, dto)
+    boardId: input.context?.boardId ?? null,
+    taskId: input.context?.taskId ?? null
   })
+  if (userIds.length === 0) return []
 
-  return dtos
+  const createdAt = formatMySQLDate(new Date())
+
+  // 3. Анти-спам склейка: обновляем последнее непрочитанное уведомление в окне
+  let toInsert = userIds
+  const updatedTargets: Array<{ userId: number; dto: NotificationDto }> = []
+
+  if (input.coalesce?.key) {
+    const windowMs =
+      Number(input.coalesce.windowMs) > 0
+        ? Number(input.coalesce.windowMs)
+        : NOTIFICATION_COALESCE_WINDOW_MS
+    const border = formatMySQLDate(new Date(Date.now() - windowMs))
+
+    const existing = await db
+      .select()
+      .from(userNotifications)
+      .where(
+        and(
+          inArray(userNotifications.userId, userIds),
+          eq(userNotifications.coalesceKey, input.coalesce.key),
+          isNull(userNotifications.readAt),
+          gte(userNotifications.createdAt, border)
+        )
+      )
+      .orderBy(desc(userNotifications.createdAt), desc(userNotifications.id))
+
+    const targets = new Map<number, NotificationRow>()
+    for (const row of existing) {
+      const ownerId = Number(row.userId)
+      if (!targets.has(ownerId)) targets.set(ownerId, row)
+    }
+
+    for (const [ownerId, row] of targets) {
+      const prevPayload = (row.payload as NotificationPayload | null) ?? null
+      const prevCount = Number(prevPayload?.count) || 1
+      const payload: NotificationPayload = {
+        ...(input.payload ?? {}),
+        count: prevCount + 1
+      }
+
+      await db
+        .update(userNotifications)
+        .set({
+          title: input.title,
+          body: input.body ?? null,
+          link: input.link ?? null,
+          payload,
+          // Свежий ключ идемпотентности — повтор того же события не создаст дубль
+          dedupeKey: input.dedupeKey ?? null,
+          // Запись про то, что произошло только что, — поднимаем наверх ленты
+          createdAt,
+          readAt: null
+        })
+        .where(eq(userNotifications.id, row.id))
+
+      updatedTargets.push({
+        userId: ownerId,
+        dto: toNotificationDto({
+          ...row,
+          title: input.title,
+          body: input.body ?? null,
+          link: input.link ?? null,
+          payload,
+          dedupeKey: input.dedupeKey ?? null,
+          createdAt,
+          readAt: null
+        })
+      })
+    }
+
+    toInsert = userIds.filter(id => !targets.has(id))
+  }
+
+  // 4. Вставка новых строк
+  const createdRows: NotificationRow[] = []
+  if (toInsert.length > 0) {
+    const values = toInsert.map(userId => ({
+      userId,
+      category: input.category,
+      type: input.type,
+      title: input.title,
+      body: input.body ?? null,
+      link: input.link ?? null,
+      payload: input.payload ?? null,
+      sourceType: input.sourceType ?? null,
+      sourceId: input.sourceId ?? null,
+      dedupeKey: input.dedupeKey ?? null,
+      coalesceKey: input.coalesce?.key ?? null,
+      createdAt,
+      readAt: null
+    }))
+
+    // ON DUPLICATE KEY UPDATE с no-op — страховка от гонки (параллельный запрос
+    // с тем же dedupe_key): уникальный индекс user_id + dedupe_key не даст дубль
+    // и не уронит пакетную вставку.
+    await db
+      .insert(userNotifications)
+      .values(values)
+      .onDuplicateKeyUpdate({ set: { dedupeKey: sql`${userNotifications.dedupeKey}` } })
+
+    // Забираем фактически созданные строки — их отдаём в каналы доставки.
+    // ⚠️ Выборка строго по toInsert: склеенные строки уже получили этот же dedupeKey.
+    const createdWhere = input.dedupeKey
+      ? and(
+          inArray(userNotifications.userId, toInsert),
+          eq(userNotifications.dedupeKey, input.dedupeKey)
+        )
+      : and(
+          inArray(userNotifications.userId, toInsert),
+          eq(userNotifications.createdAt, createdAt),
+          eq(userNotifications.type, input.type)
+        )
+
+    const created = await db.select().from(userNotifications).where(createdWhere)
+    createdRows.push(...created)
+  }
+
+  // 5. Доставка: обновлённые склейкой — с флагом updated (клиент заменит запись)
+  for (const target of updatedTargets) {
+    await dispatchNotification({ userId: target.userId, item: target.dto, updated: true })
+  }
+
+  for (const row of createdRows) {
+    await dispatchNotification({ userId: Number(row.userId), item: toNotificationDto(row) })
+  }
+
+  return createdRows.map(toNotificationDto)
 }
 
 /**

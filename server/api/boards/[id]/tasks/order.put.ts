@@ -9,13 +9,14 @@
  * @returns { tasks: BoardTaskDto[] }
  */
 import { defineApi } from '../../../../utils/defineApi'
-import { parseBoardBody, parseBoardParam } from '../../../../utils/boardsHttp'
+import { parseBoardBody, parseBoardParam, requireBoardUser } from '../../../../utils/boardsHttp'
 import { BoardTaskReorderSchema } from 'shared/types/boards'
 import { reorderTasks } from '../../../../services/boards/service'
 
 export default defineApi(async (event) => {
   const boardId = parseBoardParam(event, 'id', 'ID доски')
   const input = await parseBoardBody(event, BoardTaskReorderSchema)
-  const tasks = await reorderTasks(boardId, input)
+  const user = requireBoardUser(event)
+  const tasks = await reorderTasks(boardId, input, user)
   return { tasks }
 })

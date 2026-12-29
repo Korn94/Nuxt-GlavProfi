@@ -15,6 +15,6 @@ import { createBoard } from '../../services/boards/service'
 export default defineApi(async (event) => {
   const input = await parseBoardBody(event, BoardCreateSchema)
   const user = requireBoardUser(event)
-  const board = await createBoard(input, user.id)
+  const board = await createBoard(input, user)
   return { board }
 })

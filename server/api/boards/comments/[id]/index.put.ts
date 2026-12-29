@@ -17,6 +17,6 @@ export default defineApi(async (event) => {
   const id = parseBoardParam(event, 'id', 'ID комментария')
   const input = await parseBoardBody(event, BoardCommentUpdateSchema)
   const user = requireBoardUser(event)
-  const comment = await updateComment(id, user.id, isBoardAdmin(user), input)
+  const comment = await updateComment(id, user, isBoardAdmin(user), input)
   return { comment }
 })

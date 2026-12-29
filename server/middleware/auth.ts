@@ -492,6 +492,8 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
     { type: 'page', value: 'boards', action: 'create', methods: ['POST'] }
   ],
   '/api/boards/[id]/snapshot': { type: 'page', value: 'boards', action: 'view' },
+  // Журнал изменений доски (лента/фильтры) — только чтение, право boards:view
+  '/api/boards/[id]/log': { type: 'page', value: 'boards', action: 'view' },
   '/api/boards/[id]': [
     { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },
     { type: 'page', value: 'boards', action: 'edit', methods: ['PUT'] },
@@ -556,11 +558,13 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
   // Любой авторизованный пользователь — и только СВОИ уведомления:
   // userId берётся из event.context.user (JWT), а не из запроса.
   // Шаблон матчится как ПРЕФИКС: покрывает /api/notifications,
-  // /api/notifications/unread-count, /api/notifications/read-all
-  // и /api/notifications/[id]/read. Fail-closed: другие методы → 403.
+  // /api/notifications/unread-count, /api/notifications/read-all,
+  // /api/notifications/prefs (GET/PUT) и /api/notifications/[id]/read.
+  // Fail-closed: другие методы → 403.
   '/api/notifications': [
     { type: 'custom', value: (user) => Number(user?.id) > 0, methods: ['GET'] },
-    { type: 'custom', value: (user) => Number(user?.id) > 0, methods: ['POST'] }
+    { type: 'custom', value: (user) => Number(user?.id) > 0, methods: ['POST'] },
+    { type: 'custom', value: (user) => Number(user?.id) > 0, methods: ['PUT'] }
   ],
 
   // ═══════════════════════════════════════════════════════════════

@@ -14,6 +14,6 @@ import { deleteComment } from '../../../../services/boards/service'
 export default defineApi(async (event) => {
   const id = parseBoardParam(event, 'id', 'ID комментария')
   const user = requireBoardUser(event)
-  await deleteComment(id, user.id, isBoardAdmin(user))
+  await deleteComment(id, user, isBoardAdmin(user))
   return { success: true }
 })

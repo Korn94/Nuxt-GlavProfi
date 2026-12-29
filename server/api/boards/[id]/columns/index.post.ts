@@ -8,13 +8,14 @@
  * @returns { column: BoardColumnDto }
  */
 import { defineApi } from '../../../../utils/defineApi'
-import { parseBoardBody, parseBoardParam } from '../../../../utils/boardsHttp'
+import { parseBoardBody, parseBoardParam, requireBoardUser } from '../../../../utils/boardsHttp'
 import { BoardColumnCreateSchema } from 'shared/types/boards'
 import { createColumn } from '../../../../services/boards/service'
 
 export default defineApi(async (event) => {
   const boardId = parseBoardParam(event, 'id', 'ID доски')
   const input = await parseBoardBody(event, BoardColumnCreateSchema)
-  const column = await createColumn(boardId, input)
+  const user = requireBoardUser(event)
+  const column = await createColumn(boardId, input, user)
   return { column }
 })

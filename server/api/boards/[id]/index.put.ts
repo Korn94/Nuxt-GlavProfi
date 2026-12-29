@@ -8,13 +8,14 @@
  * @returns { board: BoardDto }
  */
 import { defineApi } from '../../../utils/defineApi'
-import { parseBoardBody, parseBoardParam } from '../../../utils/boardsHttp'
+import { parseBoardBody, parseBoardParam, requireBoardUser } from '../../../utils/boardsHttp'
 import { BoardUpdateSchema } from 'shared/types/boards'
 import { updateBoard } from '../../../services/boards/service'
 
 export default defineApi(async (event) => {
   const id = parseBoardParam(event, 'id', 'ID доски')
   const input = await parseBoardBody(event, BoardUpdateSchema)
-  const board = await updateBoard(id, input)
+  const user = requireBoardUser(event)
+  const board = await updateBoard(id, input, user)
   return { board }
 })

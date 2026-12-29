@@ -134,6 +134,7 @@
 
       <PagesCabinetBoardsTaskSubtasks :task="task" />
       <PagesCabinetBoardsTaskComments :task-id="task.id" />
+      <PagesCabinetBoardsTaskLog :task-id="task.id" @view-all="onViewLog" />
     </div>
 
     <template v-if="task" #footer>
@@ -182,7 +183,11 @@ import {
 
 const props = defineProps<{ taskId: number | null }>()
 
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{
+  close: []
+  /** «Показать в журнале доски» — открыть боковую панель журнала с фильтром по задаче */
+  'view-log': [payload: { id: number; title: string }]
+}>()
 
 const store = useBoardsStore()
 const notifications = useNotifications()
@@ -325,6 +330,13 @@ async function remove(): Promise<void> {
   } finally {
     saving.value = false
   }
+}
+
+/** Переход из «Истории» задачи в общий журнал доски (фильтр по задаче) */
+function onViewLog(): void {
+  const current = task.value
+  if (!current) return
+  emit('view-log', { id: current.id, title: current.title })
 }
 </script>
 

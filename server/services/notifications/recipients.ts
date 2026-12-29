@@ -14,7 +14,7 @@
  * Отсекаем: заблокированных, удалённых (soft-delete) и партнёров — у партнёров
  * свой кабинет, права CRM-разделов к ним не применяются.
  */
-import { and, eq, isNull, ne } from 'drizzle-orm'
+import { and, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { db } from '../../db'
 import { users } from '../../db/schema'
 import { getAllUserPermissions, type DbUser } from '../../utils/permissions'
@@ -27,34 +27,67 @@ export const LEAD_NOTIFICATION_PERMISSION: { page: PageSlug; action: PageAction 
   action: 'view'
 }
 
-async function canSeeLeads(user: DbUser): Promise<boolean> {
-  const { page, action } = LEAD_NOTIFICATION_PERMISSION
+/**
+ * Право-получатель уведомлений досок (строка «Доски» в матрице доступа).
+ * Своих прав у доски нет: доступ ко всем доскам — право страницы `boards`.
+ */
+export const BOARD_NOTIFICATION_PERMISSION: { page: PageSlug; action: PageAction } = {
+  page: 'boards',
+  action: 'view'
+}
+
+async function hasPagePermission(
+  user: DbUser,
+  permission: { page: PageSlug; action: PageAction }
+): Promise<boolean> {
   const permissions = await getAllUserPermissions(user)
-  const flag = PERMISSION_FLAG_BY_ACTION[action]
-  return permissions.pages[page]?.[flag] === true
+  const flag = PERMISSION_FLAG_BY_ACTION[permission.action]
+  return permissions.pages[permission.page]?.[flag] === true
+}
+
+/** Активные пользователи-кандидаты в получатели: не заблокированы, не удалены, не партнёры */
+function activeUsersWhere() {
+  return and(eq(users.isBlocked, false), isNull(users.deletedAt), ne(users.role, 'partner'))
 }
 
 /** ID пользователей, которым нужно создать уведомление о заявке с сайта */
 export async function getLeadNotificationRecipientIds(): Promise<number[]> {
-  const candidates = await db
-    .select()
-    .from(users)
-    .where(
-      and(
-        eq(users.isBlocked, false),
-        isNull(users.deletedAt),
-        ne(users.role, 'partner')
-      )
-    )
+  const candidates = await db.select().from(users).where(activeUsersWhere())
 
   const ids: number[] = []
   for (const candidate of candidates) {
     try {
-      if (await canSeeLeads(candidate)) ids.push(candidate.id)
+      if (await hasPagePermission(candidate, LEAD_NOTIFICATION_PERMISSION)) ids.push(candidate.id)
     } catch (error) {
       // Ошибка прав одного пользователя не должна срывать уведомление остальным
       console.warn(`[Notifications] ⚠️ Не удалось проверить права пользователя ${candidate.id}:`, error)
     }
   }
   return ids
+}
+
+/**
+ * Отфильтровать кандидатов в получатели уведомлений досок:
+ * активный пользователь (не заблокирован/не удалён/не партнёр) + право `boards:view`.
+ * Если право отозвали — пользователь перестаёт получать уведомления досок,
+ * даже если он всё ещё исполнитель задачи.
+ */
+export async function filterBoardNotificationRecipients(userIds: number[]): Promise<number[]> {
+  const ids = [...new Set(userIds.map(Number).filter(id => Number.isFinite(id) && id > 0))]
+  if (ids.length === 0) return []
+
+  const candidates = await db
+    .select()
+    .from(users)
+    .where(and(inArray(users.id, ids), activeUsersWhere()))
+
+  const result: number[] = []
+  for (const candidate of candidates) {
+    try {
+      if (await hasPagePermission(candidate, BOARD_NOTIFICATION_PERMISSION)) result.push(candidate.id)
+    } catch (error) {
+      console.warn(`[Notifications] ⚠️ Не удалось проверить права пользователя ${candidate.id}:`, error)
+    }
+  }
+  return result
 }

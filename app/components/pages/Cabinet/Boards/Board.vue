@@ -20,6 +20,15 @@
           {{ columns.length }} колонок · {{ tasks.length }} задач
         </span>
         <button
+          type="button"
+          class="crm-btn crm-btn--ghost crm-btn--sm"
+          title="Журнал изменений доски"
+          @click="openLog()"
+        >
+          <Icon name="mdi:history" size="14" />
+          Журнал
+        </button>
+        <button
           v-if="canCreate"
           class="crm-btn crm-btn--ghost crm-btn--sm"
           @click="openColumnModal()"
@@ -70,20 +79,42 @@
       </VueDraggable>
     </div>
 
-    <PagesCabinetBoardsTaskModal :task-id="activeTaskId" @close="activeTaskId = null" />
+    <PagesCabinetBoardsTaskModal
+      :task-id="activeTaskId"
+      @close="closeTask"
+      @view-log="openTaskLog"
+    />
     <PagesCabinetBoardsColumnModal v-model:visible="columnModalVisible" :column="editingColumn" />
+    <PagesCabinetBoardsBoardLogDrawer
+      :visible="logVisible"
+      :board-id="props.boardId"
+      :task-id="logTaskId"
+      :task-title="logTaskTitle"
+      @close="closeLog"
+      @open-task="openTask"
+      @clear-task="clearLogTask"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { VueDraggable } from 'vue-draggable-plus'
 import { useBoardsStore } from 'stores/boards'
 import { usePermissions } from '~/composables/usePermissions'
 import { useNotifications } from '~/composables/useNotifications'
 import type { BoardColumnDto, BoardTaskReorderInput } from 'shared/types/boards'
 
-const props = defineProps<{ boardId: number }>()
+const props = defineProps<{
+  boardId: number
+  /** Deep-link из уведомления: ?task=<id> — открыть задачу сразу */
+  openTaskId?: number | null
+}>()
+
+const emit = defineEmits<{
+  /** Задачу открыли по deep-link и закрыли — страница убирает ?task= из URL */
+  'clear-task': []
+}>()
 
 const store = useBoardsStore()
 const notifications = useNotifications()
@@ -139,6 +170,50 @@ const activeTaskId = ref<number | null>(null)
 
 function openTask(taskId: number): void {
   activeTaskId.value = taskId
+}
+
+function closeTask(): void {
+  activeTaskId.value = null
+  if (props.openTaskId) emit('clear-task')
+}
+
+// Deep-link ?task=<id> (из уведомления): открываем задачу, когда она пришла в снапшоте
+watch(
+  () => [props.openTaskId, store.snapshot?.board.id, store.tasks.length] as const,
+  ([taskId]) => {
+    if (!taskId) return
+    if (store.currentBoard?.id !== props.boardId) return
+    if (store.taskById(taskId)) activeTaskId.value = taskId
+  },
+  { immediate: true }
+)
+
+// ── Журнал изменений ───────────────────────────────────────────────
+const logVisible = ref(false)
+/** Фильтр журнала по задаче (переход из «Истории» задачи) */
+const logTaskId = ref<number | null>(null)
+const logTaskTitle = ref<string | null>(null)
+
+function openLog(): void {
+  logTaskId.value = null
+  logTaskTitle.value = null
+  logVisible.value = true
+}
+
+function openTaskLog(payload: { id: number; title: string }): void {
+  logTaskId.value = payload.id
+  logTaskTitle.value = payload.title
+  activeTaskId.value = null
+  logVisible.value = true
+}
+
+function closeLog(): void {
+  logVisible.value = false
+}
+
+function clearLogTask(): void {
+  logTaskId.value = null
+  logTaskTitle.value = null
 }
 
 // ── Модалка колонки ────────────────────────────────────────────────

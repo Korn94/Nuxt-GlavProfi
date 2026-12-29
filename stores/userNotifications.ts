@@ -212,6 +212,15 @@ export const useUserNotificationsStore = defineStore('userNotifications', {
     /** Пришло новое уведомление (socket-событие): обновляем бейдж и ленту */
     pushNewNotification(item: NotificationDto | null | undefined) {
       if (!item || !item.id) return
+
+      // Анти-спам склейка: сервер прислал ОБНОВЛЕНИЕ уже существующего уведомления
+      // (тот же id, новый текст/время) — заменяем запись в ленте, счётчик не трогаем
+      const existingIndex = this.items.findIndex(existing => existing.id === item.id)
+      if (existingIndex >= 0) {
+        this.items[existingIndex] = item
+        return
+      }
+
       // Повторная доставка того же события не должна дублировать счётчик
       if (!markNotificationSeen(item.id)) return
 

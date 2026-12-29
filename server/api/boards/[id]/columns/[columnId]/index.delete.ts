@@ -8,12 +8,13 @@
  * @returns { success: true }
  */
 import { defineApi } from '../../../../../utils/defineApi'
-import { parseBoardParam } from '../../../../../utils/boardsHttp'
+import { parseBoardParam, requireBoardUser } from '../../../../../utils/boardsHttp'
 import { deleteColumn } from '../../../../../services/boards/service'
 
 export default defineApi(async (event) => {
   const boardId = parseBoardParam(event, 'id', 'ID доски')
   const columnId = parseBoardParam(event, 'columnId', 'ID колонки')
-  await deleteColumn(boardId, columnId)
+  const user = requireBoardUser(event)
+  await deleteColumn(boardId, columnId, user)
   return { success: true }
 })

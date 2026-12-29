@@ -8,13 +8,14 @@
  * @returns { subtask: BoardSubtaskDto }
  */
 import { defineApi } from '../../../../../utils/defineApi'
-import { parseBoardBody, parseBoardParam } from '../../../../../utils/boardsHttp'
+import { parseBoardBody, parseBoardParam, requireBoardUser } from '../../../../../utils/boardsHttp'
 import { BoardSubtaskCreateSchema } from 'shared/types/boards'
 import { createSubtask } from '../../../../../services/boards/service'
 
 export default defineApi(async (event) => {
   const taskId = parseBoardParam(event, 'id', 'ID задачи')
   const input = await parseBoardBody(event, BoardSubtaskCreateSchema)
-  const subtask = await createSubtask(taskId, input)
+  const user = requireBoardUser(event)
+  const subtask = await createSubtask(taskId, input, user)
   return { subtask }
 })

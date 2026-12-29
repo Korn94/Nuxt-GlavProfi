@@ -37,7 +37,12 @@
         <button class="crm-btn crm-btn--ghost crm-btn--sm" @click="reload">Повторить</button>
       </div>
 
-      <PagesCabinetBoardsBoard v-if="boardId" :board-id="boardId" />
+      <PagesCabinetBoardsBoard
+        v-if="boardId"
+        :board-id="boardId"
+        :open-task-id="taskId"
+        @clear-task="clearTaskQuery"
+      />
 
       <div v-else class="boards-empty">
         <Icon name="mdi:view-column-outline" size="48" />
@@ -66,6 +71,8 @@ function toId(value: unknown): number | null {
 
 const folderId = computed(() => toId(route.query.folder))
 const boardId = computed(() => toId(route.query.board))
+/** Deep-link из уведомления: ?task=<id> — открыть задачу в модалке */
+const taskId = computed(() => toId(route.query.task))
 
 /** Доски выбранной папки (для горизонтального меню под шапкой) */
 const folderBoards = computed(() =>
@@ -105,6 +112,14 @@ async function selectBoard(id: number): Promise<void> {
   await router.replace({
     query: { ...(board ? { folder: String(board.folderId) } : {}), board: String(id) }
   })
+}
+
+/** Закрыли задачу, открытую по deep-link, — убираем ?task= из URL */
+async function clearTaskQuery(): Promise<void> {
+  if (!route.query.task) return
+  const query = { ...route.query }
+  delete query.task
+  await router.replace({ query })
 }
 
 // Доска/папка из URL → подгружаем недостающие данные (ошибки складываются в store.error).

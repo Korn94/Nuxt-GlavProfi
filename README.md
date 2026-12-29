@@ -254,6 +254,19 @@ npm run start
 | PUT/DELETE | `/api/boards/subtasks/:id` | Изменить (в т.ч. `isCompleted`) / удалить подзадачу |
 | GET/POST | `/api/boards/tasks/:id/comments` | Комментарии задачи / добавить комментарий |
 | PUT/DELETE | `/api/boards/comments/:id` | Изменить / удалить комментарий (свой или админ) |
+| GET | `/api/boards/:id/log` | Журнал изменений доски (фильтры: `entity`, `action`, `actorId`, `taskId`, `from`, `to`, `q`; `limit`/`offset`) |
+
+> 🕘 **Журнал изменений доски** (`boards_log`): кто и когда изменил доску/колонку/задачу/подзадачу/комментарий.
+> Пишется сервисом досок (`recordBoardEvent`, `server/services/boards/log.ts`) по факту изменения: пустой
+> diff → записи нет; перестановки колонок/подзадач и задач **внутри** колонки — не пишутся (шум).
+> `changes` — массив `{ field, from, to }` с уже человекочитаемыми значениями (сборка — `logDiff.ts`),
+> в записи хранятся снимки `entity_title`/`actor_name` — журнал читаем после удаления сущностей.
+> Контракт и мета — `shared/types/boardLog.ts`, `shared/constants/boardLog.ts`; чистые функции
+> группировки по дням и склейки серий — `shared/utils/boardLog.ts`.
+> UI: кнопка «Журнал» в шапке доски → `Boards/BoardLogDrawer.vue` (поиск, период, чипы сущностей со
+> счётчиками, автор/действие, «только мои», таймлайн по дням со склейкой серий, realtime-обновление),
+> плюс секция «История изменений» в модалке задачи (`Boards/TaskLog.vue`).
+> Хранение — 180 дней (`BOARD_LOG_RETENTION_DAYS`), чистка — `server/plugins/cleanup.ts`.
 ### Объекты
 | Метод | Endpoint | Описание |
 |-------|----------|----------|
@@ -587,9 +600,13 @@ Markdown-версия недоступна: /partner.md
 - `boards_tasks` — задачи (`column_id` — положение на доске, приоритет, исполнитель, срок, `completed_date`)
 - `boards_subtasks` — подзадачи (плоские, без `parent_id`)
 - `boards_comments` — комментарии
+- `boards_log` — журнал изменений доски (миграция `0057`): сущность + действие + автор (снимки имён) +
+  `changes` (JSON-массив `{ field, from, to }` с готовыми подписями). Журнал живёт с доской (CASCADE),
+  переживает удаление задачи (`task_id` → SET NULL); хранение — 180 дней.
 
 > v2 (миграция `0051`): удалены `boards.type`, `boards_tasks.status`, `parent_id` у подзадач/комментариев
 > и таблицы `boards_tags`, `boards_tasks_tags`, `boards_attachments`, `boards_activity_log`.
+> Журнал изменений возвращён в миграции `0057` в новом виде (`boards_log`) — с фильтрами и UI.
 
 #### Контрагенты
 - `contractors` — контрагенты (мастера, рабочие, прорабы)
@@ -621,7 +638,25 @@ Markdown-версия недоступна: /partner.md
   Заявки с сайта создаются сервером в `/api/send-message` (получатели — пользователи с правом `leads:view`,
   строка «Заявки с сайта» в матрице доступа `/cabinet/settings/permissions`; по умолчанию право у роли `admin`);
   сырые события аналитики остаются в `site_visitor_events` и с уведомлениями не смешиваются.
+  `dedupe_key` — идемпотентность (ретрай не создаст дубль), `coalesce_key` (`board:task:<id>:<type>`) —
+  анти-спам склейка: повтор события того же типа по той же задаче в окне 2 минуты обновляет существующее
+  непрочитанное (`payload.count += 1`), а не создаёт новое.
   API: `/api/notifications` (лента, `unread-count`, `[id]/read`, `read-all`), socket-событие `notification:new`.
+- `user_notification_prefs` — настройки уведомлений пользователя: `(user_id, scope, category, type) → enabled`,
+  где `scope` = `global` | `board:<id>` | `task:<id>`, `type` = конкретный тип или `'*'` (вся категория).
+  Разрешение конфликтов: задача > доска > глобально, точный тип > `'*'` (`shared/utils/notificationPrefs.ts`).
+  Выключенный тип не создаётся вовсе (ни в ленте, ни в счётчике). UI — карточка «Уведомления кабинета»
+  в `/cabinet/settings/personal`; API — `GET/PUT /api/notifications/prefs` (только свои настройки).
+  Области `board:`/`task:` — задел под подписки и настройки уровня доски (в UI пока не переключаются).
+- Уведомления категории «Доски» (`server/services/notifications/board/`): 6 типов — `board.task_assigned`
+  (назначение), `board.task_commented` (новый комментарий), `board.task_completed` / `board.task_returned`
+  (завершение / возврат в работу), `board.task_due_changed` (смена срока), `board.task_deleted` (удаление).
+  Переносы между обычными колонками уведомлениями НЕ шлём (только журнал). Аудитория — исполнители + автор
+  задачи (минус автор события), фильтр «активен + право `boards:view`», расширяется провайдерами
+  (`BOARD_AUDIENCE_PROVIDERS` в `board/audience.ts` — сюда же добавятся подписчики доски/задачи).
+  Ссылка ведёт на задачу: `/cabinet/boards?folder=<id>&board=<id>&task=<id>` (страница открывает модалку задачи
+  по `?task=`). Доставка — через каналы (`server/services/notifications/channels/`: сейчас `socket`,
+  задел на `email`/`push`).
 
 #### Посетители сайта и поведение (собственный трекер, без Вебвизора)
 - `site_visitors`, `site_visitor_sessions`, `site_visitor_pageviews`, `site_visitor_events` — визиты, просмотры и события

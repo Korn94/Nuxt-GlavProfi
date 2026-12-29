@@ -60,3 +60,56 @@ export interface NotificationReadAllResponse {
   updated: number
   unread: NotificationUnreadCounts
 }
+
+// ============================================
+// ⚙️ НАСТРОЙКИ УВЕДОМЛЕНИЙ (user_notification_prefs)
+// ============================================
+
+/**
+ * Область действия настройки:
+ * - `global` — все уведомления пользователя;
+ * - `board:<id>` — только доска (задел: настройки уровня доски);
+ * - `task:<id>` — только задача (задел: подписка/настройки задачи).
+ * Разрешение конфликтов — `shared/utils/notificationPrefs.ts`.
+ */
+export type NotificationScope = string
+
+/** Настройка пользователя: включён ли тип (или вся категория при `type === '*'`) */
+export interface NotificationPrefDto {
+  id: number
+  scope: NotificationScope
+  category: NotificationCategory
+  /** Конкретный тип уведомления или `'*'` — вся категория */
+  type: string
+  enabled: boolean
+}
+
+/** GET /api/notifications/prefs */
+export interface NotificationPrefsResponse {
+  items: NotificationPrefDto[]
+}
+
+/** Обновление одной настройки (PUT /api/notifications/prefs) */
+export interface NotificationPrefUpdateInput {
+  scope?: NotificationScope
+  category: NotificationCategory
+  type?: string
+  enabled: boolean
+}
+
+/** Допустимые формы scope: 'global' | 'board:<id>' | 'task:<id>' */
+export const NOTIFICATION_SCOPE_RE = /^(global|(?:board|task):[1-9]\d{0,9})$/
+
+export const NotificationScopeSchema = z
+  .string()
+  .trim()
+  .max(32)
+  .refine(value => NOTIFICATION_SCOPE_RE.test(value), { message: 'Некорректная область настройки' })
+
+/** Тело PUT /api/notifications/prefs */
+export const NotificationPrefUpdateSchema = z.object({
+  scope: NotificationScopeSchema.optional(),
+  category: NotificationCategorySchema,
+  type: z.string().trim().min(1).max(64).optional(),
+  enabled: z.boolean()
+})

@@ -17,6 +17,6 @@ export default defineApi(async (event) => {
   const taskId = parseBoardParam(event, 'id', 'ID задачи')
   const input = await parseBoardBody(event, BoardCommentCreateSchema)
   const user = requireBoardUser(event)
-  const comment = await createComment(taskId, user.id, input)
+  const comment = await createComment(taskId, user, input)
   return { comment }
 })

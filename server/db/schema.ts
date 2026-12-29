@@ -3,6 +3,7 @@ import { mysqlTable, serial, varchar, text, decimal, datetime, int, boolean, big
 import { sql } from 'drizzle-orm'
 import type { UserSettingsPatch } from 'shared/types/userSettings'
 import type { NotificationPayload } from 'shared/types/notifications'
+import type { BoardLogFieldChange } from 'shared/types/boardLog'
 
 // Таблица пользователей
 export const users = mysqlTable('users', {
@@ -1126,6 +1127,49 @@ export const boardsComments = mysqlTable('boards_comments', {
 }))
 
 // ============================================
+// 8.1. ЖУРНАЛ ИЗМЕНЕНИЙ ДОСОК (boards_log)
+// ============================================
+// Кто и когда изменил доску/колонку/задачу/подзадачу/комментарий.
+// Снапшоты (`entity_title`, `actor_name`) дублируют ключевую информацию,
+// чтобы журнал оставался читаемым после удаления/переименования сущностей
+// (без join'ов). `changes` — массив { field, from, to } с УЖЕ человекочитаемыми
+// значениями (форматирует сервер, см. server/services/boards/logDiff.ts).
+// Пишет: server/services/boards/log.ts (recordBoardEvent).
+// Читает: GET /api/boards/:id/log (право boards:view).
+export const boardsLog = mysqlTable('boards_log', {
+  id: serial('id').primaryKey(),
+  // Журнал живёт вместе с доской (удаление доски удаляет её журнал)
+  boardId: bigint('board_id', { mode: 'number', unsigned: true })
+    .notNull()
+    .references(() => boards.id, { onDelete: 'cascade' }),
+  // Мягкая ссылка на задачу: журнал переживает удаление задачи
+  taskId: bigint('task_id', { mode: 'number', unsigned: true })
+    .references(() => boardsTasks.id, { onDelete: 'set null' }),
+  // Сущность и действие: см. shared/constants/boardLog.ts
+  entity: varchar('entity', { length: 20 }).notNull(),
+  entityId: bigint('entity_id', { mode: 'number', unsigned: true }),
+  // Снимок названия сущности на момент события («Задача «Заливка полов»»)
+  entityTitle: varchar('entity_title', { length: 255 }),
+  action: varchar('action', { length: 20 }).notNull(),
+  // Автор события. onDelete: 'set null' — журнал переживает удаление пользователя
+  actorId: bigint('actor_id', { mode: 'number', unsigned: true })
+    .references(() => users.id, { onDelete: 'set null' }),
+  // Снимок имени автора (журнал читаем без join'а)
+  actorName: varchar('actor_name', { length: 255 }),
+  // Diff: [{ field, from, to }] — значения уже готовые строки
+  changes: json('changes').$type<BoardLogFieldChange[]>(),
+  createdAt: datetime('created_at', { mode: 'string' })
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull()
+    .$type<string>()
+}, (table) => ({
+  boardCreatedIndex: index('board_log_board_created_idx').on(table.boardId, table.createdAt),
+  boardEntityIndex: index('board_log_board_entity_idx').on(table.boardId, table.entity, table.createdAt),
+  boardActorIndex: index('board_log_board_actor_idx').on(table.boardId, table.actorId, table.createdAt),
+  taskIndex: index('board_log_task_idx').on(table.taskId, table.createdAt)
+}))
+
+// ============================================
 // 9. Журнал изменений ПОДНЕВКИ (daily-work)
 // Хранит, кто и когда создал/изменил/удалил записи подневки (works.workSource='daily').
 // Снапшот-поля дублируют ключевую информацию записи, чтобы журнал был читаемым без join'ов.
@@ -1644,6 +1688,10 @@ export const userNotifications = mysqlTable('user_notifications', {
   // NULL допускается многократно — уникальный индекс (user_id, dedupe_key)
   // в MySQL не конфликтует по NULL.
   dedupeKey: varchar('dedupe_key', { length: 128 }),
+  // Ключ анти-спам склейки (например 'board:task:345:board.task_due_changed'):
+  // повторное событие в окне NOTIFICATION_COALESCE_WINDOW_MS обновляет
+  // существующую запись, а не создаёт новую (см. createForUsers → coalesce).
+  coalesceKey: varchar('coalesce_key', { length: 128 }),
   createdAt: datetime('created_at', { mode: 'string' })
     .default(sql`CURRENT_TIMESTAMP`)
     .notNull()
@@ -1658,6 +1706,50 @@ export const userNotifications = mysqlTable('user_notifications', {
   // Непрочитанные по категории (вкладки и «прочитать всё в разделе»)
   userCategoryReadIndex: index('un_user_cat_read_idx').on(table.userId, table.category, table.readAt),
   // Идемпотентность создания: один и тот же ключ не создаст дубль у пользователя
-  dedupeUnique: uniqueIndex('un_user_dedupe_uq').on(table.userId, table.dedupeKey)
+  dedupeUnique: uniqueIndex('un_user_dedupe_uq').on(table.userId, table.dedupeKey),
+  // Поиск цели анти-спам склейки: последнее непрочитанное в окне по ключу
+  userCoalesceIndex: index('un_user_coalesce_idx').on(table.userId, table.coalesceKey, table.createdAt)
+}))
+
+// ============================================
+// ⚙️ НАСТРОЙКИ УВЕДОМЛЕНИЙ ПОЛЬЗОВАТЕЛЯ (user_notification_prefs)
+// ============================================
+// Включён ли тип уведомлений у пользователя. Строка = одно переопределение:
+// - scope: 'global' | 'board:<id>' | 'task:<id>' (задел: настройки уровня доски/задачи);
+// - type:  конкретный тип (NOTIFICATION_TYPES) или '*' — вся категория;
+// - enabled: вкл/выкл.
+// Разрешение конфликтов (task > board > global, точный тип > '*'):
+// shared/utils/notificationPrefs.ts → resolveNotificationPreference().
+// Применяется ДО создания уведомления (выключенное не попадает ни в ленту,
+// ни в счётчик непрочитанных).
+export const userNotificationPrefs = mysqlTable('user_notification_prefs', {
+  id: serial('id').primaryKey(),
+  userId: bigint('user_id', { mode: 'number', unsigned: true })
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  /** Область: 'global' | 'board:<id>' | 'task:<id>' */
+  scope: varchar('scope', { length: 32 }).default('global').notNull(),
+  /** Категория уведомления: leads | boards | system */
+  category: varchar('category', { length: 32 }).notNull(),
+  /** Тип уведомления или '*' (вся категория) */
+  type: varchar('type', { length: 64 }).default('*').notNull(),
+  enabled: boolean('enabled').default(true).notNull(),
+  createdAt: datetime('created_at', { mode: 'string' })
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull()
+    .$type<string>(),
+  updatedAt: datetime('updated_at', { mode: 'string' })
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull()
+    .$type<string>()
+}, (table) => ({
+  // Одно переопределение на пользователя в разрезе (область, категория, тип)
+  userScopeUnique: uniqueIndex('unp_user_scope_uq').on(
+    table.userId,
+    table.scope,
+    table.category,
+    table.type
+  ),
+  userIndex: index('unp_user_idx').on(table.userId)
 }))
 

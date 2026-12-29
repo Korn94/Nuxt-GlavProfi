@@ -8,11 +8,12 @@
  * @returns { success: true }
  */
 import { defineApi } from '../../../../utils/defineApi'
-import { parseBoardParam } from '../../../../utils/boardsHttp'
+import { parseBoardParam, requireBoardUser } from '../../../../utils/boardsHttp'
 import { deleteTask } from '../../../../services/boards/service'
 
 export default defineApi(async (event) => {
   const id = parseBoardParam(event, 'id', 'ID задачи')
-  await deleteTask(id)
+  const user = requireBoardUser(event)
+  await deleteTask(id, user)
   return { success: true }
 })

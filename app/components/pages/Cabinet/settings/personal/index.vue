@@ -142,6 +142,44 @@
         </div>
       </section>
 
+      <!-- 🔔 Уведомления кабинета (центр уведомлений) -->
+      <section class="settings-card">
+        <header class="settings-card__head">
+          <span class="settings-card__icon">
+            <Icon name="mdi:bell-cog-outline" size="20" />
+          </span>
+          <div>
+            <h2 class="settings-card__title">Уведомления кабинета</h2>
+            <p class="settings-card__hint">
+              Какие события попадают в колокольчик и раздел «Уведомления». Выключенный тип
+              не создаётся вовсе — ни в ленте, ни в счётчике непрочитанных.
+            </p>
+          </div>
+        </header>
+
+        <div class="settings-rows">
+          <div v-if="prefsApi.loading.value && cabinetNotificationTypes.length === 0" class="settings-row">
+            <span class="settings-row__label">Загрузка настроек…</span>
+          </div>
+          <label v-for="item in cabinetNotificationTypes" :key="item.id" class="settings-row">
+            <span class="settings-row__label settings-row__label--with-icon">
+              <Icon :name="item.icon" size="14" class="settings-row__icon" />
+              {{ item.label }}
+              <span class="settings-row__group">{{ item.groupLabel }}</span>
+            </span>
+            <span class="toggle">
+              <input
+                type="checkbox"
+                :checked="prefsApi.isEnabled(item.category, item.id)"
+                :disabled="prefsApi.isSaving(item.category, item.id)"
+                @change="onCabinetNotificationToggle(item.category, item.id, $event)"
+              >
+              <span class="toggle__slider" />
+            </span>
+          </label>
+        </div>
+      </section>
+
       <!-- ♻️ Сброс к значениям по умолчанию -->
       <section class="settings-card">
         <header class="settings-card__head">
@@ -172,15 +210,53 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useUserSettingsStore } from 'stores/settings/userSettings'
 import { useNotifications } from '~/composables/useNotifications'
+import { usePermissions } from '~/composables/usePermissions'
+import { useNotificationPrefs } from '~/composables/notifications/useNotificationPrefs'
+import type { NotificationCategory } from 'shared/constants/notifications'
 import type { UserThemeMode, UserStatusNotificationsPatch } from 'shared/types/userSettings'
 
 const settingsStore = useUserSettingsStore()
 const notifications = useNotifications()
+const { can } = usePermissions()
+
+/** Настройки центра уведомлений (категории «Доски» и «Заявки») */
+const prefsApi = useNotificationPrefs()
 
 const userStatus = computed(() => settingsStore.userStatusNotifications)
+
+/** Типы уведомлений кабинета для тумблеров (только доступные пользователю разделы) */
+const cabinetNotificationTypes = computed(() => {
+  const boards = prefsApi
+    .typesOf('boards')
+    .map(item => ({ ...item, groupLabel: 'Доски' }))
+  const leads = can('leads', 'view')
+    ? prefsApi.typesOf('leads').map(item => ({ ...item, groupLabel: 'Заявки' }))
+    : []
+  return [...boards, ...leads]
+})
+
+function onCabinetNotificationToggle(
+  category: NotificationCategory,
+  type: string,
+  event: Event
+): void {
+  const target = event.target as HTMLInputElement | null
+  if (!target) return
+  prefsApi.setEnabled(category, type, target.checked).catch((error: any) => {
+    notifications.error(
+      error?.data?.statusMessage || 'Не удалось сохранить настройку уведомлений'
+    )
+    // Перечитываем, чтобы тумблер вернулся в фактическое состояние
+    prefsApi.load(true).catch(() => undefined)
+  })
+}
+
+onMounted(() => {
+  prefsApi.load().catch(() => undefined)
+})
 
 const themeOptions: Array<{ value: UserThemeMode; label: string; icon: string }> = [
   { value: 'dark', label: 'Тёмная', icon: 'mdi:weather-night' },
@@ -412,6 +488,28 @@ async function handleReset() {
   &__label {
     flex: 1;
     min-width: 0;
+
+    // Строка тумблера центра уведомлений: иконка типа + подпись + группа
+    &--with-icon {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+  }
+
+  &__icon {
+    color: var(--crm-text-muted);
+    flex-shrink: 0;
+  }
+
+  &__group {
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: var(--crm-bg-overlay);
+    border: 1px solid var(--crm-border);
+    color: var(--crm-text-muted);
+    font-size: var(--crm-text-xs);
   }
 }
 

@@ -14,7 +14,8 @@
  * - подзадачи — плоские (одного уровня, без `parentId`);
  * - приоритет задачи — целое число 0..10, где 0 — «приоритет не задан» (значение по
  *   умолчанию при создании), см. `BoardTaskPrioritySchema`;
- * - теги, вложения и история изменений в v2 не входят.
+ * - теги и вложения в v2 не входят; журнал изменений доски — отдельный модуль
+ *   (таблица `boards_log`, контракт `shared/types/boardLog.ts`).
  *
  * Импорт:
  *   import { BoardColumnKindSchema, getBoardRoomName, type BoardChangedPayload } from 'shared/types/boards'
@@ -34,6 +35,21 @@ import {
 export const BOARD_COLUMN_KINDS = ['todo', 'doing', 'done'] as const
 export const BoardColumnKindSchema = z.enum(BOARD_COLUMN_KINDS)
 export type BoardColumnKind = z.infer<typeof BoardColumnKindSchema>
+
+/** Подписи типов колонки (журнал изменений, подсказки в UI) */
+export const BOARD_COLUMN_KIND_LABELS: Record<BoardColumnKind, string> = {
+  todo: 'Начальная',
+  doing: 'В работе',
+  done: 'Завершающая'
+}
+
+/** Подпись типа колонки (неизвестное значение → подпись 'todo') */
+export function getBoardColumnKindLabel(value: unknown): string {
+  const kind = BOARD_COLUMN_KINDS.includes(value as BoardColumnKind)
+    ? (value as BoardColumnKind)
+    : 'todo'
+  return BOARD_COLUMN_KIND_LABELS[kind]
+}
 
 // ============================================
 // 🎚️ ПРИОРИТЕТ ЗАДАЧИ (шкала 0–10, 0 — не задан)

@@ -5,7 +5,11 @@
  * Используется только при клиентском рендере списка (данные грузятся после
  * монтирования), поэтому относительное время («5 мин назад») не ломает SSR.
  */
-import { NOTIFICATION_CATEGORY_META, type NotificationCategory } from 'shared/constants/notifications'
+import {
+  NOTIFICATION_CATEGORY_META,
+  NOTIFICATION_TYPE_META,
+  type NotificationCategory
+} from 'shared/constants/notifications'
 
 const TIME_FORMATTER = new Intl.DateTimeFormat('ru-RU', {
   hour: '2-digit',
@@ -75,4 +79,22 @@ export function notificationCategoryLabel(category: NotificationCategory): strin
 /** Пояснение категории для пустого состояния */
 export function notificationCategoryDescription(category: NotificationCategory): string {
   return NOTIFICATION_CATEGORY_META[category]?.description || 'В этом разделе пока нет уведомлений'
+}
+
+/**
+ * Иконка типа уведомления (например `board.task_assigned` → назначение задачи).
+ * Неизвестный тип → иконка категории.
+ */
+export function notificationTypeIcon(type: string | null | undefined, category: NotificationCategory): string {
+  const meta = type ? NOTIFICATION_TYPE_META[type] : null
+  return meta?.icon || notificationCategoryIcon(category)
+}
+
+/** Подпись типа уведомления (fallback — подпись категории) */
+export function notificationTypeLabel(
+  type: string | null | undefined,
+  category: NotificationCategory
+): string {
+  const meta = type ? NOTIFICATION_TYPE_META[type] : null
+  return meta?.label || notificationCategoryLabel(category)
 }

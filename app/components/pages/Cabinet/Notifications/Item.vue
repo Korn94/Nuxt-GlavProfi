@@ -29,6 +29,14 @@
 
         <span class="notif-item__meta">
           <span class="notif-item__category">{{ categoryLabel }}</span>
+          <span class="notif-item__type">{{ typeLabel }}</span>
+          <span
+            v-if="repeatCount > 1"
+            class="notif-item__repeat"
+            :title="`Склеено изменений: ${repeatCount} (по одному событию за 2 минуты)`"
+          >
+            ×{{ repeatCount }}
+          </span>
           <span v-if="isUnread" class="notif-item__hint">не прочитано</span>
         </span>
       </span>
@@ -53,8 +61,9 @@ import type { NotificationDto } from 'shared/types/notifications'
 import {
   formatNotificationDateTime,
   formatNotificationTime,
-  notificationCategoryIcon,
-  notificationCategoryLabel
+  notificationCategoryLabel,
+  notificationTypeIcon,
+  notificationTypeLabel
 } from './composables/useNotificationFormatters'
 
 const props = defineProps<{
@@ -69,8 +78,11 @@ const emit = defineEmits<{
 }>()
 
 const isUnread = computed(() => !props.item.readAt)
-const icon = computed(() => notificationCategoryIcon(props.item.category))
+const icon = computed(() => notificationTypeIcon(props.item.type, props.item.category))
 const categoryLabel = computed(() => notificationCategoryLabel(props.item.category))
+const typeLabel = computed(() => notificationTypeLabel(props.item.type, props.item.category))
+/** Сколько событий склеено в это уведомление (анти-спам, окно 2 минуты) */
+const repeatCount = computed(() => Number(props.item.payload?.count) || 0)
 const timeLabel = computed(() => formatNotificationTime(props.item.createdAt))
 </script>
 
@@ -196,6 +208,25 @@ const timeLabel = computed(() => formatNotificationTime(props.item.createdAt))
     background: var(--crm-bg-overlay);
     border: 1px solid var(--crm-border);
     border-radius: 8px;
+  }
+
+  // Подпись типа события (например «Назначение задачи»)
+  &__type {
+    color: var(--crm-text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 220px;
+  }
+
+  // Чип анти-спам склейки: «×3» — сколько событий слито в уведомление
+  &__repeat {
+    padding: 1px 6px;
+    background: var(--crm-accent-dim);
+    border: 1px solid var(--crm-accent-border);
+    border-radius: 8px;
+    color: var(--crm-accent);
+    font-weight: 600;
   }
 
   &__hint {

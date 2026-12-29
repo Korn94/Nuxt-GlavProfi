@@ -2,6 +2,7 @@
 import { defineNitroPlugin } from 'nitropack/runtime/plugin'
 import { cleanupOldSessions } from '../utils/sessions'
 import { cleanupOldReadNotifications } from '../services/notifications/service'
+import { cleanupOldBoardLog } from '../services/boards/log'
 
 /**
  * Плагин для автоматической очистки старых сессий из базы данных
@@ -32,6 +33,16 @@ export default defineNitroPlugin(() => {
       )
     } catch (err) {
       console.error('[CleanupPlugin] ❌ Ошибка очистки уведомлений:', err)
+    }
+
+    // Гигиена журнала изменений досок: записи старше срока хранения
+    try {
+      const deletedBoardLog = await cleanupOldBoardLog()
+      console.log(
+        `[CleanupPlugin] 🕘 Очистка журнала досок: удалено ${deletedBoardLog} старых записей`
+      )
+    } catch (err) {
+      console.error('[CleanupPlugin] ❌ Ошибка очистки журнала досок:', err)
     }
 
     return deletedCount

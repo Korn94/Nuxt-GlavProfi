@@ -373,14 +373,24 @@ export async function selectTaskById(id: number): Promise<TaskRow | null> {
 
 export async function selectTaskRefs(
   ids: number[]
-): Promise<Array<{ id: number; boardId: number; columnId: number | null; completedDate: string | null }>> {
+): Promise<
+  Array<{
+    id: number
+    boardId: number
+    columnId: number | null
+    completedDate: string | null
+    title: string
+  }>
+> {
   if (ids.length === 0) return []
   return db
     .select({
       id: boardsTasks.id,
       boardId: boardsTasks.boardId,
       columnId: boardsTasks.columnId,
-      completedDate: boardsTasks.completedDate
+      completedDate: boardsTasks.completedDate,
+      // Название нужно журналу/уведомлениям при переносе задач (reorderTasks)
+      title: boardsTasks.title
     })
     .from(boardsTasks)
     .where(inArray(boardsTasks.id, ids))

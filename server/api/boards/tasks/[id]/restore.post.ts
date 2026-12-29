@@ -14,11 +14,12 @@
  * @returns { task: BoardTaskDto }
  */
 import { defineApi } from '../../../../utils/defineApi'
-import { parseBoardParam } from '../../../../utils/boardsHttp'
+import { parseBoardParam, requireBoardUser } from '../../../../utils/boardsHttp'
 import { restoreTaskPlace } from '../../../../services/boards/service'
 
 export default defineApi(async (event) => {
   const taskId = parseBoardParam(event, 'id', 'ID задачи')
-  const task = await restoreTaskPlace(taskId)
+  const user = requireBoardUser(event)
+  const task = await restoreTaskPlace(taskId, user)
   return { task }
 })
