@@ -5,19 +5,29 @@
  * Вызывается из `server/services/boards/service.ts` после успешной мутации
  * (по id записи журнала — он же источник dedupe-ключа).
  *
- * Конвейер: аудитория (провайдеры) → активные + право boards:view →
+ * Конвейер: гейт настроек доски (`notifications.*` → `isBoardNotificationEnabled`) →
+ * аудитория (провайдеры) → активные + право boards:view →
  * текст (messages.ts) → `createForUsers` (там — настройки пользователя,
  * анти-спам склейка 2 мин и доставка по каналам).
+ *
+ * ⚠️ Гейт настроек доски: выключенный тумблер (`notifications.onAssign`,
+ * `onComment`, `onDueChange`, `onComplete`, `onDelete`) запрещает создание
+ * события этого типа для ВСЕХ получателей. `board.task_deleted` по умолчанию
+ * выключен (`onDelete: false`). Неизвестный тип настройкой не управляется.
  *
  * ⚠️ Ошибка уведомления НЕ должна ломать сохранение задачи: всё в try/catch.
  *
  * ⚠️ Переносы задач между колонками (кроме завершения/возврата) НЕ уведомляем —
  * они только в журнале: это главный источник шума.
  */
+import { eq } from 'drizzle-orm'
+import { db } from '../../../db'
+import { boards } from '../../../db/schema'
 import {
   buildBoardLogDedupeKey,
   buildBoardTaskCoalesceKey
 } from 'shared/constants/notifications'
+import { isBoardNotificationEnabled } from 'shared/utils/boardSettings'
 import { createForUsers } from '../service'
 import { filterBoardNotificationRecipients } from '../recipients'
 import { collectBoardAudience, type BoardAudienceMember } from './audience'
@@ -28,7 +38,16 @@ export interface NotifyBoardEventInput {
   logId: number | null
   /** Тип уведомления (NOTIFICATION_TYPES.BOARD_*) */
   type: string
-  board: { id: number; name: string; folderId?: number | null }
+  board: {
+    id: number
+    name: string
+    folderId?: number | null
+    /**
+     * Сырое значение `boards.settings` (для гейта настроек доски).
+     * Если не передано — читается из БД по `board.id`.
+     */
+    settings?: unknown
+  }
   task: { id: number; title: string }
   actor: { id: number; name?: string | null } | null
   columnName?: string | null
@@ -43,11 +62,29 @@ export interface NotifyBoardEventInput {
 }
 
 /**
+ * Настройки доски для гейта уведомлений: переданные в событии как есть,
+ * иначе — из БД (одна выборка `boards.settings`).
+ */
+async function resolveBoardSettings(board: NotifyBoardEventInput['board']): Promise<unknown> {
+  if (board.settings !== undefined) return board.settings
+  const [row] = await db
+    .select({ settings: boards.settings })
+    .from(boards)
+    .where(eq(boards.id, board.id))
+    .limit(1)
+  return row?.settings ?? null
+}
+
+/**
  * Создать уведомления по событию доски.
  * Возвращает количество СОЗДАННЫХ уведомлений (склеенные не считаются).
  */
 export async function notifyBoardEvent(input: NotifyBoardEventInput): Promise<number> {
   try {
+    // 🔔 Гейт настроек доски «Уведомления по доске»: выключенный тип не создаём вовсе
+    const settings = await resolveBoardSettings(input.board)
+    if (!isBoardNotificationEnabled(settings, input.type)) return 0
+
     const actorId = input.actor?.id ?? null
 
     const audience =

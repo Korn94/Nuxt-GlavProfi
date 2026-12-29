@@ -1212,6 +1212,43 @@ export const boardSubscribers = mysqlTable('board_subscribers', {
 }))
 
 // ============================================
+// 👥 ПОДПИСЧИКИ ЗАДАЧ ДОСКИ (board_task_subscribers)
+// ============================================
+// Пользователь «следит» за конкретной задачей (колокольчик в карточке задачи):
+// получает её события (комментарии, завершение/возврат, смену срока) помимо
+// персональных оснований (исполнитель / автор задачи).
+// - source: 'manual' — подписался сам (или добавлен вручную);
+//           'auto'   — автоподписка (автор комментария к задаче).
+// Читает аудитория уведомлений: `server/services/notifications/board/audience.ts`
+// (`taskSubscribersProvider`), исключения по типу — те же, что у подписчиков
+// доски (назначение и удаление задачи — адресные/шумные).
+// Подписка ≠ настройки уведомлений: тонкая настройка типов по задаче живёт
+// в `user_notification_prefs` (scope `task:<id>`).
+export const boardTaskSubscribers = mysqlTable('board_task_subscribers', {
+  id: serial('id').primaryKey(),
+  // Подписка живёт с задачей (удаление задачи/доски/папки — CASCADE)
+  taskId: bigint('task_id', { mode: 'number', unsigned: true })
+    .notNull()
+    .references(() => boardsTasks.id, { onDelete: 'cascade' }),
+  userId: bigint('user_id', { mode: 'number', unsigned: true })
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  /** Как появилась подписка: 'manual' | 'auto' */
+  source: varchar('source', { length: 16 }).default('manual').notNull(),
+  createdAt: datetime('created_at', { mode: 'string' })
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull()
+    .$type<string>()
+}, (table) => ({
+  // Один пользователь — одна подписка на задачу
+  taskUserUnique: uniqueIndex('board_task_subs_task_user_uq').on(table.taskId, table.userId),
+  // Подписчики задачи (аудитория уведомлений)
+  taskIndex: index('board_task_subs_task_idx').on(table.taskId),
+  // «Мои подписки на задачи» (личные настройки)
+  userIndex: index('board_task_subs_user_idx').on(table.userId)
+}))
+
+// ============================================
 // 9. Журнал изменений ПОДНЕВКИ (daily-work)
 // Хранит, кто и когда создал/изменил/удалил записи подневки (works.workSource='daily').
 // Снапшот-поля дублируют ключевую информацию записи, чтобы журнал был читаемым без join'ов.

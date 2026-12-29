@@ -19,6 +19,8 @@
  *   (пустой diff → записи нет; перестановки без переноса — не пишем);
  * - уведомления: `notifyBoardEvent(...)` (notifications/board/notify.ts) — типы
  *   board.task_assigned / commented / completed / returned / due_changed / deleted;
+ *   гейт — настройки доски `notifications.*` (`boards.settings` передаём через
+ *   `boardNotifyInfo`, чтобы не читать доску лишний раз);
  *   ПЕРЕНОСЫ между колонками (кроме завершения/возврата) уведомлениями не шлём —
  *   только журнал (главный источник шума).
  * - ошибки журнала/уведомлений не ломают мутацию (ловятся внутри recordBoardEvent
@@ -87,6 +89,7 @@ import {
   autoSubscribeTaskCreator,
   getSubscriberFlags
 } from './subscribers'
+import { autoSubscribeTaskCommentAuthor, getTaskSubscriberFlags } from './taskSubscribers'
 import { notifyBoardEvent } from '../notifications/board/notify'
 import { collectBoardAudience, type BoardAudienceMember } from '../notifications/board/audience'
 import * as repo from './repository'
@@ -211,15 +214,22 @@ function columnNameOf(
   return columnNames.get(Number(columnId)) ?? null
 }
 
-/** Данные доски для уведомления (id, имя, папка — для deep-link) */
-async function boardNotifyInfo(
-  boardId: number
-): Promise<{ id: number; name: string; folderId: number | null }> {
+/**
+ * Данные доски для уведомления: id, имя, папка (для deep-link) и `settings`
+ * (сырое значение `boards.settings` — гейт настроек доски в `notifyBoardEvent`).
+ */
+async function boardNotifyInfo(boardId: number): Promise<{
+  id: number
+  name: string
+  folderId: number | null
+  settings: unknown
+}> {
   const found = await repo.selectBoardById(boardId)
   return {
     id: boardId,
     name: found?.board.name ?? 'Доска',
-    folderId: found?.board.folderId != null ? Number(found.board.folderId) : null
+    folderId: found?.board.folderId != null ? Number(found.board.folderId) : null,
+    settings: found?.board.settings ?? null
   }
 }
 
@@ -233,7 +243,7 @@ function resolveColumnAction(wasDone: boolean, targetDone: boolean): BoardLogAct
 function taskNotifyInput(input: {
   logId: number | null
   type: string
-  board: { id: number; name: string; folderId: number | null }
+  board: { id: number; name: string; folderId: number | null; settings?: unknown }
   task: { id: number; title: string }
   actor: BoardActor
   columnName?: string | null
@@ -480,8 +490,9 @@ export async function patchBoardSettings(
 }
 
 /**
- * Агрегат доски для страницы канбана: 5 запросов, без N+1.
- * `viewerId` — для флагов подписки (`isSubscribed`/`subscribersCount` в `board`).
+ * Агрегат доски для страницы канбана: пакетные выборки, без N+1.
+ * `viewerId` — для флагов подписки: `isSubscribed`/`subscribersCount` у доски
+ * и `isSubscribed` у каждой задачи (`board_task_subscribers`).
  */
 export async function getBoardSnapshot(
   boardId: number,
@@ -495,10 +506,11 @@ export async function getBoardSnapshot(
   ])
 
   const taskIds = tasks.map(task => task.id)
-  const [subtasksByTask, assigneesByTask, subscriberFlags] = await Promise.all([
+  const [subtasksByTask, assigneesByTask, subscriberFlags, taskSubscriberFlags] = await Promise.all([
     repo.selectSubtasksByTasks(taskIds),
     repo.selectAssigneesByTasks(taskIds),
-    getSubscriberFlags([boardId], viewerId)
+    getSubscriberFlags([boardId], viewerId),
+    getTaskSubscriberFlags(taskIds, viewerId)
   ])
 
   return {
@@ -508,7 +520,9 @@ export async function getBoardSnapshot(
     }),
     columns: columns.map(mapColumn),
     tasks: tasks.map(task => ({
-      ...mapTask(task, assigneesByTask.get(task.id) ?? []),
+      ...mapTask(task, assigneesByTask.get(task.id) ?? [], {
+        isSubscribed: taskSubscriberFlags.subscribedIds.has(task.id)
+      }),
       subtasks: (subtasksByTask.get(task.id) ?? []).map(mapSubtask)
     }))
   }
@@ -656,20 +670,47 @@ export async function reorderColumns(
 // ✅ ЗАДАЧИ
 // ============================================
 
-export async function getTask(taskId: number): Promise<BoardTaskWithSubtasksDto> {
+export async function getTask(
+  taskId: number,
+  viewerId?: number | null
+): Promise<BoardTaskWithSubtasksDto> {
   const task = await requireTask(taskId)
-  const [subtasks, assignees] = await Promise.all([
+  const [subtasks, assignees, subscriberFlags] = await Promise.all([
     repo.selectSubtasksByTask(taskId),
-    repo.selectAssigneesByTask(taskId)
+    repo.selectAssigneesByTask(taskId),
+    getTaskSubscriberFlags([taskId], viewerId)
   ])
-  return { ...mapTask(task, assignees), subtasks: subtasks.map(mapSubtask) }
+  return {
+    ...mapTask(task, assignees, { isSubscribed: subscriberFlags.subscribedIds.has(taskId) }),
+    subtasks: subtasks.map(mapSubtask)
+  }
 }
 
-export async function listTasks(boardId: number): Promise<BoardTaskDto[]> {
+export async function listTasks(
+  boardId: number,
+  viewerId?: number | null
+): Promise<BoardTaskDto[]> {
   await requireBoard(boardId)
   const rows = await repo.selectTasksByBoard(boardId)
-  const assigneesByTask = await repo.selectAssigneesByTasks(rows.map(row => row.id))
-  return rows.map(row => mapTask(row, assigneesByTask.get(row.id) ?? []))
+  const taskIds = rows.map(row => row.id)
+  const [assigneesByTask, subscriberFlags] = await Promise.all([
+    repo.selectAssigneesByTasks(taskIds),
+    getTaskSubscriberFlags(taskIds, viewerId)
+  ])
+  return rows.map(row =>
+    mapTask(row, assigneesByTask.get(row.id) ?? [], {
+      isSubscribed: subscriberFlags.subscribedIds.has(row.id)
+    })
+  )
+}
+
+/** Флаг «я слежу за задачей» для DTO (одна выборка) */
+async function taskSubscriptionFlag(
+  taskId: number,
+  viewerId?: number | null
+): Promise<{ isSubscribed: boolean }> {
+  const { subscribedIds } = await getTaskSubscriberFlags([taskId], viewerId)
+  return { isSubscribed: subscribedIds.has(taskId) }
 }
 
 export async function createTask(
@@ -823,7 +864,7 @@ export async function updateTask(
 
   if (changes.length === 0) {
     notify({ boardId: current.boardId, entity: 'task', action: 'updated' })
-    return mapTask(row, assignees)
+    return mapTask(row, assignees, await taskSubscriptionFlag(taskId, actor.id))
   }
 
   const addedAssigneeIds =
@@ -895,7 +936,7 @@ export async function updateTask(
   }
 
   notify({ boardId: current.boardId, entity: 'task', action: 'updated' })
-  return mapTask(row, assignees)
+  return mapTask(row, assignees, await taskSubscriptionFlag(taskId, actor.id))
 }
 
 /**
@@ -990,7 +1031,7 @@ export async function restoreTaskPlace(taskId: number, actor: BoardActor): Promi
   }
 
   notify({ boardId: current.boardId, entity: 'task', action: 'updated' })
-  return mapTask(row, assignees)
+  return mapTask(row, assignees, await taskSubscriptionFlag(taskId, actor.id))
 }
 
 export async function deleteTask(taskId: number, actor: BoardActor): Promise<void> {
@@ -1154,7 +1195,7 @@ export async function reorderTasks(
   }
 
   notify({ boardId, entity: 'task', action: 'reordered' })
-  return listTasks(boardId)
+  return listTasks(boardId, actor.id)
 }
 
 // ============================================
@@ -1284,6 +1325,11 @@ export async function createComment(
   const task = await requireTask(taskId)
 
   const row = await repo.insertComment({ taskId, userId: actor.id, comment: input.comment })
+
+  // 👥 Автор комментария автоматически становится подписчиком задачи (source: 'auto').
+  // Вызываем до аудитории уведомления, чтобы он получал и дальнейшие события задачи
+  // (ошибка автоподписки не ломает создание комментария — ловится внутри).
+  await autoSubscribeTaskCommentAuthor(taskId, actor.id)
 
   const columnNames = await columnNamesOf(task.boardId)
   const logId = await recordBoardEvent(actor, {

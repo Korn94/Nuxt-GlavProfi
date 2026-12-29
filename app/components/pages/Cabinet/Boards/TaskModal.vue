@@ -172,6 +172,18 @@
         Удалить задачу
       </button>
       <span class="task-modal__spacer" />
+      <button
+        type="button"
+        class="crm-btn crm-btn--ghost crm-btn--sm task-modal__follow"
+        :class="{ 'task-modal__follow--active': task.isSubscribed }"
+        :disabled="store.taskSubscriptionSaving === task.id"
+        :title="followTitle"
+        :aria-pressed="task.isSubscribed"
+        @click="toggleFollow"
+      >
+        <Icon :name="task.isSubscribed ? 'mdi:bell-ring' : 'mdi:bell-outline'" size="14" />
+        {{ task.isSubscribed ? 'Вы следите' : 'Следить' }}
+      </button>
       <button class="crm-btn crm-btn--ghost crm-btn--sm" :disabled="saving" @click="emit('close')">
         Закрыть
       </button>
@@ -364,6 +376,35 @@ function onViewLog(): void {
   const current = task.value
   if (!current) return
   emit('view-log', { id: current.id, title: current.title })
+}
+
+/** Подсказка колокольчика слежения за задачей */
+const followTitle = computed(() => {
+  const current = task.value
+  if (!current) return ''
+  return current.isSubscribed
+    ? 'Вы следите за задачей (уведомления о комментариях, сроке, завершении) — нажмите, чтобы отписаться'
+    : 'Следить за задачей: получать уведомления о комментариях, сроке и завершении'
+})
+
+/**
+ * Следить / перестать следить за задачей (колокольчик в футере).
+ * Подписка даёт уведомления помимо персональных оснований (исполнитель/автор);
+ * назначение и удаление задачи подписчикам задачи не шлём.
+ */
+async function toggleFollow(): Promise<void> {
+  const current = task.value
+  if (!current || store.taskSubscriptionSaving !== null) return
+  try {
+    const res = await store.setTaskSubscription(current.id, !current.isSubscribed)
+    if (!res) return
+    notifications.success(
+      res.subscribed ? 'Вы следите за задачей' : 'Вы больше не следите за задачей',
+      'Готово'
+    )
+  } catch (error: any) {
+    notifications.error(error?.data?.statusMessage || 'Не удалось изменить подписку на задачу')
+  }
 }
 </script>
 
@@ -581,6 +622,13 @@ function onViewLog(): void {
     margin: 0;
     font-size: var(--crm-text-sm);
     color: var(--crm-success);
+  }
+
+  // Колокольчик «следить за задачей»: активная подписка — акцентная
+  &__follow--active {
+    color: var(--crm-accent);
+    border-color: var(--crm-accent-border);
+    background: var(--crm-accent-dim);
   }
 
   &__spacer {

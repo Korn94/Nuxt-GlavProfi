@@ -49,7 +49,10 @@ import type {
   BoardTaskWithSubtasksDto
 } from 'shared/types/boards'
 import type { BoardSettings, BoardSettingsPatch } from 'shared/types/boardSettings'
-import type { BoardSubscriptionUpdateResponse } from 'shared/types/boardSubscriptions'
+import type {
+  BoardSubscriptionUpdateResponse,
+  BoardTaskSubscriptionUpdateResponse
+} from 'shared/types/boardSubscriptions'
 
 /** Человекочитаемое сообщение об ошибке запроса ($fetch error / h3 createError) */
 function failMessage(err: any): string {
@@ -83,6 +86,8 @@ export const useBoardsStore = defineStore('boards', () => {
   const settingsSaving = ref(false)
   /** Идёт сохранение своей подписки на доску (блокирует колокольчик) */
   const subscriptionSaving = ref(false)
+  /** ID задачи, по которой сохраняется подписка (блокирует её колокольчик) */
+  const taskSubscriptionSaving = ref<number | null>(null)
   const error = ref<string | null>(null)
 
   // ============================================
@@ -346,6 +351,43 @@ export const useBoardsStore = defineStore('boards', () => {
       return res
     } finally {
       subscriptionSaving.value = false
+    }
+  }
+
+  // ============================================
+  // 🎯 ПОДПИСКА НА ЗАДАЧУ (колокольчик в карточке)
+  // ============================================
+
+  /**
+   * Следить / перестать следить за задачей (PUT /api/boards/tasks/:id/subscription).
+   * Ответ сервера ({ subscribed, subscribersCount }) сразу применяется к задаче
+   * в снапшоте — колокольчик не «мигает». Ошибку пробрасываем (компонент — тост).
+   */
+  async function setTaskSubscription(
+    taskId: number,
+    subscribed: boolean
+  ): Promise<BoardTaskSubscriptionUpdateResponse | null> {
+    if (!Number.isInteger(taskId) || taskId <= 0 || taskSubscriptionSaving.value !== null) return null
+    taskSubscriptionSaving.value = taskId
+    try {
+      const res = await call(() =>
+        useApi().put<BoardTaskSubscriptionUpdateResponse>(
+          `/api/boards/tasks/${taskId}/subscription`,
+          { subscribed }
+        )
+      )
+      const snap = snapshot.value
+      if (snap && snap.tasks.some(task => task.id === taskId)) {
+        snapshot.value = {
+          ...snap,
+          tasks: snap.tasks.map(task =>
+            task.id === taskId ? { ...task, isSubscribed: res.subscribed } : task
+          )
+        }
+      }
+      return res
+    } finally {
+      taskSubscriptionSaving.value = null
     }
   }
 
@@ -644,6 +686,7 @@ export const useBoardsStore = defineStore('boards', () => {
     assigneesLoading,
     settingsSaving,
     subscriptionSaving,
+    taskSubscriptionSaving,
     error,
 
     // Getters
@@ -676,6 +719,9 @@ export const useBoardsStore = defineStore('boards', () => {
 
     // Actions — подписка на доску
     setBoardSubscription,
+
+    // Actions — подписка на задачу
+    setTaskSubscription,
 
     // Actions — снапшот
     fetchSnapshot,

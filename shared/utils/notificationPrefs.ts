@@ -3,7 +3,7 @@
  * ⚙️ Чистая логика настроек уведомлений (таблица `user_notification_prefs`).
  *
  * Модель строки: (user_id, scope, category, type) → enabled.
- * - `scope`: `global` | `board:<id>` | `task:<id>` (задел: настройки уровня доски/задачи);
+ * - `scope`: `global` | `board:<id>` | `task:<id>` (настройки уровня доски/задачи);
  * - `type`: конкретный тип (`board.task_assigned`) или `'*'` — вся категория.
  *
  * Разрешение (кто «главнее»): сначала область (task > board > global),

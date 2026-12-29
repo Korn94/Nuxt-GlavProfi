@@ -2,8 +2,10 @@
 /**
  * ⚙️ Дефолты и UI-реестр индивидуальных настроек доски задач.
  *
- * Значения по умолчанию повторяют текущее поведение досок (до появления настроек):
- * уведомления включены, подписки включены, завершённые задачи не скрываются.
+ * Значения по умолчанию — базовое поведение досок: уведомления о назначении,
+ * комментариях, сроке и завершении включены; подписки включены; завершённые задачи
+ * не скрываются. Уведомления об УДАЛЕНИИ задачи по умолчанию выключены (`onDelete: false`) —
+ * меньше шума, включается осознанно в настройках доски.
  *
  * В БД (`boards.settings`) храним только ОТЛИЧИЯ от этих дефолтов —
  * поэтому изменение дефолта здесь автоматически действует на все доски,
@@ -14,11 +16,15 @@
  * добавление новой настройки не требует правок шаблона.
  * `stub: true` — заглушка: тумблер показывается, но выключен («Скоро»).
  *
- * ✅ Активны (не заглушки): `subscriptions.autoSubscribeCreator` и
- * `subscriptions.notifySubscribers` — подписки на доску реализованы
- * (`server/services/boards/subscribers.ts`, провайдер аудитории
- * `boardSubscribersProvider`). Остальные настройки — по-прежнему заглушки.
+ * ✅ Активны (не заглушки):
+ * - `notifications.*` — гейт уведомлений доски: выключенный тумблер запрещает
+ *   создание события этого типа (`notifyBoardEvent` →
+ *   `isBoardNotificationEnabled`, маппинг `BOARD_NOTIFICATION_SETTING_BY_TYPE`);
+ * - `subscriptions.*` — подписки на доску (`server/services/boards/subscribers.ts`,
+ *   провайдер аудитории `boardSubscribersProvider`).
+ * ⏳ Заглушки: `behavior.*` (поведение канбана).
  */
+import { NOTIFICATION_TYPES } from './notifications'
 import type { BoardSettings, BoardSettingsSectionId } from '../types/boardSettings'
 
 /** Версия структуры настроек (для будущих миграций формата JSON в БД) */
@@ -93,7 +99,8 @@ export interface BoardSettingsToggle {
 }
 
 export const BOARD_SETTINGS_TOGGLES: BoardSettingsToggle[] = [
-  // ── Уведомления по доске ────────────────────────────────────────────
+  // ── Уведомления по доске (работают: гейт в notifyBoardEvent →
+  //    isBoardNotificationEnabled, маппинг BOARD_NOTIFICATION_SETTING_BY_TYPE) ──
   {
     id: 'notifications.onAssign',
     section: 'notifications',
@@ -101,7 +108,7 @@ export const BOARD_SETTINGS_TOGGLES: BoardSettingsToggle[] = [
     path: 'notifications.onAssign',
     label: 'Назначение задачи',
     hint: 'Когда на доске назначают исполнителя',
-    stub: true,
+    stub: false,
   },
   {
     id: 'notifications.onComment',
@@ -110,7 +117,7 @@ export const BOARD_SETTINGS_TOGGLES: BoardSettingsToggle[] = [
     path: 'notifications.onComment',
     label: 'Новый комментарий',
     hint: 'Комментарии к задачам доски',
-    stub: true,
+    stub: false,
   },
   {
     id: 'notifications.onDueChange',
@@ -119,7 +126,7 @@ export const BOARD_SETTINGS_TOGGLES: BoardSettingsToggle[] = [
     path: 'notifications.onDueChange',
     label: 'Изменение срока',
     hint: 'Перенос или снятие срока задачи',
-    stub: true,
+    stub: false,
   },
   {
     id: 'notifications.onComplete',
@@ -127,8 +134,8 @@ export const BOARD_SETTINGS_TOGGLES: BoardSettingsToggle[] = [
     key: 'onComplete',
     path: 'notifications.onComplete',
     label: 'Завершение задачи',
-    hint: 'Перенос задачи в завершающую колонку',
-    stub: true,
+    hint: 'Перенос задачи в завершающую колонку и возврат в работу',
+    stub: false,
   },
   {
     id: 'notifications.onDelete',
@@ -136,8 +143,8 @@ export const BOARD_SETTINGS_TOGGLES: BoardSettingsToggle[] = [
     key: 'onDelete',
     path: 'notifications.onDelete',
     label: 'Удаление задачи',
-    hint: 'Когда задачу удалили с доски',
-    stub: true,
+    hint: 'Уведомлять об удалении задачи (по умолчанию выключено — меньше шума)',
+    stub: false,
   },
 
   // ── Подписки на доску (работают: см. server/services/boards/subscribers.ts
@@ -203,4 +210,25 @@ export const BOARD_SETTINGS_TOGGLES: BoardSettingsToggle[] = [
 /** Тумблеры одной секции */
 export function getBoardSettingsToggles(section: BoardSettingsSectionId): BoardSettingsToggle[] {
   return BOARD_SETTINGS_TOGGLES.filter(toggle => toggle.section === section)
+}
+
+/** Ключ секции `notifications` настроек доски */
+export type BoardNotificationSettingKey = keyof BoardSettings['notifications']
+
+/**
+ * Тип уведомления доски (`board.*`) → тумблер настроек доски `notifications.*`.
+ *
+ * - `board.task_returned` — обратная сторона завершения (возврат в работу),
+ *   поэтому живёт под тем же тумблером `onComplete`;
+ * - `board.task_deleted` — по умолчанию ВЫКЛЮЧЕН (`onDelete: false`), включается
+ *   осознанно в настройках доски.
+ * Типы вне списка гейтом не ограничиваются (fail-safe: считаем включёнными).
+ */
+export const BOARD_NOTIFICATION_SETTING_BY_TYPE: Record<string, BoardNotificationSettingKey> = {
+  [NOTIFICATION_TYPES.BOARD_TASK_ASSIGNED]: 'onAssign',
+  [NOTIFICATION_TYPES.BOARD_TASK_COMMENTED]: 'onComment',
+  [NOTIFICATION_TYPES.BOARD_TASK_DUE_CHANGED]: 'onDueChange',
+  [NOTIFICATION_TYPES.BOARD_TASK_COMPLETED]: 'onComplete',
+  [NOTIFICATION_TYPES.BOARD_TASK_RETURNED]: 'onComplete',
+  [NOTIFICATION_TYPES.BOARD_TASK_DELETED]: 'onDelete'
 }

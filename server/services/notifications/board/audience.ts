@@ -5,7 +5,10 @@
  * Состав получателей собирается из ПРОВАЙДЕРОВ — массив `BOARD_AUDIENCE_PROVIDERS`:
  * 1. `taskAssigneesProvider` — исполнители задачи;
  * 2. `taskCreatorProvider` — автор (создатель) задачи;
- * 3. `boardSubscribersProvider` — подписчики доски (колокольчик в шапке доски,
+ * 3. `taskSubscribersProvider` — подписчики ЗАДАЧИ (колокольчик в карточке задачи,
+ *    таблица `board_task_subscribers`); правила по типу — `shouldNotifyTaskSubscribers`
+ *    (те же исключения, что у подписчиков доски: `assigned`, `deleted`);
+ * 4. `boardSubscribersProvider` — подписчики доски (колокольчик в шапке доски,
  *    таблица `board_subscribers`); гейт — настройка доски
  *    `subscriptions.notifySubscribers`, правила по типу — `shouldNotifyBoardSubscribers`
  *    (`board.task_assigned` — адресное, `board.task_deleted` — шум).
@@ -15,11 +18,12 @@
  * 2. минус автор события (сам себе не уведомляем);
  * 3. `filterBoardNotificationRecipients` — активный + право `boards:view`;
  * 4. настройки `user_notification_prefs` (внутри `createForUsers`, учитывает scope
- *    `board:<id>` — тонкая настройка типов по конкретной доске).
+ *    `board:<id>` / `task:<id>` — тонкая настройка типов по доске/задаче).
+ * Гейт настроек доски (`notifications.*`) стоит ещё раньше — в `notifyBoardEvent`.
  */
 import { eq } from 'drizzle-orm'
 import { db } from '../../../db'
-import { boardSubscribers, boards, boardsTasks } from '../../../db/schema'
+import { boardSubscribers, boardTaskSubscribers, boards, boardsTasks } from '../../../db/schema'
 import { NOTIFICATION_TYPES } from 'shared/constants/notifications'
 import { normalizeBoardSettings } from 'shared/utils/boardSettings'
 import * as repo from '../../boards/repository'
@@ -30,7 +34,7 @@ export type BoardAudienceReason =
   | 'assignee'
   /** Автор (создатель) задачи */
   | 'creator'
-  /** Задел: подписчик доски/задачи */
+  /** Подписчик задачи (`board_task_subscribers`) или доски (`board_subscribers`) */
   | 'subscriber'
 
 export interface BoardAudienceMember {
@@ -113,12 +117,41 @@ async function boardSubscribersProvider(query: BoardAudienceQuery): Promise<Boar
 }
 
 /**
+ * Типы событий, которые НЕ шлём подписчикам ЗАДАЧИ — те же, что и подписчикам
+ * доски (адресное назначение и шумное удаление).
+ */
+export const TASK_SUBSCRIBER_EXCLUDED_TYPES: readonly string[] = BOARD_SUBSCRIBER_EXCLUDED_TYPES
+
+/** Интересно ли событие этого типа подписчикам задачи (чистая логика, для тестов) */
+export function shouldNotifyTaskSubscribers(type: string): boolean {
+  return !TASK_SUBSCRIBER_EXCLUDED_TYPES.includes(type)
+}
+
+/**
+ * Подписчики задачи (`board_task_subscribers`).
+ * Без гейта настроек доски: подписка на конкретную задачу — осознанное действие
+ * пользователя («следить за задачей»), а не «все события доски».
+ */
+async function taskSubscribersProvider(query: BoardAudienceQuery): Promise<BoardAudienceMember[]> {
+  if (!query.taskId) return []
+  if (!shouldNotifyTaskSubscribers(query.type)) return []
+
+  const rows = await db
+    .select({ userId: boardTaskSubscribers.userId })
+    .from(boardTaskSubscribers)
+    .where(eq(boardTaskSubscribers.taskId, query.taskId))
+
+  return rows.map(row => ({ userId: Number(row.userId), reason: 'subscriber' as const }))
+}
+
+/**
  * Зарегистрированные провайдеры аудитории.
- * ⚠️ Задел: подписчики задачи (`task_subscribers`) добавляются сюда отдельным провайдером.
+ * Порядок = приоритет основания при дедупликации (assignee > creator > subscriber).
  */
 export const BOARD_AUDIENCE_PROVIDERS: BoardAudienceProvider[] = [
   taskAssigneesProvider,
   taskCreatorProvider,
+  taskSubscribersProvider,
   boardSubscribersProvider
 ]
 

@@ -8,11 +8,12 @@
  *
  * UI переключает:
  * - глобальные настройки (`scope: 'global'`) — карточка «Уведомления кабинета»;
- * - тонкие настройки по доске (`scope: 'board:<id>'`) — карточка «Подписки на доски».
+ * - тонкие настройки по доске (`scope: 'board:<id>'`) — карточка «Подписки на доски»;
+ * - тонкие настройки по задаче (`scope: 'task:<id>'`) — карточка «Подписки на задачи».
  * Отсутствующая строка = значение по умолчанию категории
  * (`NOTIFICATION_CATEGORY_META[category].defaultEnabled`); эффективное значение
- * по доске считается общей логикой `resolveNotificationPreference`
- * (board > global, точный тип > '*') — как на сервере.
+ * считается общей логикой `resolveNotificationPreference`
+ * (task > board > global, точный тип > '*') — так же, как на сервере.
  */
 import { ref } from 'vue'
 import { useApi } from '~/composables/useApi'
@@ -53,17 +54,40 @@ export function useNotificationPrefs() {
     }
   }
 
-  /** ID доски из scope `board:<id>` (иначе null) */
-  function boardIdOf(scope: string): number | null {
+  /**
+   * Контекст разрешения для области `scope`:
+   * - `global` → пустой контекст (только глобальные строки);
+   * - `board:<id>` → { boardId };
+   * - `task:<id>` → { taskId, boardId } (доска задачи передаётся из списка подписок,
+   *   чтобы порядок task > board > global совпадал с серверным).
+   */
+  function scopeContext(
+    scope: string,
+    boardId?: number | null
+  ): { boardId: number | null; taskId: number | null } {
     const parsed = parseNotificationScope(scope)
-    return parsed?.kind === 'board' ? parsed.boardId : null
+    if (parsed?.kind === 'board') return { boardId: parsed.boardId, taskId: null }
+    if (parsed?.kind === 'task') {
+      const board = Number(boardId)
+      return {
+        boardId: Number.isInteger(board) && board > 0 ? board : null,
+        taskId: parsed.taskId
+      }
+    }
+    return { boardId: null, taskId: null }
   }
 
   /**
-   * Включён ли тип в области `scope` ('global' по умолчанию, либо 'board:<id>').
-   * Разрешение — общая чистая логика: для доски board > global, точный тип > '*'.
+   * Включён ли тип в области `scope`: 'global' (по умолчанию), 'board:<id>'
+   * или 'task:<id>' (для задачи можно передать boardId — тогда действует
+   * цепочка task > board > global, как на сервере).
    */
-  function isEnabled(category: NotificationCategory, type: string, scope = 'global'): boolean {
+  function isEnabled(
+    category: NotificationCategory,
+    type: string,
+    scope = 'global',
+    boardId?: number | null
+  ): boolean {
     const rows = prefs.value
       .filter(item => item.category === category)
       .map(item => ({
@@ -73,14 +97,19 @@ export function useNotificationPrefs() {
         enabled: item.enabled
       }))
 
-    const boardId = boardIdOf(scope)
-    if (boardId === null) {
+    const context = scopeContext(scope, boardId)
+    if (context.boardId === null && context.taskId === null) {
       return resolveNotificationPreference(
         rows.filter(row => row.scope === 'global'),
         { category, type }
       )
     }
-    return resolveNotificationPreference(rows, { category, type, boardId })
+    return resolveNotificationPreference(rows, {
+      category,
+      type,
+      boardId: context.boardId,
+      taskId: context.taskId
+    })
   }
 
   /** Сохранить тумблер (оптимистично: блокируем только его) */

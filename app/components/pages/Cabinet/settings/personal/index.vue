@@ -273,6 +273,107 @@
         </div>
       </section>
 
+      <!-- 🎯 Подписки на задачи (колокольчик в карточке задачи) -->
+      <section class="settings-card">
+        <header class="settings-card__head">
+          <span class="settings-card__icon">
+            <Icon name="mdi:bell-check-outline" size="20" />
+          </span>
+          <div>
+            <h2 class="settings-card__title">Подписки на задачи</h2>
+            <p class="settings-card__hint">
+              Задачи, за которыми вы следите (колокольчик в карточке задачи): комментарии, смена
+              срока, завершение и возврат. Назначение на задачу приходит всегда — независимо от
+              подписки.
+            </p>
+          </div>
+        </header>
+
+        <div class="settings-rows">
+          <div
+            v-if="!tasksApi.loaded.value && tasksApi.items.value.length === 0"
+            class="settings-row"
+          >
+            <span class="settings-row__label">Загрузка подписок…</span>
+          </div>
+
+          <div v-else-if="tasksApi.items.value.length === 0" class="settings-row">
+            <span class="settings-row__label">
+              Вы не следите ни за одной задачей — откройте задачу на доске и нажмите «Следить».
+            </span>
+          </div>
+
+          <div v-for="task in tasksApi.items.value" :key="task.taskId" class="subscription-item">
+            <div class="subscription-item__row">
+              <span class="settings-row__label settings-row__label--with-icon">
+                <Icon
+                  name="mdi:checkbox-marked-circle-outline"
+                  size="14"
+                  class="settings-row__icon"
+                />
+                <NuxtLink class="subscription-item__link" :to="tasksApi.taskLink(task)">
+                  {{ task.taskTitle }}
+                </NuxtLink>
+                <span v-if="task.boardName" class="settings-row__group">
+                  {{ task.boardName }}
+                </span>
+              </span>
+              <div class="subscription-item__actions">
+                <button
+                  type="button"
+                  class="crm-btn crm-btn--ghost crm-btn--sm"
+                  :disabled="tasksApi.savingTaskId.value === task.taskId"
+                  @click="toggleTaskTuning(task.taskId)"
+                >
+                  <Icon
+                    :name="
+                      expandedTaskId === task.taskId ? 'mdi:chevron-up' : 'mdi:settings-outline'
+                    "
+                    size="14"
+                  />
+                  Настроить
+                </button>
+                <button
+                  type="button"
+                  class="crm-btn crm-btn--ghost crm-btn--sm"
+                  :disabled="tasksApi.savingTaskId.value === task.taskId"
+                  @click="onUnsubscribeTask(task)"
+                >
+                  <Icon name="mdi:bell-off-outline" size="14" />
+                  Отписаться
+                </button>
+              </div>
+            </div>
+
+            <!-- Тонкая настройка типов по задаче: scope task:<id> в user_notification_prefs -->
+            <div v-if="expandedTaskId === task.taskId" class="subscription-item__tuning">
+              <label v-for="item in boardTypes" :key="item.id" class="settings-row">
+                <span class="settings-row__label settings-row__label--with-icon">
+                  <Icon :name="item.icon" size="14" class="settings-row__icon" />
+                  {{ item.label }}
+                </span>
+                <span class="toggle">
+                  <input
+                    type="checkbox"
+                    :checked="
+                      prefsApi.isEnabled(
+                        item.category,
+                        item.id,
+                        taskScope(task.taskId),
+                        task.boardId
+                      )
+                    "
+                    :disabled="prefsApi.isSaving(item.category, item.id, taskScope(task.taskId))"
+                    @change="onTaskTypeToggle(task, item, $event)"
+                  >
+                  <span class="toggle__slider" />
+                </span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- ♻️ Сброс к значениям по умолчанию -->
       <section class="settings-card">
         <header class="settings-card__head">
@@ -309,11 +410,15 @@ import { useNotifications } from '~/composables/useNotifications'
 import { usePermissions } from '~/composables/usePermissions'
 import { useNotificationPrefs } from '~/composables/notifications/useNotificationPrefs'
 import { useBoardSubscriptions } from '~/composables/boards/useBoardSubscriptions'
+import { useTaskSubscriptions } from '~/composables/boards/useTaskSubscriptions'
 import {
   getToggleableNotificationTypes,
   type NotificationCategory
 } from 'shared/constants/notifications'
-import type { BoardSubscriptionDto } from 'shared/types/boardSubscriptions'
+import type {
+  BoardSubscriptionDto,
+  BoardTaskSubscriptionDto
+} from 'shared/types/boardSubscriptions'
 import type { UserThemeMode, UserStatusNotificationsPatch } from 'shared/types/userSettings'
 
 const settingsStore = useUserSettingsStore()
@@ -326,15 +431,60 @@ const prefsApi = useNotificationPrefs()
 /** Подписки на доски (колокольчик в шапке доски) */
 const subsApi = useBoardSubscriptions()
 
+/** Подписки на задачи (колокольчик в карточке задачи) */
+const tasksApi = useTaskSubscriptions()
+
 /** Развёрнутая доска: тонкая настройка типов уведомлений (scope board:<id>) */
 const expandedBoardId = ref<number | null>(null)
 
-/** Типы уведомлений категории «Доски» для тумблеров по конкретной доске */
+/** Развёрнутая задача: тонкая настройка типов уведомлений (scope task:<id>) */
+const expandedTaskId = ref<number | null>(null)
+
+/** Типы уведомлений категории «Доски» для тумблеров по конкретной доске/задаче */
 const boardTypes = getToggleableNotificationTypes('boards')
 
 /** Scope настройки уведомлений для конкретной доски */
 function boardScope(boardId: number): string {
   return `board:${boardId}`
+}
+
+/** Scope настройки уведомлений для конкретной задачи */
+function taskScope(taskId: number): string {
+  return `task:${taskId}`
+}
+
+function toggleTaskTuning(taskId: number): void {
+  expandedTaskId.value = expandedTaskId.value === taskId ? null : taskId
+}
+
+function onUnsubscribeTask(task: BoardTaskSubscriptionDto): void {
+  tasksApi
+    .unsubscribe(task.taskId)
+    .then(() => {
+      if (expandedTaskId.value === task.taskId) expandedTaskId.value = null
+      notifications.success(`Вы больше не следите за задачей «${task.taskTitle}»`, 'Готово')
+    })
+    .catch((error: any) => {
+      notifications.error(error?.data?.statusMessage || 'Не удалось отписаться от задачи')
+    })
+}
+
+function onTaskTypeToggle(
+  task: BoardTaskSubscriptionDto,
+  item: { category: NotificationCategory; id: string },
+  event: Event
+): void {
+  const target = event.target as HTMLInputElement | null
+  if (!target) return
+  prefsApi
+    .setEnabled(item.category, item.id, target.checked, taskScope(task.taskId))
+    .catch((error: any) => {
+      notifications.error(
+        error?.data?.statusMessage || 'Не удалось сохранить настройку уведомлений'
+      )
+      // Перечитываем, чтобы тумблер вернулся в фактическое состояние
+      prefsApi.load(true).catch(() => undefined)
+    })
 }
 
 function toggleBoardTuning(boardId: number): void {
@@ -403,6 +553,7 @@ function onCabinetNotificationToggle(
 onMounted(() => {
   prefsApi.load().catch(() => undefined)
   subsApi.load().catch(() => undefined)
+  tasksApi.load().catch(() => undefined)
 })
 
 const themeOptions: Array<{ value: UserThemeMode; label: string; icon: string }> = [

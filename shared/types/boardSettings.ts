@@ -14,11 +14,16 @@
  * Миграции БД не нужны: у существующих досок ключа нет,
  * слияние с дефолтами подставит значение автоматически.
  *
- * 🔮 Сейчас все настройки — ЗАГЛУШКИ (см. `BOARD_SETTINGS_TOGGLES`: `stub: true`):
- * значения сохраняются, но на поведение доски и уведомления ещё не влияют.
- * Задел на будущее:
- * - персональные уведомления по доске → `user_notification_prefs` (scope `board:<id>`);
- * - подписчики доски → таблица `board_subscribers` + провайдер аудитории досок.
+ * ✅ Активны:
+ * - `notifications.*` — гейт уведомлений доски (выключенный тумблер запрещает
+ *   событие этого типа: `isBoardNotificationEnabled` в `notifyBoardEvent`);
+ * - `subscriptions.*` — подписки на доску (`board_subscribers` + провайдер
+ *   аудитории `boardSubscribersProvider`).
+ * ⏳ Заглушки (`BOARD_SETTINGS_TOGGLES` → `stub: true`): `behavior.*` — значения
+ * сохраняются, но на поведение канбана пока не влияют.
+ *
+ * Персональные настройки уведомлений по доске/задаче живут отдельно —
+ * `user_notification_prefs` (scope `board:<id>` / `task:<id>`).
  *
  * Импорт:
  *   import { BoardSettingsSchema, type BoardSettings } from 'shared/types/boardSettings'
@@ -35,7 +40,7 @@ export const BoardSettingsSectionIdSchema = z.enum(BOARD_SETTINGS_SECTION_IDS)
 export type BoardSettingsSectionId = z.infer<typeof BoardSettingsSectionIdSchema>
 
 // ============================================
-// 🔔 УВЕДОМЛЕНИЯ ПО ДОСКЕ (заглушка)
+// 🔔 УВЕДОМЛЕНИЯ ПО ДОСКЕ (гейт событий board.*)
 // ============================================
 
 export const BoardNotificationsSettingsSchema = z.object({
@@ -52,7 +57,7 @@ export const BoardNotificationsSettingsSchema = z.object({
 })
 
 // ============================================
-// 👥 ПОДПИСКИ НА ДОСКУ (заглушка)
+// 👥 ПОДПИСКИ НА ДОСКУ
 // ============================================
 
 export const BoardSubscriptionsSettingsSchema = z.object({

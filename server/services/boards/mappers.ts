@@ -196,9 +196,15 @@ export function mapAssignee(row: AssigneeRow): BoardAssigneeDto {
 /**
  * Задача: строка БД → DTO.
  * `assignees` — исполнители из `boards_task_assignees` (порядок назначения);
- * `assignedTo` — зеркало первого исполнителя (для старых клиентов и дашборда).
+ * `assignedTo` — зеркало первого исполнителя (для старых клиентов и дашборда);
+ * `flags.isSubscribed` — следит ли текущий пользователь за задачей
+ * (`board_task_subscribers`, по умолчанию false).
  */
-export function mapTask(row: TaskRow, assignees: AssigneeRow[] = []): BoardTaskDto {
+export function mapTask(
+  row: TaskRow,
+  assignees: AssigneeRow[] = [],
+  flags?: { isSubscribed?: boolean } | null
+): BoardTaskDto {
   const list = assignees.map(mapAssignee)
   return {
     id: row.id,
@@ -209,6 +215,7 @@ export function mapTask(row: TaskRow, assignees: AssigneeRow[] = []): BoardTaskD
     priority: toTaskPriority(row.priority),
     assignedTo: list[0]?.id ?? row.assignedTo ?? null,
     assignees: list,
+    isSubscribed: flags?.isSubscribed === true,
     startDate: row.startDate ?? null,
     dueDate: row.dueDate ?? null,
     completedDate: row.completedDate ?? null,

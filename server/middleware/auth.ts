@@ -523,6 +523,25 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
     { type: 'page', value: 'boards', action: 'edit', methods: ['PUT'] },
     { type: 'page', value: 'boards', action: 'delete', methods: ['DELETE'] }
   ],
+  // 🎯 Подписки на ЗАДАЧИ (таблица board_task_subscribers):
+  // - «мои подписки на задачи» — чтение, boards:view;
+  // - своя подписка (колокольчик в карточке задачи) — boards:view, userId из JWT;
+  // - список/добавление подписчиков задачи — view / edit;
+  // - удаление подписчика задачи — edit.
+  // ⚠️ Маска '/api/boards/tasks/subscriptions' точнее '/api/boards/tasks/[id]'
+  //    (статический сегмент длиннее) — правило прописано явно.
+  '/api/boards/tasks/subscriptions': { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },
+  '/api/boards/tasks/[id]/subscription': { type: 'page', value: 'boards', action: 'view', methods: ['PUT'] },
+  '/api/boards/tasks/[id]/subscribers': [
+    { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'boards', action: 'edit', methods: ['POST'] }
+  ],
+  '/api/boards/tasks/[id]/subscribers/[userId]': {
+    type: 'page',
+    value: 'boards',
+    action: 'edit',
+    methods: ['DELETE']
+  },
   '/api/boards/tasks/[id]/subtasks/order': { type: 'page', value: 'boards', action: 'special' },
   '/api/boards/tasks/[id]/subtasks': [
     { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },

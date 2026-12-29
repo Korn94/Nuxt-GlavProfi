@@ -421,6 +421,13 @@
       "when": 1798551617988,
       "tag": "0059_board_subscribers",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "5",
+      "when": 1798554246657,
+      "tag": "0060_board_task_subscribers",
+      "breakpoints": true
     }
   ]
 }

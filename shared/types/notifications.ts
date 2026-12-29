@@ -68,8 +68,8 @@ export interface NotificationReadAllResponse {
 /**
  * Область действия настройки:
  * - `global` — все уведомления пользователя;
- * - `board:<id>` — только доска (задел: настройки уровня доски);
- * - `task:<id>` — только задача (задел: подписка/настройки задачи).
+ * - `board:<id>` — только доска («Подписки на доски»);
+ * - `task:<id>` — только задача («Подписки на задачи»).
  * Разрешение конфликтов — `shared/utils/notificationPrefs.ts`.
  */
 export type NotificationScope = string

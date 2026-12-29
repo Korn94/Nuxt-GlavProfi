@@ -222,6 +222,8 @@ export interface BoardTaskDto {
   assignedTo: number | null
   /** Исполнители задачи (до `BOARD_TASK_ASSIGNEES_MAX` пользователей) */
   assignees: BoardAssigneeDto[]
+  /** Следит ли ТЕКУЩИЙ пользователь за задачей (колокольчик в карточке задачи) */
+  isSubscribed: boolean
   /** Дата начала задачи */
   startDate: string | null
   dueDate: string | null

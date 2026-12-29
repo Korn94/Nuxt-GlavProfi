@@ -12,6 +12,13 @@
  * - `board_subscribers` — членство (кому слать события доски);
  * - `user_notification_prefs` scope `board:<id>` — тонкая настройка типов
  *   уведомлений по конкретной доске (`shared/utils/notificationPrefs.ts`).
+ *
+ * 🎯 Подписки на ЗАДАЧИ (`board_task_subscribers`, миграция 0060) — тот же
+ * принцип, но на уровне задачи: колокольчик в карточке задачи
+ * (`PUT /api/boards/tasks/:id/subscription`), список в настройках задачи
+ * (`POST/DELETE /api/boards/tasks/:id/subscribers`, право `boards:edit`),
+ * «мои подписки на задачи» (`GET /api/boards/tasks/subscriptions`).
+ * Тонкая настройка типов — `user_notification_prefs` scope `task:<id>`.
  */
 import { z } from 'zod'
 
@@ -76,5 +83,75 @@ export interface BoardSubscriberAddResponse {
 
 /** Ответ DELETE /api/boards/:id/subscribers/:userId */
 export interface BoardSubscriberRemoveResponse {
+  total: number
+}
+
+// ============================================
+// 🎯 ПОДПИСКИ НА ЗАДАЧИ (таблица board_task_subscribers)
+// ============================================
+
+/** Подписчик задачи (строка `board_task_subscribers` + карточка пользователя) */
+export interface BoardTaskSubscriberDto {
+  userId: number
+  name: string
+  login: string
+  role: string
+  /** `manual` — подписался сам / добавлен в настройках; `auto` — автоподписка */
+  source: BoardSubscriberSource
+  createdAt: string | null
+}
+
+/** GET /api/boards/tasks/:id/subscribers */
+export interface BoardTaskSubscribersResponse {
+  items: BoardTaskSubscriberDto[]
+  total: number
+}
+
+/** Задача, за которой следит пользователь (GET /api/boards/tasks/subscriptions) */
+export interface BoardTaskSubscriptionDto {
+  taskId: number
+  taskTitle: string
+  boardId: number
+  boardName: string
+  folderId: number
+  folderName: string | null
+  /** Срок задачи (как в BoardTaskDto) */
+  dueDate: string | null
+  /** Задача завершена (заполнено → завершена) */
+  completedDate: string | null
+  createdAt: string | null
+}
+
+/** GET /api/boards/tasks/subscriptions — «мои подписки на задачи» */
+export interface BoardTaskSubscriptionsResponse {
+  items: BoardTaskSubscriptionDto[]
+}
+
+/** Тело PUT /api/boards/tasks/:id/subscription — следить / перестать следить */
+export const BoardTaskSubscriptionUpdateSchema = z.object({
+  subscribed: z.boolean()
+})
+export type BoardTaskSubscriptionUpdateInput = z.infer<typeof BoardTaskSubscriptionUpdateSchema>
+
+/** Ответ PUT /api/boards/tasks/:id/subscription */
+export interface BoardTaskSubscriptionUpdateResponse {
+  subscribed: boolean
+  subscribersCount: number
+}
+
+/** Тело POST /api/boards/tasks/:id/subscribers — добавить подписчика (право boards:edit) */
+export const BoardTaskSubscriberAddSchema = z.object({
+  userId: z.number().int().positive()
+})
+export type BoardTaskSubscriberAddInput = z.infer<typeof BoardTaskSubscriberAddSchema>
+
+/** Ответ POST /api/boards/tasks/:id/subscribers */
+export interface BoardTaskSubscriberAddResponse {
+  item: BoardTaskSubscriberDto
+  total: number
+}
+
+/** Ответ DELETE /api/boards/tasks/:id/subscribers/:userId */
+export interface BoardTaskSubscriberRemoveResponse {
   total: number
 }

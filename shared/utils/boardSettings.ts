@@ -14,7 +14,10 @@
  *
  * Fail-safe: неизвестные ключи и мусорные значения игнорируются (берётся дефолт).
  */
-import { BOARD_SETTINGS_DEFAULTS } from '../constants/boardSettings'
+import {
+  BOARD_NOTIFICATION_SETTING_BY_TYPE,
+  BOARD_SETTINGS_DEFAULTS
+} from '../constants/boardSettings'
 import {
   BOARD_SETTINGS_SECTION_IDS,
   type BoardSettings,
@@ -169,4 +172,20 @@ export function getBoardSettingsValue(
 /** Есть ли у доски отличия от дефолтов (нужно для кнопки «Сбросить настройки») */
 export function hasBoardSettingsDiff(settings: BoardSettings | null | undefined): boolean {
   return Object.keys(diffBoardSettings(normalizeBoardSettings(settings))).length > 0
+}
+
+/**
+ * 🔔 Разрешено ли на доске уведомление этого типа (`board.*`).
+ *
+ * Гейт настроек доски «Уведомления по доске» (`notifications.*`):
+ * выключенный тумблер запрещает создание события этого типа.
+ * Неизвестный тип настройкой не управляется → `true` (fail-safe:
+ * лучше лишнее уведомление, чем потерянное из-за нового типа).
+ *
+ * `settings` — сырое значение `boards.settings` (нормализуется внутри).
+ */
+export function isBoardNotificationEnabled(settings: unknown, type: string): boolean {
+  const key = BOARD_NOTIFICATION_SETTING_BY_TYPE[type]
+  if (!key) return true
+  return normalizeBoardSettings(settings).notifications[key]
 }

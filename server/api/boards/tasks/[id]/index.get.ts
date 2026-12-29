@@ -7,11 +7,13 @@
  * @returns { task: BoardTaskWithSubtasksDto }
  */
 import { defineApi } from '../../../../utils/defineApi'
-import { parseBoardParam } from '../../../../utils/boardsHttp'
+import { parseBoardParam, requireBoardUser } from '../../../../utils/boardsHttp'
 import { getTask } from '../../../../services/boards/service'
 
 export default defineApi(async (event) => {
   const id = parseBoardParam(event, 'id', 'ID задачи')
-  const task = await getTask(id)
+  const user = requireBoardUser(event)
+  // viewerId — для флага isSubscribed («слежу ли я за задачей»)
+  const task = await getTask(id, user.id)
   return { task }
 })
