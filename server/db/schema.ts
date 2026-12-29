@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm'
 import type { UserSettingsPatch } from 'shared/types/userSettings'
 import type { NotificationPayload } from 'shared/types/notifications'
 import type { BoardLogFieldChange } from 'shared/types/boardLog'
+import type { BoardSettingsPatch } from 'shared/types/boardSettings'
 
 // Таблица пользователей
 export const users = mysqlTable('users', {
@@ -1009,6 +1010,11 @@ export const boards = mysqlTable('boards', {
   folderId: bigint('folder_id', { mode: 'number', unsigned: true })
     .notNull() // ✅ ОБЯЗАТЕЛЬНОЕ ПОЛЕ (было .references(..., { onDelete: 'set null' }))
     .references(() => boardFolders.id, { onDelete: 'cascade' }), // ✅ CASCADE при удалении папки
+  // ⚙️ Индивидуальные настройки доски: sparse JSON (только отличия от дефолтов).
+  // Сейчас — заглушки (уведомления, подписки, поведение доски). NULL = дефолты.
+  // Реестр: shared/types/boardSettings.ts, shared/constants/boardSettings.ts,
+  // shared/utils/boardSettings.ts (новая настройка = правка реестра, БЕЗ миграции БД).
+  settings: json('settings').$type<BoardSettingsPatch>(),
   order: int('order').default(0).notNull(),
   createdBy: bigint('created_by', { mode: 'number', unsigned: true })
     .notNull()

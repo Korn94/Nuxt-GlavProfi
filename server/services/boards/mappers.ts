@@ -21,6 +21,7 @@ import {
   BOARD_FOLDER_CATEGORIES,
   normalizeBoardTaskPriority
 } from 'shared/types/boards'
+import { normalizeBoardSettings } from 'shared/utils/boardSettings'
 
 type DateLike = Date | string | null | undefined
 
@@ -68,6 +69,8 @@ export interface BoardRow {
   description: string | null
   folderId: number
   objectId: number | null
+  /** Sparse JSON настроек доски (может отсутствовать/быть мусором — нормализует mapBoard) */
+  settings?: unknown
   order: number
   createdAt: DateLike
   updatedAt: DateLike
@@ -155,6 +158,7 @@ export function mapBoard(row: BoardRow, object?: BoardObjectRefDto | null): Boar
     folderId: row.folderId,
     objectId: row.objectId ?? null,
     order: row.order ?? 0,
+    settings: normalizeBoardSettings(row.settings),
     object: object ?? null,
     createdAt: toIso(row.createdAt),
     updatedAt: toIso(row.updatedAt)

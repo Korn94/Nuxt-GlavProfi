@@ -407,6 +407,13 @@
       "when": 1798548682599,
       "tag": "0057_reflective_madelyne_pryor",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "5",
+      "when": 1798551047214,
+      "tag": "0058_board_settings",
+      "breakpoints": true
     }
   ]
 }

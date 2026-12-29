@@ -21,6 +21,7 @@ import {
   users
 } from '../../db/schema'
 import type { BoardObjectRefDto } from 'shared/types/boards'
+import type { BoardSettingsPatch } from 'shared/types/boardSettings'
 import type { AssigneeRow, BoardRow, ColumnRow, CommentRow, FolderRow, SubtaskRow, TaskRow } from './mappers'
 
 // ============================================
@@ -131,6 +132,7 @@ const boardJoinColumns = {
   description: boards.description,
   folderId: boards.folderId,
   objectId: boards.objectId,
+  settings: boards.settings,
   order: boards.order,
   createdAt: boards.createdAt,
   updatedAt: boards.updatedAt,
@@ -146,6 +148,7 @@ function mapBoardJoinRow(row: {
   description: string | null
   folderId: number
   objectId: number | null
+  settings: unknown
   order: number
   createdAt: Date | string | null
   updatedAt: Date | string | null
@@ -161,6 +164,7 @@ function mapBoardJoinRow(row: {
       description: row.description,
       folderId: row.folderId,
       objectId: row.objectId,
+      settings: row.settings,
       order: row.order,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt
@@ -238,6 +242,21 @@ export async function updateBoardById(
   await db
     .update(boards)
     .set({ ...patch, updatedAt: new Date() })
+    .where(eq(boards.id, id))
+  return selectBoardById(id)
+}
+
+/**
+ * Сохранить настройки доски (sparse JSON — только отличия от дефолтов).
+ * `null` — сброс к дефолтам (строка настроек не нужна).
+ */
+export async function updateBoardSettingsById(
+  id: number,
+  settings: BoardSettingsPatch | null
+): Promise<BoardWithObject | null> {
+  await db
+    .update(boards)
+    .set({ settings, updatedAt: new Date() })
     .where(eq(boards.id, id))
   return selectBoardById(id)
 }

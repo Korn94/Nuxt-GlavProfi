@@ -7,7 +7,10 @@
  * - завершённость — тип колонки (`kind === 'done'`), поля `status` нет;
  * - исполнители задачи (их может быть несколько) приходят в DTO задачи (`assignees`),
  *   справочник для выбора — `GET /api/boards/assignees` (`assignees`, `fetchAssignees()`);
- * - вместо десятка сторов — один: `folders`, `boards`, `snapshot` (+ кэш комментариев).
+ * - вместо десятка сторов — один: `folders`, `boards`, `snapshot` (+ кэш комментариев);
+ * - индивидуальные настройки доски приходят в `BoardDto.settings` (реестр —
+ *   `shared/types/boardSettings.ts`), меняются через `updateBoardSettings(patch)`
+ *   (`PUT /api/boards/:id/settings`).
  *
  * Все мутации возвращают DTO из ответа сервера и сразу применяют его к локальному
  * состоянию (оптимистичных перестановок нет — порядок приходит из ответа
@@ -43,9 +46,9 @@ import type {
   BoardTaskCreateInput,
   BoardTaskDto,
   BoardTaskReorderInput,
-  BoardTaskUpdateInput,
   BoardTaskWithSubtasksDto
 } from 'shared/types/boards'
+import type { BoardSettings, BoardSettingsPatch } from 'shared/types/boardSettings'
 
 /** Человекочитаемое сообщение об ошибке запроса ($fetch error / h3 createError) */
 function failMessage(err: any): string {
@@ -75,6 +78,8 @@ export const useBoardsStore = defineStore('boards', () => {
   const boardsLoading = ref(false)
   const snapshotLoading = ref(false)
   const assigneesLoading = ref(false)
+  /** Идёт сохранение настроек доски (блокирует тумблеры в панели настроек) */
+  const settingsSaving = ref(false)
   const error = ref<string | null>(null)
 
   // ============================================
@@ -268,8 +273,39 @@ export const useBoardsStore = defineStore('boards', () => {
   }
 
   // ============================================
+  // ⚙️ НАСТРОЙКИ ДОСКИ (индивидуальные, сейчас — заглушки)
+  // ============================================
+  /**
+   * Частичное обновление настроек открытой доски (PUT /api/boards/:id/settings).
+   * Семантика патча — как у персональных настроек: ключа нет — не менять,
+   * `null` — сбросить к дефолту, значение — установить.
+   * Ответ сервера (эффективные настройки) сразу применяется к снапшоту и списку досок.
+   */
+  async function updateBoardSettings(patch: BoardSettingsPatch): Promise<BoardSettings | null> {
+    const boardId = snapshot.value?.board.id
+    if (!boardId) return null
+    settingsSaving.value = true
+    try {
+      const res = await call(() =>
+        useApi().put<{ settings: BoardSettings }>(`/api/boards/${boardId}/settings`, patch)
+      )
+      const snap = snapshot.value
+      if (snap && snap.board.id === boardId) {
+        snapshot.value = { ...snap, board: { ...snap.board, settings: res.settings } }
+      }
+      boards.value = boards.value.map(board =>
+        board.id === boardId ? { ...board, settings: res.settings } : board
+      )
+      return res.settings
+    } finally {
+      settingsSaving.value = false
+    }
+  }
+
+  // ============================================
   // 🧩 СНАПШОТ ДОСКИ
   // ============================================
+
   let snapshotRequestId = 0
 
   async function fetchSnapshot(boardId: number): Promise<void> {
@@ -559,6 +595,7 @@ export const useBoardsStore = defineStore('boards', () => {
     boardsLoading,
     snapshotLoading,
     assigneesLoading,
+    settingsSaving,
     error,
 
     // Getters
@@ -587,6 +624,7 @@ export const useBoardsStore = defineStore('boards', () => {
     createBoard,
     updateBoard,
     deleteBoard,
+    updateBoardSettings,
 
     // Actions — снапшот
     fetchSnapshot,

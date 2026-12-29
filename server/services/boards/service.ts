@@ -52,6 +52,8 @@ import type {
   BoardUpdateInput
 } from 'shared/types/boards'
 import { BOARD_TASK_ASSIGNEES_MAX } from 'shared/types/boards'
+import type { BoardSettings, BoardSettingsPatch } from 'shared/types/boardSettings'
+import { applyBoardSettingsPatch, normalizeBoardSettings } from 'shared/utils/boardSettings'
 import { NOTIFICATION_TYPES } from 'shared/constants/notifications'
 import type { BoardLogAction } from 'shared/constants/boardLog'
 import type { BoardLogFieldChange, BoardLogListQuery, BoardLogListResponse } from 'shared/types/boardLog'
@@ -416,6 +418,40 @@ export async function deleteBoard(id: number): Promise<void> {
   await repo.deleteBoardById(id)
   forgetBoardPlaces(id)
   notify({ boardId: id, entity: 'board', action: 'deleted' })
+}
+
+// ============================================
+// ⚙️ НАСТРОЙКИ ДОСКИ (индивидуальные, сейчас — заглушки)
+// ============================================
+
+/** Эффективные настройки доски (дефолты + сохранённые переопределения) */
+export async function getBoardSettings(boardId: number): Promise<BoardSettings> {
+  const found = await requireBoard(boardId)
+  return normalizeBoardSettings(found.board.settings)
+}
+
+/**
+ * Частичное обновление настроек доски (семантика патча — как у /api/settings):
+ * ключа нет — не менять, null — сбросить к дефолту, значение — установить.
+ *
+ * ⚠️ Пока настройки — заглушки, журнал доски не пишем (иначе он забьётся
+ * событиями «Скоро»-тумблеров): только сохраняем sparse JSON (пустой → NULL)
+ * и рассылаем `board:changed` — клиенты перечитают снапшот.
+ */
+export async function patchBoardSettings(
+  boardId: number,
+  patch: BoardSettingsPatch
+): Promise<BoardSettings> {
+  const found = await requireBoard(boardId)
+  const next = applyBoardSettingsPatch(found.board.settings, patch)
+  // Пустой diff = всё как по умолчанию → храним NULL (нет лишнего JSON в БД)
+  const stored = Object.keys(next).length > 0 ? next : null
+
+  const updated = await repo.updateBoardSettingsById(boardId, stored)
+  if (!updated) notFound('Доска не найдена')
+
+  notify({ boardId, entity: 'board', action: 'updated' })
+  return normalizeBoardSettings(updated.board.settings)
 }
 
 /**

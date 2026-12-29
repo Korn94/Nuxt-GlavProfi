@@ -29,6 +29,15 @@
           Журнал
         </button>
         <button
+          type="button"
+          class="crm-btn crm-btn--ghost crm-btn--sm"
+          title="Настройки доски"
+          @click="openSettings()"
+        >
+          <Icon name="mdi:cog-outline" size="14" />
+          Настройки
+        </button>
+        <button
           v-if="canCreate"
           class="crm-btn crm-btn--ghost crm-btn--sm"
           @click="openColumnModal()"
@@ -93,6 +102,11 @@
       @close="closeLog"
       @open-task="openTask"
       @clear-task="clearLogTask"
+    />
+    <PagesCabinetBoardsBoardSettingsDrawer
+      :visible="settingsVisible"
+      :board-id="props.boardId"
+      @close="settingsVisible = false"
     />
   </div>
 </template>
@@ -214,6 +228,14 @@ function closeLog(): void {
 function clearLogTask(): void {
   logTaskId.value = null
   logTaskTitle.value = null
+}
+
+// ── Настройки доски ────────────────────────────────────────────────
+/** Панель индивидуальных настроек доски (уведомления, подписки, поведение) */
+const settingsVisible = ref(false)
+
+function openSettings(): void {
+  settingsVisible.value = true
 }
 
 // ── Модалка колонки ────────────────────────────────────────────────

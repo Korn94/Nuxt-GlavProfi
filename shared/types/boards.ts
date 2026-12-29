@@ -15,7 +15,9 @@
  * - приоритет задачи — целое число 0..10, где 0 — «приоритет не задан» (значение по
  *   умолчанию при создании), см. `BoardTaskPrioritySchema`;
  * - теги и вложения в v2 не входят; журнал изменений доски — отдельный модуль
- *   (таблица `boards_log`, контракт `shared/types/boardLog.ts`).
+ *   (таблица `boards_log`, контракт `shared/types/boardLog.ts`);
+ * - индивидуальные настройки доски (`BoardDto.settings`) — отдельный реестр
+ *   `shared/types/boardSettings.ts` (в БД — sparse JSON в `boards.settings`).
  *
  * Импорт:
  *   import { BoardColumnKindSchema, getBoardRoomName, type BoardChangedPayload } from 'shared/types/boards'
@@ -26,6 +28,7 @@ import {
   getBoardTaskDateError,
   normalizeBoardDayKey
 } from '../utils/boardTaskDates'
+import type { BoardSettings } from './boardSettings'
 
 // ============================================
 // 🎯 ПЕРЕЧИСЛЕНИЯ
@@ -177,6 +180,8 @@ export interface BoardDto {
   /** Привязка к объекту (доски в папках категории `objects`) */
   objectId: number | null
   order: number
+  /** Индивидуальные настройки доски (эффективные: дефолты + переопределения) */
+  settings: BoardSettings
   object?: BoardObjectRefDto | null
   createdAt: string | null
   updatedAt: string | null

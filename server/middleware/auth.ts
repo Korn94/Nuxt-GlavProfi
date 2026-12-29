@@ -494,6 +494,11 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
   '/api/boards/[id]/snapshot': { type: 'page', value: 'boards', action: 'view' },
   // Журнал изменений доски (лента/фильтры) — только чтение, право boards:view
   '/api/boards/[id]/log': { type: 'page', value: 'boards', action: 'view' },
+  // Настройки доски (индивидуальные): чтение — view, изменение — edit
+  '/api/boards/[id]/settings': [
+    { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },
+    { type: 'page', value: 'boards', action: 'edit', methods: ['PUT'] }
+  ],
   '/api/boards/[id]': [
     { type: 'page', value: 'boards', action: 'view', methods: ['GET'] },
     { type: 'page', value: 'boards', action: 'edit', methods: ['PUT'] },
