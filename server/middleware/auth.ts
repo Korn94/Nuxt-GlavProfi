@@ -340,7 +340,17 @@ const PROTECTED_PATHS: Record<string, PathRequirement | PathRequirement[]> = {
     { type: 'page', value: 'materials', action: 'view', methods: ['GET'] },
     { type: 'page', value: 'materials', action: 'create', methods: ['POST'] }
   ],
-  '/api/materials/toggle-check/[id]': { type: 'page', value: 'materials', action: 'special' },
+  // Отметка «чек есть»: реальный маршрут — server/api/materials/[id]/toggle-check.ts
+  // (URL `/api/materials/:id/toggle-check`). Раньше ключ был записан как
+  // '/api/materials/toggle-check/[id]' — регулярка не матчила реальный путь,
+  // правило не срабатывало, и запрос ловился префиксом '/api/materials'
+  // (там только GET/POST) → fail-closed 403 «Метод PATCH запрещён» даже у админа.
+  '/api/materials/[id]/toggle-check': {
+    type: 'page',
+    value: 'materials',
+    action: 'special',
+    methods: ['PATCH']
+  },
   '/api/materials/[id]': [
     { type: 'page', value: 'materials', action: 'view', methods: ['GET'] },
     { type: 'page', value: 'materials', action: 'edit', methods: ['PUT', 'PATCH'] },
